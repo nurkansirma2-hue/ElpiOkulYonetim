@@ -31,10 +31,8 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   List<OdevKontrol> _kontroller = [];
   Map<(int, int), UygulamaSonucu> _son = {};
   final _taslak = <(int, int), UygulamaSonucGirdisi>{};
-  final _acik = <int>{};
   int? _kid;
   bool _bekle = true, _islem = false;
-  bool _ogrenciBolumuAcik = true;
   bool _ilkUygulamaSoruldu = false;
   bool _kontrolPenceresiAcik = false;
   String? _hata;
@@ -831,13 +829,6 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   String _ortalama(double? n) => n == null
       ? '— / 10'
       : '${n.toStringAsFixed(1).replaceAll('.', ',')} / 10';
-  Widget _rozet(String text, {bool basari = false}) => Chip(
-    visualDensity: VisualDensity.compact,
-    backgroundColor: basari
-        ? Theme.of(context).colorScheme.tertiaryContainer
-        : Theme.of(context).colorScheme.primaryContainer,
-    label: Text(text),
-  );
   Widget _foto(OdevOgrenci o, {double radius = 22}) => CircleAvatar(
     radius: radius,
     backgroundImage: o.fotoVerisi == null ? null : MemoryImage(o.fotoVerisi!),
@@ -923,134 +914,6 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
       ),
     );
     if (mounted) setState(() {});
-  }
-
-  Widget _ogrenciKarti(OdevOgrenci o) {
-    final oid = o.ogrenciId,
-        ozet = _ozet(o.ogrenciId),
-        acik = _acik.contains(o.ogrenciId);
-    return Card(
-      key: ValueKey('uygulama-ogrenci-$oid'),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            InkWell(
-              key: ValueKey('uygulama-ogrenci-ac-$oid'),
-              onTap: () => setState(() {
-                if (acik) {
-                  _acik.remove(oid);
-                } else {
-                  _acik.add(oid);
-                }
-              }),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    child: Text(
-                      o.ad.characters.firstOrNull?.toUpperCase() ?? 'Ö',
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        OrtakBaslik(
-                          o.adSoyad,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        Text('No: ${o.okulNo}'),
-                      ],
-                    ),
-                  ),
-                  Icon(acik ? Icons.keyboard_double_arrow_up : Icons.keyboard_double_arrow_down),
-                ],
-              ),
-            ),
-            Wrap(
-              spacing: 8,
-              children: [
-                _rozet('${ozet.degerlendirilen}/${ozet.toplam} uygulama'),
-                _rozet(_ortalama(ozet.ortalama), basari: true),
-                _rozet('${ozet.bekleyen} bekleyen'),
-              ],
-            ),
-            if (acik) ...[
-              if (_aktif.isEmpty)
-                const Text('Önce ortak listeye uygulama ekleyin.'),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final u in _aktif)
-                      SizedBox(
-                        width: 180 * MediaQuery.textScalerOf(context).scale(1),
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Tooltip(
-                                message: u.ad,
-                                child: Text(
-                                  '${u.sira}. ${u.ad}',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              OutlinedButton(
-                                key: ValueKey('uygulama-sonuc-$oid-${u.id}'),
-                                onPressed: _yaz ? () => _sonucSec(o, u) : null,
-                                style: OutlinedButton.styleFrom(
-                                  backgroundColor: odevDurumZemini(
-                                    _deger(oid, u.id)?.durum ??
-                                        OdevKontrolDurumu.kontrolEdilmedi,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(
-                                      _deger(oid, u.id)?.durum ==
-                                              OdevKontrolDurumu.manuel
-                                          ? '${_deger(oid, u.id)?.notDegeri}'
-                                          : (_deger(oid, u.id)?.durum.sembol ??
-                                                '—'),
-                                      style: TextStyle(
-                                        color: odevDurumRengi(
-                                          _deger(oid, u.id)?.durum ??
-                                              OdevKontrolDurumu.kontrolEdilmedi,
-                                        ),
-                                      ),
-                                    ),
-                                    const Icon(Icons.expand_more),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: _islem ? null : () => _gecmis(o),
-                  child: const Text('Geçmişi gör'),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
   }
 
   ColorScheme get _renkler => Theme.of(context).colorScheme;
@@ -1297,7 +1160,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   );
 
   Widget _satir(OdevOgrenci o, {bool son = false}) {
-    final u = _secili, acik = _acik.contains(o.ogrenciId);
+    final u = _secili;
     final sonuc = u == null ? null : _deger(o.ogrenciId, u.id);
     final (simge, ad, renk, zemin) = _durumGorunumu(sonuc);
     final adet = sonuc?.adet ?? u?.adet ?? 1;
@@ -1472,7 +1335,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
                 final ok = InkWell(
                   onTap: _islem ? null : () => _ogrenciDetay(o),
                   child: Icon(
-                    acik ? Icons.keyboard_double_arrow_up : Icons.keyboard_double_arrow_down,
+                    Icons.chevron_right,
                     size: 18,
                     color: _yazi,
                   ),
@@ -1510,7 +1373,6 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
               },
             ),
           ),
-          if (acik) _ogrenciKarti(o),
         ],
       ),
     );
@@ -1559,16 +1421,23 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
             ],
             onChanged: _islem ? null : (v) => setState(() => _seciliId = v),
           );
-          return secim;
+          return Row(children: [
+            Expanded(child: secim),
+            const SizedBox(width: 8),
+            _uygulamaMenusu(),
+          ]);
         },
       ),
+      const SizedBox(height: 8),
+      _adetPanel(),
     ],
     vurgulu: true,
     padding: const EdgeInsets.all(8),
   );
 
-  Widget _adetPanel() => _kart([
-    LayoutBuilder(
+  Widget _adetPanel() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+    child: LayoutBuilder(
       builder: (ctx, c) {
         final baslik = Row(
           mainAxisSize: MainAxisSize.min,
@@ -1669,7 +1538,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         );
       },
     ),
-  ], padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6));
+  );
 
   Future<void> _tumUygulamalar() => _panel('Tüm Uygulamalar', [
     for (final u in _aktif)
@@ -1723,166 +1592,68 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
       ),
   ]);
 
-  Widget _islemDugmesi(
-    String text,
-    IconData icon,
-    VoidCallback? action, {
-    bool ana = false,
-    bool ok = false,
-  }) {
-    final child = Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(icon, size: 22),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12),
-          ),
-        ),
-        if (ok) ...[
-          const SizedBox(width: 6),
-          const Icon(Icons.expand_more, size: 17),
-        ],
-      ],
-    );
-    final style = OutlinedButton.styleFrom(
-      minimumSize: const Size(0, 32),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      backgroundColor: ana ? _renkler.primary : _solukMavi,
-      foregroundColor: ana ? Colors.white : _yazi,
-      side: BorderSide(color: _cizgi, width: .7),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    );
-    return ana
-        ? FilledButton(onPressed: action, style: style, child: child)
-        : OutlinedButton(onPressed: action, style: style, child: child);
-  }
-
-  Widget _islemler() => LayoutBuilder(
-    builder: (ctx, c) {
-      final buttons = [
-        _islemDugmesi(
-          'Uygulama Ekle',
-          Icons.add,
-          _islem || _g?.aktif != true ? null : () => _uygulamaDuzenle(),
-          ana: true,
-        ),
-        _islemDugmesi(
-          'Düzenle',
-          Icons.edit_outlined,
-          _islem || _g?.aktif != true || _secili == null
-              ? null
-              : () => _uygulamaDuzenle(_secili),
-        ),
-        _islemDugmesi(
-          'Tüm Uygulamalar',
-          Icons.format_list_bulleted,
-          _islem ? null : _tumUygulamalar,
-        ),
-        _islemDugmesi(
-          'Puanlama',
-          Icons.save_outlined,
-          _islem ? null : _puanlama,
-          ok: true,
-        ),
-      ];
-      if (c.maxWidth < 330 || MediaQuery.textScalerOf(ctx).scale(1) > 1.3) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final button in buttons)
-              Padding(padding: const EdgeInsets.only(bottom: 6), child: button),
-          ],
-        );
+  Widget _uygulamaMenusu() => PopupMenuButton<String>(
+    key: const ValueKey('uygulama-islemleri'),
+    tooltip: 'Uygulama işlemleri',
+    enabled: !_bekle && !_islem,
+    onSelected: (v) async {
+      switch (v) {
+        case 'ekle':
+          await _uygulamaDuzenle();
+        case 'duzenle':
+          await _uygulamaDuzenle(_secili);
+        case 'tum':
+          await _tumUygulamalar();
+        case 'puan':
+          await _puanlama();
       }
-      return Column(
-        children: [
-          Row(
-            children: [
-              Expanded(child: buttons[0]),
-              const SizedBox(width: 10),
-              Expanded(child: buttons[1]),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(child: buttons[2]),
-              const SizedBox(width: 10),
-              Expanded(child: buttons[3]),
-            ],
-          ),
-        ],
-      );
     },
+    itemBuilder: (ctx) => [
+      for (final i in [
+        (deger: 'ekle', ad: 'Uygulama Ekle', ikon: Icons.add, etkin: _g?.aktif == true),
+        (deger: 'duzenle', ad: 'Düzenle', ikon: Icons.edit_outlined, etkin: _g?.aktif == true && _secili != null),
+        (deger: 'tum', ad: 'Tüm Uygulamalar', ikon: Icons.grid_view, etkin: true),
+        (deger: 'puan', ad: 'Puanlama', ikon: Icons.bar_chart_outlined, etkin: true),
+      ])
+        PopupMenuItem<String>(
+          value: i.deger,
+          enabled: i.etkin,
+          child: Row(children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: _renkler.primaryContainer,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(i.ikon, size: 20, color: _renkler.onPrimaryContainer),
+            ),
+            const SizedBox(width: 10),
+            Flexible(child: Text(i.ad)),
+          ]),
+        ),
+    ],
+    color: _renkler.surface,
+    surfaceTintColor: Colors.transparent,
+    elevation: 8,
+    position: PopupMenuPosition.under,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+      side: BorderSide(color: _cizgi, width: .7),
+    ),
+    icon: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        border: Border.all(color: _renkler.primary),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.tune, size: 20, color: _renkler.primary),
+        Icon(Icons.expand_more, size: 18, color: _renkler.primary),
+      ]),
+    ),
   );
 
-  Widget _ogrenciPanel() => _kart([
-    LayoutBuilder(
-      builder: (ctx, c) {
-        final baslik = Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.people_outline, color: _renkler.primary, size: 27),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                'Öğrenciler (${_ogrenciler.length})',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: _yazi,
-                ),
-              ),
-            ),
-          ],
-        );
-        final islemler = Wrap(
-          children: [
-            TextButton(
-              onPressed: _islem
-                  ? null
-                  : () => setState(
-                      () => _acik.addAll(_ogrenciler.map((o) => o.ogrenciId)),
-                    ),
-              style: TextButton.styleFrom(
-                minimumSize: Size.zero,
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: const Text('Tümünü Aç', style: TextStyle(fontSize: 11)),
-            ),
-            TextButton(
-              onPressed: _islem ? null : () => setState(_acik.clear),
-              style: TextButton.styleFrom(
-                minimumSize: Size.zero,
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: const Text('Tümünü Kapat', style: TextStyle(fontSize: 11)),
-            ),
-          ],
-        );
-        if (c.maxWidth < 340 || MediaQuery.textScalerOf(ctx).scale(1) > 1.3) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [baslik, islemler],
-          );
-        }
-        return Row(
-          children: [
-            Expanded(child: baslik),
-            islemler,
-          ],
-        );
-      },
-    ),
-    const SizedBox(height: 5),
+  Widget _ogrenciPanel() =>
     TextField(
       key: const ValueKey('uygulama-arama'),
       controller: _aramaGirdisi,
@@ -1909,15 +1680,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
           borderSide: BorderSide(color: _cizgi),
         ),
       ),
-    ),
-    const SizedBox(height: 6),
-    _islemDugmesi(
-      'Toplu İşlem',
-      Icons.checklist,
-      _yaz && _aktif.isNotEmpty ? _toplu : null,
-      ok: true,
-    ),
-  ], padding: const EdgeInsets.all(8));
+    );
 
   Widget _kayitAlani() {
     final degisen = _taslak.keys.map((k) => k.$1).toSet().length;
@@ -2060,6 +1823,8 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         await _bilgiler();
       case 'rapor':
         await _rapor();
+      case 'toplu':
+        if (_yaz && _aktif.isNotEmpty) await _toplu();
       case 'ogrenciEkle':
         await _katilimDuzenle(ekle: true);
       case 'ogrenciCikar':
@@ -2187,6 +1952,8 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
               islemler: [
                 const OdevMenuIslemi('bilgiler', 'Bilgiler', Icons.info_outline),
                 const OdevMenuIslemi('rapor', 'Rapor', Icons.file_download_outlined),
+                OdevMenuIslemi('toplu', 'Toplu İşlem', Icons.checklist,
+                  enabled: _yaz && _aktif.isNotEmpty),
                 if (_g?.aktif == true)
                   const OdevMenuIslemi('yeni', 'Yeni kontrol', Icons.calendar_month_outlined),
                 const OdevMenuIslemi('gecmis', 'Değerlendirme geçmişi', Icons.history),
@@ -2278,27 +2045,11 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
                       padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
                       sliver: SliverList.list(
                         children: [
-                          OrtakGenisleyenBolum(
-                            key:const ValueKey('uygulama-ayarlari'),
-                            title:const Text('Uygulama Listesi'),
-                            subtitle:Text('Sınıf ortak • ${_aktif.length} uygulama'),
-                            leading:const Icon(Icons.code),initiallyExpanded:false,maintainState:true,
-                            childrenPadding:const EdgeInsets.only(top:10),children:[
                           _uygulamaPanel(),
-                          const SizedBox(height: 10),
-                          _adetPanel(),
-                          const SizedBox(height: 12),
-                          _islemler(),
-                          ]),
-                          const SizedBox(height: 12),
-                          ListTile(
-                            title: Text('Öğrenciler (${_ogrenciler.length})'),
-                            trailing: Icon(_ogrenciBolumuAcik
-                                ? Icons.expand_less : Icons.expand_more),
-                            onTap: () => setState(() =>
-                                _ogrenciBolumuAcik = !_ogrenciBolumuAcik),
-                          ),
-                          if (_ogrenciBolumuAcik) ...[
+                          const SizedBox(height: 16),
+                          Text('Öğrenciler (${_ogrenciler.length})',
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 8),
                           KeyedSubtree(
                             key: _aramaAlani,
                             child: _ogrenciPanel(),
@@ -2320,11 +2071,10 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
                                     : 'Öğrenci bulunamadı.',
                               ),
                             ]),
-                          ],
                         ],
                       ),
                     ),
-                    if (_ogrenciBolumuAcik) SliverPadding(
+                    SliverPadding(
                       padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
                       sliver: SliverList.builder(
                         itemCount: rows.length,

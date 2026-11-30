@@ -9,6 +9,7 @@ import 'odev_kontrol_detay_screen.dart';
 import 'odev_tanim_screen.dart';
 import 'performans_not_screen.dart';
 import '../widgets/odev_gorunum.dart';
+import '../widgets/odev_islem_menusu.dart';
 
 class OdevKontrolScreen extends StatefulWidget {
   const OdevKontrolScreen({super.key});
@@ -296,194 +297,65 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
     return liste;
   }
 
-  Widget _secimCubugu() => Wrap(
-    alignment: WrapAlignment.end,
-    children: [
-      IconButton(
-        tooltip: 'Seçimi temizle',
-        onPressed: _kilitli ? null : () => setState(_secili.clear),
-        icon: const Icon(Icons.close),
-      ),
-      if (_secili.length > 1 &&
-          _gorevler
-              .where((g) => _secili.contains(g.odevId))
-              .every((g) => g.baslik.toLowerCase().contains('defter')))
-        IconButton(
-          tooltip: 'Defter ödevlerini birleştir',
-          onPressed: _kilitli ? null : () => _secimiUygula(birlestir: true),
-          icon: const Icon(Icons.merge),
-        ),
-      IconButton(
-        tooltip: 'Seçili ödevleri sil',
-        onPressed: _kilitli ? null : () => _secimiUygula(birlestir: false),
-        icon: const Icon(Icons.delete_outline),
-      ),
-    ],
-  );
-
-  Widget _altCubuk() {
+  Widget _islemMenusu() {
     final hazir = !_bekle && !_kilitli && _hata == null && _oturum != null;
-    Widget dugme(IconData ikon, String ad, String ipucu, VoidCallback? tikla) =>
-        Expanded(
-          child: Tooltip(
-            message: ipucu,
-            child: TextButton(
-              onPressed: tikla,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 10,
-                  horizontal: 2,
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(ikon, size: 21),
-                  const SizedBox(height: 4),
-                  Text(
-                    ad,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        border: Border(
-          top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0d125f9c),
-            blurRadius: 16,
-            offset: Offset(0, -4),
-          ),
+    return OdevIslemMenusu(
+      ustBarda: true,
+      enabled: !_bekle && !_kilitli,
+      onSelected: (v) async {
+        switch (v) {
+          case 'ara':
+            setState(() {
+              _aramaAcik = !_aramaAcik;
+              if (!_aramaAcik) _arama = '';
+            });
+          case 'filtre':
+            setState(() => _filtreleriGoster = !_filtreleriGoster);
+          case 'sira0':
+            setState(() => _siralama = 0);
+          case 'sira1':
+            setState(() => _siralama = 1);
+          case 'sira2':
+            setState(() => _siralama = 2);
+          case 'yeni':
+            await _yeni();
+          case 'excel':
+            await _excelAktar();
+          case 'not':
+            if (_oturum != null) {
+              await Navigator.push(context, MaterialPageRoute(
+                builder: (_) => PerformansNotScreen(oturum: _oturum!)));
+            }
+          case 'yenile':
+            await _yukle(yenidenHazirla: true);
+          case 'temizle':
+            setState(_secili.clear);
+          case 'birlestir':
+            await _secimiUygula(birlestir: true);
+          case 'sil':
+            await _secimiUygula(birlestir: false);
+        }
+      },
+      islemler: [
+        OdevMenuIslemi('yeni', 'Yeni Ödev', Icons.add_circle_outline, enabled: hazir),
+        OdevMenuIslemi('ara', 'Ara', Icons.search, enabled: hazir),
+        OdevMenuIslemi('filtre', 'Filtrele', Icons.filter_alt_outlined, enabled: hazir),
+        OdevMenuIslemi('sira', 'Sırala', Icons.swap_vert, enabled: hazir, altIslemler: const [
+          OdevMenuIslemi('sira0', 'Varsayılan sıra', Icons.sort),
+          OdevMenuIslemi('sira1', 'Ödev adı (A–Z)', Icons.sort_by_alpha),
+          OdevMenuIslemi('sira2', 'Son teslim tarihi', Icons.calendar_month_outlined),
+        ]),
+        OdevMenuIslemi('not', 'Not Hesaplama', Icons.calculate_outlined, enabled: hazir, ayrac: true),
+        OdevMenuIslemi('excel', 'Excel’e aktar', Icons.file_download_outlined, enabled: hazir),
+        const OdevMenuIslemi('yenile', 'Yenile', Icons.refresh),
+        if (_secili.isNotEmpty) ...[
+          const OdevMenuIslemi('temizle', 'Seçimi temizle', Icons.close, ayrac: true),
+          if (_secili.length > 1 && _gorevler.where((g) => _secili.contains(g.odevId))
+              .every((g) => g.baslik.toLowerCase().contains('defter')))
+            OdevMenuIslemi('birlestir', 'Defter ödevlerini birleştir', Icons.merge, enabled: hazir),
+          OdevMenuIslemi('sil', 'Seçili ödevleri sil', Icons.delete_outline, enabled: hazir),
         ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_secili.isNotEmpty) _secimCubugu(),
-            Row(
-              children: [
-                dugme(
-                  Icons.search,
-                  'Ara',
-                  'Ödev ara',
-                  hazir
-                      ? () => setState(() {
-                          _aramaAcik = !_aramaAcik;
-                          if (!_aramaAcik) _arama = '';
-                        })
-                      : null,
-                ),
-                dugme(
-                  Icons.filter_alt_outlined,
-                  'Filtrele',
-                  'Filtreler',
-                  hazir
-                      ? () => setState(
-                          () => _filtreleriGoster = !_filtreleriGoster,
-                        )
-                      : null,
-                ),
-                Expanded(
-                  child: PopupMenuButton<int>(
-                    tooltip: 'Sırala',
-                    enabled: hazir,
-                    initialValue: _siralama,
-                    onSelected: (v) => setState(() => _siralama = v),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 0, child: Text('Varsayılan sıra')),
-                      PopupMenuItem(value: 1, child: Text('Ödev adı (A–Z)')),
-                      PopupMenuItem(value: 2, child: Text('Son teslim tarihi')),
-                    ],
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 10),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.swap_vert, color: odevMavi, size: 21),
-                          SizedBox(height: 4),
-                          Text(
-                            'Sırala',
-                            style: TextStyle(fontSize: 10, color: odevMavi),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                dugme(
-                  Icons.add_circle_outline,
-                  'Yeni Ödev',
-                  'Yeni ödev oluştur',
-                  hazir ? _yeni : null,
-                ),
-                Expanded(
-                  child: PopupMenuButton<String>(
-                    tooltip: 'Ödev işlemleri',
-                    enabled: !_bekle && !_kilitli,
-                    onSelected: (v) async {
-                      if (v == 'excel') {
-                        await _excelAktar();
-                      } else if (v == 'not') {
-                        if (!mounted || _oturum == null) return;
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => PerformansNotScreen(oturum: _oturum!),
-                          ),
-                        );
-                      } else {
-                        await _yukle(yenidenHazirla: true);
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: 'not',
-                        enabled: hazir,
-                        child: const Text('Not Hesaplama'),
-                      ),
-                      PopupMenuItem(
-                        value: 'excel',
-                        enabled: hazir,
-                        child: const Text('Excel’e aktar'),
-                      ),
-                      const PopupMenuItem(
-                        value: 'yenile',
-                        child: Text('Yenile'),
-                      ),
-                    ],
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 10),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.more_vert, color: odevMavi, size: 21),
-                          SizedBox(height: 4),
-                          Text(
-                            'Diğer',
-                            style: TextStyle(fontSize: 10, color: odevMavi),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+      ],
     );
   }
 
@@ -669,7 +541,7 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
             ],
           ),
         ),
-        bottomNavigationBar: _altCubuk(),
+        ustIslemler: [_islemMenusu()],
         body: SafeArea(
           child: _bekle
               ? const Center(child: CircularProgressIndicator())

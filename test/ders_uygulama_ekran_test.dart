@@ -165,12 +165,6 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    if (detaylar && find.text('Tümünü Aç').evaluate().isNotEmpty) {
-      await t.ensureVisible(find.text('Tümünü Aç'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Tümünü Aç'));
-      await t.pumpAndSettle();
-    }
   }
 
   Future<void> tikla(WidgetTester t, Finder f) async {
@@ -208,6 +202,30 @@ void main() {
       ).writeAsBytes(bytes!.buffer.asUint8List());
       im.dispose();
     });
+  }
+
+  for (final width in [320.0, 420.0]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('sade uygulama menüsü $width $scale', (t) async {
+        await ac(t, width: width, scale: scale, detaylar: false);
+        expect(find.text('Öğrenciler (3)'), findsOneWidget);
+        expect(find.text('Tümünü Aç'), findsNothing);
+        expect(find.text('Tümünü Kapat'), findsNothing);
+        expect(find.text('Uygulama Ekle'), findsNothing);
+        final menu = find.byTooltip('Uygulama işlemleri');
+        final secim = find.byType(DropdownButtonFormField<int>);
+        expect(t.getTopLeft(menu).dx, greaterThan(t.getTopLeft(secim).dx));
+        await foto(t, 'sade-sayfa-$width-$scale');
+        await tikla(t, menu);
+        for (final ad in ['Uygulama Ekle', 'Düzenle', 'Tüm Uygulamalar', 'Puanlama']) {
+          expect(find.text(ad), findsOneWidget);
+        }
+        await foto(t, 'sade-menu-$width-$scale');
+        await tikla(t, find.text('Puanlama'));
+        expect(find.byKey(const ValueKey('uygulama-kontrol-sec')), findsOneWidget);
+        expect(t.takeException(), isNull);
+      });
+    }
   }
 
   for (final kaydet in [false, true]) {
@@ -261,6 +279,23 @@ void main() {
     expect(await db.query('OdevUygulamaSonuc'), once);
     expect(t.takeException(), isNull);
   });
+
+  for (final width in [320.0, 420.0]) {
+    testWidgets('üst işlemler simgesi sabit kalır ve toplu işlem menüden açılır $width', (t) async {
+      await ac(t, width: width, detaylar: false);
+      final dugme = find.byTooltip('İşlemler');
+      expect(find.ancestor(of: dugme, matching: find.byType(AppBar)), findsOneWidget);
+      expect(find.text('Toplu İşlem'), findsNothing);
+      final yer = t.getRect(dugme);
+      await t.drag(find.byKey(const ValueKey('uygulama-icerik')), const Offset(0, -500));
+      await t.pumpAndSettle();
+      expect(t.getRect(dugme), yer);
+      await tikla(t, find.byType(OdevIslemMenusu));
+      await tikla(t, find.text('Toplu İşlem'));
+      expect(find.byType(DropdownButton<OdevKontrolDurumu>), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
 
   for (final width in [320.0, 420.0]) {
     testWidgets('öğrenci işlemleri menüde, altta yalnız kaydet $width', (t) async {
@@ -775,7 +810,7 @@ void main() {
       expect(
         t.widget<OdevIslemMenusu>(find.byType(OdevIslemMenusu))
             .islemler.map((item) => item.deger),
-        ['bilgiler', 'rapor', 'yeni', 'gecmis', 'yonetim', 'duzenle', 'ogrenciler'],
+        ['bilgiler', 'rapor', 'toplu', 'yeni', 'gecmis', 'yonetim', 'duzenle', 'ogrenciler'],
       );
       expect(
         (await BireyselOdevKontrolService.kontroller(

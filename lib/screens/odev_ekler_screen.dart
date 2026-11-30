@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:open_file/open_file.dart';
 import '../services/bireysel_liste_service.dart';
 import '../widgets/odev_gorunum.dart';
+import '../widgets/odev_islem_menusu.dart';
 import '../services/bireysel_odev_kontrol_service.dart';
 
 Future<void> odevEkiEkle(
@@ -114,22 +115,23 @@ class _EklerState extends State<OdevEklerScreen> {
       canPop: !_busy,
       child: OrtakSayfa(
         appBar: const OdevBaslik(title: Text('Ödev Detayı / Ekler')),
-        bottomNavigationBar: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: FilledButton.icon(
-              onPressed: _busy
-                  ? null
-                  : () => _islem(() async {
+        ustIslemler: [
+          OdevIslemMenusu(
+            ustBarda: true,
+            enabled: !_busy,
+            onSelected: (v) {
+              if (v == 'ekle') {
+                _islem(() async {
                       await odevEkiEkle(context, widget.oturum, widget.odevId);
                       await _oku();
-                    }),
-              icon: const Icon(Icons.attach_file),
-              label: const Text('Dosya / Fotoğraf Ekle'),
-            ),
+                    });
+              }
+            },
+            islemler: const [
+              OdevMenuIslemi('ekle', 'Dosya / Fotoğraf Ekle', Icons.attach_file),
+            ],
           ),
-        ),
+        ],
         body: Column(
           children: [
             if (_busy) const LinearProgressIndicator(),

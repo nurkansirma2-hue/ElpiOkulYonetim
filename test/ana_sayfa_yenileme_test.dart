@@ -254,6 +254,24 @@ void main() {
     });
   }
 
+  for (final width in [320.0, 390.0]) {
+    testWidgets('ana sayfada alt gezinme yok, üst menü ve arama korunur $width', (t) async {
+      await ac(t, width: width);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(BottomNavigationBar), findsNothing);
+      expect(find.byTooltip('Bildirimler'), findsOneWidget);
+      expect(find.byTooltip('Diğer işlemler'), findsOneWidget);
+      expect(find.byKey(const ValueKey('sabit-ogrenci-arama')), findsOneWidget);
+      await gorsel(t, 'alt-cubuksuz-${width.toInt()}');
+      await menu(t, 'Profilim');
+      expect(find.byType(BireyselKurulumScreen), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+  }
+
   for (final width in [320.0, 390.0, 800.0]) {
     testWidgets('$width px uyarlanır kartlar, gerçek ders/konu ve kaydırma', (
       t,

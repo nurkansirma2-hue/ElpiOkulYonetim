@@ -1671,6 +1671,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
 
   Widget _digerIslemler(bool yazilabilir, bool kontrolAktif) =>
       OdevIslemMenusu(
+        ustBarda: true,
         enabled: !_bekle && !_islem,
         onSelected: (v) async {
           switch (v) {
@@ -1874,9 +1875,9 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
           if (!didPop && !_islem) _cik();
         },
         child: OrtakSayfa(
+          ustIslemler: [_digerIslemler(yazilabilir, kontrolAktif)],
           appBar: OdevBaslik(
             title: const Text('Ödev Kontrol Detayı'),
-            actions: [_digerIslemler(yazilabilir, kontrolAktif)],
           ),
           body: _bekle
               ? const Center(child: CircularProgressIndicator())

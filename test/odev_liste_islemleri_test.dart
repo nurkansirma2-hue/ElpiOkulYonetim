@@ -260,16 +260,19 @@ void main() {
     await gorev('Diğer sınıf ödevi', sinif: 2);
     await t.pumpWidget(const MaterialApp(home: OdevKontrolScreen()));
     await t.pumpAndSettle();
-    await tikla(t, find.byTooltip('Filtreler'));
+    await tikla(t, find.byTooltip('İşlemler'));
+    await tikla(t, find.text('Filtrele'));
     expect(find.text('Tüm sınıflar'), findsOneWidget);
     expect(find.text('Tüm dersler'), findsOneWidget);
     expect(find.text('Tümü (2)'), findsOneWidget);
     expect(find.text('Diğer sınıf ödevi'), findsOneWidget);
     await tikla(t, find.byKey(ValueKey('odev-sec-$a')));
-    await tikla(t, find.byTooltip('Seçili ödevleri sil'));
+    await tikla(t, find.byTooltip('İşlemler'));
+    await tikla(t, find.text('Seçili ödevleri sil'));
     await tikla(t, find.text('Vazgeç'));
     expect(await db.query('OdevTanim'), hasLength(2));
-    await tikla(t, find.byTooltip('Seçili ödevleri sil'));
+    await tikla(t, find.byTooltip('İşlemler'));
+    await tikla(t, find.text('Seçili ödevleri sil'));
     await tikla(t, find.text('Sil'));
     expect(await db.query('OdevTanim'), hasLength(1));
     expect(find.text('Diğer sınıf ödevi'), findsOneWidget);
@@ -325,7 +328,8 @@ void main() {
     );
     await t.pumpWidget(const MaterialApp(home: OdevKontrolScreen()));
     await t.pumpAndSettle();
-    await tikla(t, find.byTooltip('Filtreler'));
+    await tikla(t, find.byTooltip('İşlemler'));
+    await tikla(t, find.text('Filtrele'));
     final alan = t.widget<DropdownButtonFormField<int>>(
       find.byKey(const ValueKey('ders-0-0')),
     );
@@ -347,7 +351,8 @@ void main() {
     await t.pumpAndSettle();
     await tikla(t, find.byKey(ValueKey('odev-sec-$a')));
     await tikla(t, find.byKey(ValueKey('odev-sec-$b')));
-    await tikla(t, find.byTooltip('Defter ödevlerini birleştir'));
+    await tikla(t, find.byTooltip('İşlemler'));
+    await tikla(t, find.text('Defter ödevlerini birleştir'));
     await tikla(t, find.text('Birleştir'));
     expect(await db.query('OdevTanim'), hasLength(1));
     expect(find.text('Defter Kontrol'), findsOneWidget);

@@ -96,8 +96,6 @@ class OdevIslemMenusu extends StatelessWidget {
             if (sonuc != null && context.mounted) onSelected(sonuc);
           };
     if (ustBarda) {
-      if (MediaQuery.sizeOf(context).width < 400 ||
-          MediaQuery.textScalerOf(context).scale(1) > 1.3) {
         return IconButton(
           tooltip: 'İşlemler',
           onPressed: ac,
@@ -105,16 +103,6 @@ class OdevIslemMenusu extends StatelessWidget {
           disabledColor: Colors.white54,
           icon: const Icon(Icons.tune),
         );
-      }
-      return TextButton(
-        onPressed: ac,
-        style: TextButton.styleFrom(
-          foregroundColor: Colors.white,
-          disabledForegroundColor: Colors.white54,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-        ),
-        child: const Text('İşlemler'),
-      );
     }
     if (dugmeOlarak) {
       return OutlinedButton.icon(

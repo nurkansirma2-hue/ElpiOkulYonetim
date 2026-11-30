@@ -720,7 +720,6 @@ class _BireyselAnaSayfaScreenState extends State<BireyselAnaSayfaScreen>
             ),
           ],
         ),
-        bottomNavigationBar: _aramaAcik ? null : _anaGezinmeCubugu(),
         body: _yukleniyor
             ? const Center(child: CircularProgressIndicator())
             : SafeArea(
@@ -1098,56 +1097,6 @@ class _BireyselAnaSayfaScreenState extends State<BireyselAnaSayfaScreen>
       ]),
     );
   }
-
-  Widget _anaGezinmeCubugu() => NavigationBar(
-    selectedIndex: 0,
-    height: 70,
-    labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-    onDestinationSelected: (index) async {
-      switch (index) {
-        case 0:
-          if (_anaSayfaScroll.hasClients) {
-            await _anaSayfaScroll.animateTo(0,
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOut);
-          }
-        case 1:
-          if (_anaSayfaScroll.hasClients) {
-            await _anaSayfaScroll.animateTo(
-              _anaSayfaScroll.position.maxScrollExtent,
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOut);
-          }
-        case 2:
-          final tarih = await showDatePicker(
-            context: context,
-            initialDate: _seciliTarih,
-            firstDate: DateTime(2020),
-            lastDate: DateTime(2100),
-          );
-          if (tarih != null && mounted) {
-            setState(() => _seciliTarih = tarih);
-            await _sayfayiYukle();
-          }
-        case 3:
-          await _bildirimleriAc();
-        case 4:
-          await _profilimiAc();
-      }
-    },
-    destinations: const [
-      NavigationDestination(icon: Icon(Icons.home_outlined),
-        selectedIcon: Icon(Icons.home), label: 'Ana Sayfa'),
-      NavigationDestination(icon: Icon(Icons.grid_view_outlined),
-        label: 'Modüller'),
-      NavigationDestination(icon: Icon(Icons.calendar_month_outlined),
-        label: 'Takvim'),
-      NavigationDestination(icon: Icon(Icons.notifications_none),
-        label: 'Bildirimler'),
-      NavigationDestination(icon: Icon(Icons.person_outline),
-        label: 'Profil'),
-    ],
-  );
 
   Widget _profilVeTarihKarti() {
     final ad = (_profil?['AdSoyad'] ?? '').toString().trim();

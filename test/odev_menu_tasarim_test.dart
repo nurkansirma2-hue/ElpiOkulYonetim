@@ -130,9 +130,11 @@ void main() {
           await t.tap(find.text('Kaydet'));
           expect(saved, isTrue);
           expect(find.text('Öğrenci Ekle'), findsNothing);
-          final menu = width < 400 || scale > 1.3
-              ? find.byTooltip('İşlemler') : find.text('İşlemler');
+          final menu = find.byTooltip('İşlemler');
           expect(find.ancestor(of: menu, matching: find.byType(AppBar)), findsOneWidget);
+          expect(t.getTopLeft(menu).dx, lessThan(t.getTopLeft(find.byTooltip('Ana Sayfa')).dx));
+          expect(find.byTooltip('Bildirimler'), findsOneWidget);
+          expect(find.byTooltip('Diğer işlemler'), findsOneWidget);
           await t.tap(menu);
           await t.pumpAndSettle();
           await t.ensureVisible(find.text('Öğrenci İşlemleri'));

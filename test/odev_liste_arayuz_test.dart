@@ -126,7 +126,9 @@ void main() {
     expect(find.text('Tümü (2)'), findsOneWidget);
     expect(find.text('Bekleyen (1)'), findsOneWidget);
     expect(find.text('Tamamlanan (1)'), findsOneWidget);
-    await t.tap(find.byTooltip('Sırala'));
+    await t.tap(find.byTooltip('İşlemler'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Sırala'));
     await t.pumpAndSettle();
     await t.tap(find.text('Ödev adı (A–Z)'));
     await t.pumpAndSettle();
@@ -134,7 +136,9 @@ void main() {
       t.getTopLeft(find.text('Alfa')).dy,
       lessThan(t.getTopLeft(find.text('Zebra')).dy),
     );
-    await t.tap(find.byTooltip('Ödev ara'));
+    await t.tap(find.byTooltip('İşlemler'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ara'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'Zebra');
     await t.pumpAndSettle();
@@ -148,7 +152,7 @@ void main() {
     expect(find.text('Alfa'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
-  testWidgets('320 px sabit alt çubuk kaydırmada erişilir ve seçim korunur', (
+  testWidgets('320 px üst işlemler kaydırmada erişilir ve seçim korunur', (
     t,
   ) async {
     final a = await gorev('Defter');
@@ -156,10 +160,10 @@ void main() {
       await gorev('Ödev $i');
     }
     await ac(t, 320);
-    final once = t.getTopLeft(find.byTooltip('Ödev ara'));
+    final once = t.getTopLeft(find.byTooltip('İşlemler'));
     await t.drag(find.byType(ListView), const Offset(0, -900));
     await t.pumpAndSettle();
-    expect(t.getTopLeft(find.byTooltip('Ödev ara')), once);
+    expect(t.getTopLeft(find.byTooltip('İşlemler')), once);
     await t.drag(find.byType(ListView), const Offset(0, 2000));
     await t.pumpAndSettle();
     await t.scrollUntilVisible(
@@ -171,11 +175,10 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(ValueKey('odev-sec-$a')));
     await t.pumpAndSettle();
-    expect(find.byTooltip('Seçili ödevleri sil'), findsOneWidget);
-    expect(
-      t.getTopLeft(find.byTooltip('Seçili ödevleri sil')).dy,
-      greaterThan(550),
-    );
+    await t.tap(find.byTooltip('İşlemler'));
+    await t.pumpAndSettle();
+    expect(find.text('Seçili ödevleri sil'), findsOneWidget);
+    expect(find.text('Seçimi temizle'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
   testWidgets('390 px ödev listesi görsel kontrol', (t) async {
