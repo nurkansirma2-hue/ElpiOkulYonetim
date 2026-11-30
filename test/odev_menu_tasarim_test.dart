@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:elpi_okul_yonetim/widgets/odev_islem_menusu.dart';
 import 'package:elpi_okul_yonetim/widgets/odev_ortak_alt_islemler.dart';
+import 'package:elpi_okul_yonetim/widgets/ortak_ui.dart';
+import 'package:elpi_okul_yonetim/widgets/odev_gorunum.dart';
 
 void main() {
   setUpAll(() async {
@@ -46,14 +48,13 @@ void main() {
                   ).copyWith(textScaler: TextScaler.linear(scale)),
                   child: child!,
                 ),
-                home: Scaffold(
-                  appBar: AppBar(
-                    backgroundColor: const Color(0xff176a9d),
-                    foregroundColor: Colors.white,
-                    title: const Text('Ödev Kontrol'),
-                    actions: [
+                home: OrtakSayfa(
+                  appBar: const OdevBaslik(
+                    title: Text('Ödev Kontrol'),
+                  ),
+                  ustIslemler: [
                       OdevIslemMenusu(
-                        dugmeOlarak: true,
+                        ustBarda: true,
                         onSelected: (v) => selected = v,
                         islemler: const [
                           OdevMenuIslemi(
@@ -116,7 +117,6 @@ void main() {
                         ],
                       ),
                     ],
-                  ),
                   body: const Center(child: Text('Öğrenci değerlendirmeleri')),
                   bottomNavigationBar: OdevOrtakAltIslemler(
                     sadeceKaydet: true,
@@ -130,7 +130,10 @@ void main() {
           await t.tap(find.text('Kaydet'));
           expect(saved, isTrue);
           expect(find.text('Öğrenci Ekle'), findsNothing);
-          await t.tap(find.text('İşlemler'));
+          final menu = width < 400 || scale > 1.3
+              ? find.byTooltip('İşlemler') : find.text('İşlemler');
+          expect(find.ancestor(of: menu, matching: find.byType(AppBar)), findsOneWidget);
+          await t.tap(menu);
           await t.pumpAndSettle();
           await t.ensureVisible(find.text('Öğrenci İşlemleri'));
           await t.tap(find.text('Öğrenci İşlemleri'));

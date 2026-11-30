@@ -9,7 +9,6 @@ import '../widgets/odev_islem_menusu.dart';
 import '../widgets/odev_gorunum.dart';
 import '../widgets/odev_puan_dialog.dart';
 import '../widgets/ogrenci_foto_widget.dart';
-import '../widgets/uygulama_ekle_tanitim.dart';
 import 'odev_tanim_screen.dart';
 import 'odev_ekler_screen.dart';
 
@@ -36,6 +35,8 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   int? _kid;
   bool _bekle = true, _islem = false;
   bool _ogrenciBolumuAcik = true;
+  bool _ilkUygulamaSoruldu = false;
+  bool _kontrolPenceresiAcik = false;
   String? _hata;
   String _arama = '';
   int? _seciliId;
@@ -116,6 +117,15 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
       if (mounted) setState(() => _hata = 'Bilgiler yüklenemedi. $e');
     } finally {
       if (mounted) setState(() => _bekle = false);
+    }
+    if (mounted && _hata == null && _g?.aktif == true &&
+        _uygulamalar.isEmpty && !_ilkUygulamaSoruldu) {
+      _ilkUygulamaSoruldu = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_bekle && !_islem && _uygulamalar.isEmpty) {
+          _uygulamaDuzenle();
+        }
+      });
     }
   }
 
@@ -212,28 +222,82 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   }
 
   Future<void> _yeniKontrol() async {
-    if (_g?.aktif != true || !await _vazgec() || !mounted) return;
-    final tarih = await showDatePicker(
-      context: context,
-      initialDate: DateTime.now().isBefore(_g!.baslangicTarihi)
-          ? _g!.baslangicTarihi
-          : DateTime.now(),
-      firstDate: _g!.baslangicTarihi,
-      lastDate: DateTime(9999, 12, 31),
-      helpText: 'Yeni kontrol tarihi',
-    );
-    if (tarih == null || !mounted) return;
-    setState(() => _islem = true);
+    if (_bekle || _islem || _kontrolPenceresiAcik || _g?.aktif != true) return;
+    _kontrolPenceresiAcik = true;
     try {
+      if (!await _vazgec() || !mounted) return;
+      final baslangic = DateUtils.dateOnly(_g!.baslangicTarihi);
+      final bugun = DateUtils.dateOnly(DateTime.now());
+      var tarih = bugun.isBefore(baslangic) ? baslangic : bugun;
+      var aciklama = '';
+      final bilgi = await odevDialog<(DateTime, String)>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, yenile) => AlertDialog(
+            title: const Text('Yeni Kontrol'),
+            content: SizedBox(
+              width: 360,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    OutlinedButton.icon(
+                      key: const ValueKey('yeni-kontrol-tarihi'),
+                      onPressed: () async {
+                        final secilen = await showDatePicker(
+                          context: ctx,
+                          initialDate: tarih,
+                          firstDate: baslangic,
+                          lastDate: DateTime(9999, 12, 31),
+                          helpText: 'Kontrol tarihi',
+                        );
+                        if (secilen != null && ctx.mounted) {
+                          yenile(() => tarih = secilen);
+                        }
+                      },
+                      icon: const Icon(Icons.calendar_month_outlined),
+                      label: Text('Kontrol tarihi: ${_tarih(tarih)}'),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      key: const ValueKey('yeni-kontrol-aciklamasi'),
+                      maxLength: 1000,
+                      minLines: 2,
+                      maxLines: 4,
+                      decoration: const InputDecoration(
+                        labelText: 'Kontrol açıklaması',
+                        hintText: 'Bu kontrolde ne değerlendirilecek?',
+                      ),
+                      onChanged: (v) => aciklama = v,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Vazgeç')),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, (tarih, aciklama.trim())),
+                child: const Text('Kontrolü oluştur'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (bilgi == null || !mounted) return;
+      setState(() => _islem = true);
       final id = await BireyselOdevKontrolService.kontrolOlustur(
         widget.oturum,
         widget.odevId,
-        kontrolTarihi: tarih,
+        kontrolTarihi: bilgi.$1,
+        aciklama: bilgi.$2,
       );
       if (mounted) await _yukle(kontrol: id);
     } catch (e) {
       _mesaj('Kontrol oluşturulamadı. $e');
     } finally {
+      _kontrolPenceresiAcik = false;
       if (mounted) setState(() => _islem = false);
     }
   }
@@ -282,7 +346,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, yenile) => AlertDialog(
-          title: Text(u == null ? 'Kontrol Ekle' : 'Uygulamayı düzenle'),
+          title: Text(u == null ? 'Uygulama Ekle' : 'Uygulamayı düzenle'),
           content: TextField(
             key: const ValueKey('uygulama-adi'),
             controller: ad,
@@ -1702,12 +1766,12 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   Widget _islemler() => LayoutBuilder(
     builder: (ctx, c) {
       final buttons = [
-        UygulamaEkleTanitim(key:const ValueKey('uygulama-ekle-tanitim'),enabled:_g?.aktif==true,child:_islemDugmesi(
-          'Kontrol Ekle',
+        _islemDugmesi(
+          'Uygulama Ekle',
           Icons.add,
           _islem || _g?.aktif != true ? null : () => _uygulamaDuzenle(),
           ana: true,
-        )),
+        ),
         _islemDugmesi(
           'Düzenle',
           Icons.edit_outlined,
@@ -2117,7 +2181,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   }
 
   Widget _digerMenu() => OdevIslemMenusu(
-              dugmeOlarak: true,
+              ustBarda: true,
               enabled: !_bekle && !_islem && _g != null,
               onSelected: _diger,
               islemler: [
@@ -2155,6 +2219,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
           if (!didPop) _cik();
         },
         child: OrtakSayfa(
+          ustIslemler: [_digerMenu()],
           appBar: OdevBaslik(
             title: Row(
               children: [
@@ -2188,13 +2253,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
           backgroundColor: _koyu
               ? _renkler.surface
               : Color.lerp(_renkler.surface, Colors.white, .6),
-          body: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-                child: Align(alignment: Alignment.centerRight, child: _digerMenu()),
-              ),
-              Expanded(child: _bekle
+          body: _bekle
               ? const Center(child: CircularProgressIndicator())
               : _hata != null
               ? Center(
@@ -2275,9 +2334,6 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
           bottomNavigationBar: OdevOrtakAltIslemler(
             sadeceKaydet: true,
             kompakt: true,
