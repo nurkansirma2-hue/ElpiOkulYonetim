@@ -23,16 +23,16 @@ class OdevIslemMenusu extends StatelessWidget {
     required this.islemler,
     required this.onSelected,
     this.enabled = true,
+    this.dugmeOlarak = false,
   });
   final List<OdevMenuIslemi> islemler;
   final ValueChanged<String> onSelected;
   final bool enabled;
+  final bool dugmeOlarak;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: 'Diğer işlemler',
-    icon: const Icon(Icons.more_vert),
-    onPressed: !enabled
+  Widget build(BuildContext context) {
+    final VoidCallback? ac = !enabled
         ? null
         : () async {
             final sonuc = await showGeneralDialog<String>(
@@ -92,8 +92,30 @@ class OdevIslemMenusu extends StatelessWidget {
               ),
             );
             if (sonuc != null && context.mounted) onSelected(sonuc);
-          },
-  );
+          };
+    if (dugmeOlarak) {
+      return OutlinedButton.icon(
+        onPressed: ac,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          foregroundColor: Theme.of(context).colorScheme.primary,
+          minimumSize: const Size(48, 44),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        icon: const Icon(Icons.tune, size: 19),
+        label: const Row(mainAxisSize: MainAxisSize.min, children: [
+          Text('İşlemler'),
+          SizedBox(width: 6),
+          Icon(Icons.expand_more, size: 18),
+        ]),
+      );
+    }
+    return IconButton(
+      tooltip: 'Diğer işlemler',
+      icon: const Icon(Icons.more_vert),
+      onPressed: ac,
+    );
+  }
 }
 
 class _OdevMenuSatiri extends StatefulWidget {

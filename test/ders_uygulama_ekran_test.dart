@@ -16,6 +16,7 @@ import 'package:elpi_okul_yonetim/screens/odev_kontrol_detay_screen.dart';
 import 'package:elpi_okul_yonetim/screens/odev_tanim_screen.dart';
 import 'package:elpi_okul_yonetim/screens/ders_uygulama_screen.dart';
 import 'package:elpi_okul_yonetim/widgets/ana_sayfa_gorunumu.dart';
+import 'package:elpi_okul_yonetim/widgets/odev_islem_menusu.dart';
 import 'support/windows_memory_database.dart';
 
 void main() {
@@ -206,6 +207,25 @@ void main() {
         '${dir.path}/$ad.png',
       ).writeAsBytes(bytes!.buffer.asUint8List());
       im.dispose();
+    });
+  }
+
+  for (final width in [320.0, 420.0]) {
+    testWidgets('öğrenci işlemleri menüde, altta yalnız kaydet $width', (t) async {
+      await ac(t, width: width, detaylar: false);
+      expect(find.text('Öğrenci Ekle'), findsNothing);
+      expect(find.text('Öğrenci Çıkar'), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Kaydet'), findsOneWidget);
+      await tikla(t, find.text('İşlemler'));
+      await tikla(t, find.text('Öğrenci İşlemleri'));
+      expect(find.text('Öğrenci Ekle'), findsOneWidget);
+      expect(find.text('Öğrenci Çıkar'), findsOneWidget);
+      await tikla(t, find.text('Öğrenci Çıkar'));
+      expect(find.widgetWithText(AlertDialog, 'Öğrenci Çıkar'), findsOneWidget);
+      await tikla(t, find.text('Vazgeç'));
+      expect(await BireyselOdevKontrolService.katilimcilar(o, gid), hasLength(3));
+      expect(await DersUygulamaIslemleri.gecmis(o, gid), hasLength(8));
+      expect(t.takeException(), isNull);
     });
   }
 
@@ -698,12 +718,12 @@ void main() {
       expect(find.text('1. Kontrol • 05.11.2026'), findsOneWidget);
       await t.tapAt(const Offset(5, 5));
       await t.pumpAndSettle();
-      await tikla(t, find.byTooltip('Uygulama işlemleri'));
+      await tikla(t, find.text('İşlemler'));
       expect(find.text('Seçili kontrolü sil'), findsNothing);
       expect(
-        t.widgetList<PopupMenuItem<String>>(find.byType(PopupMenuItem<String>))
-            .map((item) => item.value),
-        ['bilgiler', 'rapor', 'yeni', 'gecmis', 'yonetim', 'duzenle'],
+        t.widget<OdevIslemMenusu>(find.byType(OdevIslemMenusu))
+            .islemler.map((item) => item.deger),
+        ['bilgiler', 'rapor', 'yeni', 'gecmis', 'yonetim', 'duzenle', 'ogrenciler'],
       );
       expect(
         (await BireyselOdevKontrolService.kontroller(
@@ -718,7 +738,7 @@ void main() {
     },
   );
   Future<void> yonetimiAc(WidgetTester t) async {
-    await tikla(t, find.byTooltip('Uygulama işlemleri'));
+    await tikla(t, find.text('İşlemler'));
     await tikla(t, find.text('Kontrol Yönetimi'));
   }
 
@@ -788,7 +808,7 @@ void main() {
 
   testWidgets('pasifleştirme ve etkinleştirme geçmişi korur', (t) async {
     await ac(t);
-    await tikla(t, find.byTooltip('Uygulama işlemleri'));
+    await tikla(t, find.text('İşlemler'));
     await tikla(t, find.text('Kontrol Yönetimi'));
     await tikla(t, find.text('Pasifleştir').first);
     await tikla(t, find.text('Onayla'));
@@ -797,7 +817,7 @@ void main() {
       isFalse,
     );
     expect(await DersUygulamaIslemleri.gecmis(o, gid), hasLength(8));
-    await tikla(t, find.byTooltip('Uygulama işlemleri'));
+    await tikla(t, find.text('İşlemler'));
     await tikla(t, find.text('Kontrol Yönetimi'));
     await tikla(t, find.text('Aktifleştir'));
     await tikla(t, find.text('Onayla'));

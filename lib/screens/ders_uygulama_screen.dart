@@ -5,6 +5,7 @@ import '../services/bireysel_liste_service.dart';
 import '../services/bireysel_odev_kontrol_service.dart';
 import '../widgets/ortak_ui.dart';
 import '../widgets/odev_ortak_alt_islemler.dart';
+import '../widgets/odev_islem_menusu.dart';
 import '../widgets/odev_gorunum.dart';
 import '../widgets/odev_puan_dialog.dart';
 import '../widgets/ogrenci_foto_widget.dart';
@@ -1995,6 +1996,10 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         await _bilgiler();
       case 'rapor':
         await _rapor();
+      case 'ogrenciEkle':
+        await _katilimDuzenle(ekle: true);
+      case 'ogrenciCikar':
+        await _katilimDuzenle(ekle: false);
       case 'yeni':
         await _yeniKontrol();
       case 'sil':
@@ -2111,34 +2116,27 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
     }
   }
 
-  Widget _digerMenu() => PopupMenuButton<String>(
-              tooltip: 'Uygulama işlemleri',
+  Widget _digerMenu() => OdevIslemMenusu(
+              dugmeOlarak: true,
               enabled: !_bekle && !_islem && _g != null,
               onSelected: _diger,
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: 'bilgiler', child: Text('Bilgiler')),
-                const PopupMenuItem(value: 'rapor', child: Text('Rapor')),
+              islemler: [
+                const OdevMenuIslemi('bilgiler', 'Bilgiler', Icons.info_outline),
+                const OdevMenuIslemi('rapor', 'Rapor', Icons.file_download_outlined),
                 if (_g?.aktif == true)
-                  const PopupMenuItem(
-                    value: 'yeni',
-                    child: Text('Yeni kontrol'),
-                  ),
-                const PopupMenuItem(
-                  value: 'gecmis',
-                  child: Text('Değerlendirme geçmişi'),
-                ),
+                  const OdevMenuIslemi('yeni', 'Yeni kontrol', Icons.calendar_month_outlined),
+                const OdevMenuIslemi('gecmis', 'Değerlendirme geçmişi', Icons.history),
                 if (_g?.aktif == true) ...[
-                  const PopupMenuItem(
-                    value: 'yonetim',
-                    child: Text('Kontrol Yönetimi'),
-                  ),
-                  const PopupMenuItem(
-                    value: 'duzenle',
-                    child: Text('Ödevi düzenle'),
-                  ),
+                  const OdevMenuIslemi('yonetim', 'Kontrol Yönetimi', Icons.settings_outlined),
+                  const OdevMenuIslemi('duzenle', 'Ödevi düzenle', Icons.edit_outlined),
+                  OdevMenuIslemi('ogrenciler', 'Öğrenci İşlemleri', Icons.groups_outlined,
+                    ayrac: true, altIslemler: [
+                      const OdevMenuIslemi('ogrenciEkle', 'Öğrenci Ekle', Icons.person_add_alt_1_outlined),
+                      OdevMenuIslemi('ogrenciCikar', 'Öğrenci Çıkar', Icons.person_remove_outlined,
+                        enabled: _ogrenciler.isNotEmpty),
+                    ]),
                 ],
               ],
-              icon: const Icon(Icons.more_vert),
             );
 
   @override
@@ -2186,12 +2184,17 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
                 ),
               ],
             ),
-            actions: [_digerMenu()],
           ),
           backgroundColor: _koyu
               ? _renkler.surface
               : Color.lerp(_renkler.surface, Colors.white, .6),
-          body: _bekle
+          body: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                child: Align(alignment: Alignment.centerRight, child: _digerMenu()),
+              ),
+              Expanded(child: _bekle
               ? const Center(child: CircularProgressIndicator())
               : _hata != null
               ? Center(
@@ -2272,12 +2275,12 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
                     ),
                   ],
                 ),
+              ),
+            ],
+          ),
           bottomNavigationBar: OdevOrtakAltIslemler(
-            ogrenciEkle: _g?.aktif == true && !_bekle && !_islem
-                ? () => _katilimDuzenle(ekle: true) : null,
-            ogrenciCikar: _g?.aktif == true && !_bekle && !_islem &&
-                    _ogrenciler.isNotEmpty
-                ? () => _katilimDuzenle(ekle: false) : null,
+            sadeceKaydet: true,
+            kompakt: true,
             kaydet: _yaz && _taslak.isNotEmpty ? _kaydet : null,
           ),
         ),

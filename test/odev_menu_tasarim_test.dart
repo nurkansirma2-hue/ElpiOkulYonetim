@@ -53,6 +53,7 @@ void main() {
                     title: const Text('Ödev Kontrol'),
                     actions: [
                       OdevIslemMenusu(
+                        dugmeOlarak: true,
                         onSelected: (v) => selected = v,
                         islemler: const [
                           OdevMenuIslemi(
@@ -119,6 +120,7 @@ void main() {
                   body: const Center(child: Text('Öğrenci değerlendirmeleri')),
                   bottomNavigationBar: OdevOrtakAltIslemler(
                     sadeceKaydet: true,
+                    kompakt: true,
                     kaydet: () => saved = true,
                   ),
                 ),
@@ -128,7 +130,7 @@ void main() {
           await t.tap(find.text('Kaydet'));
           expect(saved, isTrue);
           expect(find.text('Öğrenci Ekle'), findsNothing);
-          await t.tap(find.byTooltip('Diğer işlemler'));
+          await t.tap(find.text('İşlemler'));
           await t.pumpAndSettle();
           await t.ensureVisible(find.text('Öğrenci İşlemleri'));
           await t.tap(find.text('Öğrenci İşlemleri'));

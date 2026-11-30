@@ -8,12 +8,14 @@ class OdevOrtakAltIslemler extends StatelessWidget {
     this.ogrenciCikar,
     this.kaydet,
     this.sadeceKaydet = false,
+    this.kompakt = false,
   });
 
   final VoidCallback? ogrenciEkle;
   final VoidCallback? ogrenciCikar;
   final VoidCallback? kaydet;
   final bool sadeceKaydet;
+  final bool kompakt;
 
   Widget _dugme(
     BuildContext context,
@@ -75,17 +77,21 @@ class OdevOrtakAltIslemler extends StatelessWidget {
   Widget build(BuildContext context) => sadeceKaydet ? SafeArea(
     top: false,
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: FilledButton.icon(
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: kompakt ? 2 : 8),
+      child: Align(
+        alignment: Alignment.centerRight,
+        heightFactor: 1,
+        child: FilledButton.icon(
         onPressed: kaydet,
         style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(48),
+          minimumSize: kompakt ? const Size(120, 40) : const Size.fromHeight(48),
           backgroundColor: Colors.green.shade700,
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
         icon: const Icon(Icons.save_outlined),
         label: const Text('Kaydet'),
+        ),
       ),
     ),
   ) : SafeArea(
