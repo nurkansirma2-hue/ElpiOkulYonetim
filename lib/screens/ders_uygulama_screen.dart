@@ -1073,7 +1073,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
 
   Widget _colonlar(List<Widget> children) => Row(
     children: [
-      Expanded(flex: 35, child: children[0]),
+      Expanded(flex: 36, child: children[0]),
       const SizedBox(width: 4),
       Expanded(flex: 25, child: children[1]),
       const SizedBox(width: 4),
@@ -1121,7 +1121,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
           message: text,
           child: Text(
             text,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 9,
@@ -1173,8 +1173,8 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
             fotoYolu: o.fotoYolu,
             fotoVerisi: o.fotoVerisi,
             yerel: true,
-            width: 28,
-            height: 28,
+            width: 24,
+            height: 24,
           ),
           const SizedBox(width: 6),
           Expanded(
@@ -1212,7 +1212,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
           '${o.adSoyad}: yapılan azalt',
           Icons.remove,
           _yaz && u != null && _sayi(o, u) > 0 ? () => _sayac(o, u, -1) : null,
-          width: 24,
+          width: 20,
         ),
         Expanded(
           child: Container(
@@ -1241,7 +1241,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
           _yaz && u != null && _sayi(o, u) < adet
               ? () => _sayac(o, u, 1)
               : null,
-          width: 24,
+          width: 20,
         ),
       ],
     );
@@ -1303,7 +1303,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
             const SizedBox(width: 3),
             Expanded(
               child: Text(
-                '($ad)',
+                ad,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 10),
@@ -1319,7 +1319,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
             child: LayoutBuilder(
               builder: (ctx, c) {
                 final ok = InkWell(
@@ -1382,11 +1382,14 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
               color: _yazi,
             ),
             decoration: InputDecoration(
-              labelText: 'Seçili uygulama',
+              hintText: 'Seçili uygulama',
+              constraints: const BoxConstraints(minHeight: 32),
+              prefixIcon: Icon(Icons.code, size: 18, color: _renkler.primary),
+              prefixIconConstraints: const BoxConstraints(minWidth: 28),
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 9,
+                horizontal: 6,
+                vertical: 6,
               ),
               filled: true,
               fillColor: _renkler.surfaceContainerLowest,
@@ -1418,14 +1421,18 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
           ]);
         },
       ),
-      const SizedBox(height: 8),
-      _adetPanel(),
+      const SizedBox(height: 6),
+      OdevKontrolBilgisi(
+        kontrol: _kontroller.where((k) => k.odevKontrolId == _kid).firstOrNull,
+        azamiPuan: 100,
+        onTap: _islem || _kontroller.isEmpty ? null : _kontrolSec,
+      ),
     ],
     vurgulu: true,
     padding: const EdgeInsets.all(8),
   );
 
-  Widget _adetPanel() => Padding(
+  Widget _adetPanel({Future<void> Function(int)? onChange}) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
     child: LayoutBuilder(
       builder: (ctx, c) {
@@ -1465,7 +1472,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
                         'Adeti azalt',
                         Icons.remove,
                         _yaz && (_secili?.adet ?? 1) > 1
-                            ? () => _adet(-1)
+                            ? () => (onChange ?? _adet)(-1)
                             : null,
                         width: 36,
                         cerceve: false,
@@ -1486,7 +1493,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
                         'Adeti artır',
                         Icons.add,
                         _yaz && _secili != null && _secili!.adet < 10000
-                            ? () => _adet(1)
+                            ? () => (onChange ?? _adet)(1)
                             : null,
                         width: 36,
                         cerceve: false,
@@ -1548,6 +1555,10 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   ]);
 
   Future<void> _puanlama() => _panel('Puanlama', [
+    StatefulBuilder(builder: (ctx, yenile) => _adetPanel(onChange: (fark) async {
+      await _adet(fark);
+      if (ctx.mounted) yenile(() {});
+    })),
     const Text(
       'Puan = (Yapılan ÷ Adet) × 100. Hesap dışı sonuçlar ortalamaya katılmaz.',
     ),
@@ -1582,7 +1593,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
       ),
   ]);
 
-  Widget _uygulamaMenusu() => PopupMenuButton<String>(
+  Widget _uygulamaMenusu() => SizedBox(width: 32, height: 32, child: PopupMenuButton<String>(
     key: const ValueKey('uygulama-islemleri'),
     tooltip: 'Uygulama işlemleri',
     enabled: !_bekle && !_islem,
@@ -1630,18 +1641,8 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
       borderRadius: BorderRadius.circular(14),
       side: BorderSide(color: _cizgi, width: .7),
     ),
-    icon: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: BoxDecoration(
-        border: Border.all(color: _renkler.primary),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.tune, size: 20, color: _renkler.primary),
-        Icon(Icons.expand_more, size: 18, color: _renkler.primary),
-      ]),
-    ),
-  );
+    icon: Icon(Icons.tune, size: 20, color: _renkler.primary),
+  ));
 
   Widget _ogrenciPanel() =>
     TextField(
@@ -2035,21 +2036,16 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
                       padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
                       sliver: SliverList.list(
                         children: [
-                          OdevKontrolBilgisi(
-                            kontrol: _kontroller.where((k) => k.odevKontrolId == _kid).firstOrNull,
-                            onTap: _islem || _kontroller.isEmpty ? null : _kontrolSec,
-                          ),
-                          const SizedBox(height: 8),
                           _uygulamaPanel(),
-                          const SizedBox(height: 16),
-                          Text('Öğrenciler (${_ogrenciler.length})',
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                           const SizedBox(height: 8),
+                          Text('Öğrenciler (${_ogrenciler.length})',
+                            style: Theme.of(context).textTheme.titleSmall?.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 4),
                           KeyedSubtree(
                             key: _aramaAlani,
                             child: _ogrenciPanel(),
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 4),
                           if (_kid == null && _g!.aktif) ...[
                             OutlinedButton(
                               onPressed: _islem ? null : _yeniKontrol,
@@ -2082,6 +2078,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
           bottomNavigationBar: OdevOrtakAltIslemler(
             sadeceKaydet: true,
             kompakt: true,
+            tamGenislik: true,
             kaydet: _yaz && _taslak.isNotEmpty ? _kaydet : null,
           ),
         ),

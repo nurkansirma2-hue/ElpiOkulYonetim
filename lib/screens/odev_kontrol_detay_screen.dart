@@ -727,8 +727,8 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
     children: [
       Expanded(flex: 5, child: children[0]),
       const SizedBox(width: 8),
-      SizedBox(width: 58, child: children[1]),
-      const SizedBox(width: 8),
+      SizedBox(width: 44, child: children[1]),
+      const SizedBox(width: 6),
       Expanded(flex: 4, child: children[2]),
     ],
   );
@@ -737,7 +737,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
     baslik: true,
     child: LayoutBuilder(builder: (ctx, c) {
       final sonuc = _olcutluGorev ? 'Sonuç / Aşama' : 'Sonuç';
-      if (c.maxWidth < 340 || MediaQuery.textScalerOf(ctx).scale(1) > 1.3) {
+      if (c.maxWidth < 270 || MediaQuery.textScalerOf(ctx).scale(1) > 1.3) {
         return Wrap(spacing: 12, runSpacing: 4, children: [
           for (final text in ['Öğrenci', 'Puan (0–10)', sonuc])
             Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -746,10 +746,10 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
       return Row(children: [
         Expanded(child: _tabloKolonlari([
           const Text('Öğrenci'),
-          const Text('Puan\n(0–10)', textAlign: TextAlign.center),
+          const Text('Puan', textAlign: TextAlign.center),
           Text(sonuc, maxLines: 2, overflow: TextOverflow.ellipsis),
         ])),
-        const SizedBox(width: 48),
+        SizedBox(width: _olcutluGorev ? 48 : 24),
       ]);
     }),
   );
@@ -779,8 +779,8 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
           fotoYolu: o.fotoYolu,
           fotoVerisi: o.fotoVerisi,
           yerel: true,
-          width: 32,
-          height: 36,
+          width: 24,
+          height: 28,
         ),
         const SizedBox(width: 6),
         Expanded(
@@ -803,8 +803,9 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
                   message: o.adSoyad,
                   child: OrtakBaslik(
                     o.adSoyad,
-                    maxLines: 2,
+                    maxLines: 1,
                     style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 10, height: 1.15,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -813,7 +814,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
                   'No: ${o.okulNo}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall,
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 9, height: 1.1),
                 ),
               ],
             ),
@@ -821,21 +822,27 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
         ),
       ],
     );
-    final puan = TextField(
+    final puan = SizedBox(
+      height: MediaQuery.textScalerOf(context).scale(1) > 1.3 ? null : 28,
+      child: TextField(
       key: ValueKey('satir-puan-$id'),
       controller: _puanGirdileri[id],
       readOnly: !yazilabilir,
+      style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, fontWeight: FontWeight.w700),
       keyboardType: TextInputType.number,
       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
       textAlign: TextAlign.center,
       decoration: InputDecoration(
         isDense: true,
         hintText: '—',
-        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-        errorText: _puanHatalari.contains(id) ? '0–10' : null,
+        filled: true,
+        fillColor: _puanlar[id] == null ? theme.colorScheme.surfaceContainerLow
+          : Color.lerp(theme.colorScheme.surface, Colors.green, theme.brightness == Brightness.dark ? .25 : .14),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+        constraints: const BoxConstraints(minHeight: 26),
       ),
       onChanged: (v) => _puanGir(id, v),
-    );
+    ));
     final degerlendirme = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -856,7 +863,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
               ),
           ],
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
             decoration: BoxDecoration(
               color: Color.lerp(
                 theme.colorScheme.surface,
@@ -864,7 +871,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
                 .12,
               ),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: theme.colorScheme.outlineVariant),
+              border: Border.all(color: odevDurumRengi(durum).withValues(alpha: .35)),
             ),
             child: Row(
               children: [
@@ -873,7 +880,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
                     '${durum.sembol} ${durum.bekliyor ? 'Bekliyor' : durum == OdevKontrolDurumu.manuel ? 'Manuel' : durum.baslik}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
+                    style: theme.textTheme.bodySmall?.copyWith(fontSize: 10),
                   ),
                 ),
                 const Icon(Icons.expand_more, size: 16),
@@ -881,13 +888,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
             ),
           ),
         ),
-        if (_olcutluGorev)
-          TextButton.icon(
-            key: ValueKey('asama-puan-$id'),
-            onPressed: yazilabilir ? () => _ogrenciPuanla(sonuc) : null,
-            icon: const Icon(Icons.checklist, size: 16),
-            label: const Text('Ölçütler'),
-          ),
+
       ],
     );
     return OdevTabloSatiri(
@@ -897,7 +898,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
         children: [
           LayoutBuilder(
             builder: (ctx, c) {
-              if (c.maxWidth < 340 ||
+              if (c.maxWidth < 270 ||
                   MediaQuery.textScalerOf(ctx).scale(1) > 1.3) {
                 return Column(
                   children: [
@@ -908,6 +909,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
                         SizedBox(width: 64, child: puan),
                         const SizedBox(width: 8),
                         Expanded(child: degerlendirme),
+                        if (_olcutluGorev) _olcutDugmesi(sonuc, yazilabilir),
                         _detayDugmesi(sonuc, yazilabilir),
                       ],
                     ),
@@ -919,7 +921,8 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
                   Expanded(
                     child: _tabloKolonlari([kimlik, puan, degerlendirme]),
                   ),
-                  _detayDugmesi(sonuc, yazilabilir),
+                  if (_olcutluGorev) _olcutDugmesi(sonuc, yazilabilir),
+                        _detayDugmesi(sonuc, yazilabilir),
                 ],
               );
             },
@@ -943,14 +946,21 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
     );
   }
 
-  Widget _detayDugmesi(OdevKontrolSonuc s, bool yazilabilir) => IconButton(
-    key: ValueKey('puan-${s.ogrenciId}'),
-    tooltip: 'Açıklama ve fotoğraf',
-    onPressed: _islem
-        ? null
-        : () => _puanDetayi(_sonuclar.indexOf(s), yazilabilir),
-    icon: const Icon(Icons.notes_outlined, size: 18),
-  );
+  Widget _olcutDugmesi(OdevKontrolSonuc s, bool yazilabilir) => SizedBox(
+    width: 24, height: 28, child: IconButton(
+      key: ValueKey('asama-puan-${s.ogrenciId}'), tooltip: 'Aşama ölçütleri',
+      padding: EdgeInsets.zero, constraints: const BoxConstraints(minWidth: 24, minHeight: 32),
+      onPressed: yazilabilir ? () => _ogrenciPuanla(s) : null,
+      icon: const Icon(Icons.checklist, size: 16),
+    ));
+
+  Widget _detayDugmesi(OdevKontrolSonuc s, bool yazilabilir) => SizedBox(
+    width: 24, height: 28, child: IconButton(
+      key: ValueKey('puan-${s.ogrenciId}'), tooltip: 'Açıklama ve fotoğraf',
+      padding: EdgeInsets.zero, constraints: const BoxConstraints(minWidth: 24, minHeight: 32),
+      onPressed: _islem ? null : () => _puanDetayi(_sonuclar.indexOf(s), yazilabilir),
+      icon: const Icon(Icons.chevron_right, size: 18),
+    ));
 
   @override
   void initState() {
@@ -1665,6 +1675,8 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(g.aciklama!),
                 ),
+              const Text('Puanlama: Tam = 10, Yarı = 5, Eksik = 0. '
+                  'Gelmedi ve Mazeretli ortalamaya katılmaz. Boş puan değerlendirilmedi anlamına gelir.'),
               _sonucOzeti(),
               const SizedBox(height: 8),
               Wrap(
@@ -1700,6 +1712,49 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
       await _puanDetayi(0, _gorev?.aktif == true && kontrolAktif && !_islem);
     }
   }
+
+  Widget _odevMenusu(bool yazilabilir) => SizedBox(width: 32, height: 32, child: PopupMenuButton<String>(
+    tooltip: 'Ödev işlemleri', enabled: !_bekle && !_islem,
+    icon: Icon(Icons.tune, size: 20, color: Theme.of(context).colorScheme.primary),
+    onSelected: (v) async {
+      switch (v) {
+        case 'ekle':
+          if (!await _vazgecilebilirMi() || !mounted) return;
+          final yeni = await Navigator.of(context).push<int>(MaterialPageRoute(
+            builder: (_) => OdevTanimScreen(oturum: widget.oturum)));
+          if (mounted && yeni != null) {
+            setState(() => _degisti = false);
+            await WidgetsBinding.instance.endOfFrame;
+            if (mounted) {
+              Navigator.of(context).pushReplacement(MaterialPageRoute(
+                builder: (_) => OdevKontrolDetayScreen(oturum: widget.oturum, odevId: yeni)));
+            }
+          }
+        case 'duzenle': await _duzenle();
+        case 'tum': await _cik();
+        case 'puan': await _gorevBilgileri();
+      }
+    },
+    color: Theme.of(context).colorScheme.surface,
+    surfaceTintColor: Colors.transparent,
+    shadowColor: Theme.of(context).colorScheme.primary.withValues(alpha: .15),
+    elevation: 4, position: PopupMenuPosition.under,
+    constraints: const BoxConstraints(minWidth: 160, maxWidth: 190),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10),
+      side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant, width: .7)),
+    itemBuilder: (_) => [
+      for (final i in [
+        ('ekle', 'Ödev Ekle', Icons.add),
+        ('duzenle', 'Düzenle', Icons.edit_outlined),
+        ('tum', 'Tüm Ödevler', Icons.grid_view_outlined),
+        ('puan', 'Puanlama', Icons.bar_chart_outlined),
+      ]) PopupMenuItem(value: i.$1, height: 32,
+        enabled: i.$1 == 'ekle' || i.$1 == 'duzenle' ? yazilabilir : true,
+        child: Row(children: [Icon(i.$3, size: 18), const SizedBox(width: 8),
+          Flexible(child: Text(i.$2, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12)))])),
+    ],
+  ));
 
   Widget _digerIslemler(bool yazilabilir, bool kontrolAktif) => OdevIslemMenusu(
     ustBarda: true,
@@ -1910,23 +1965,16 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
         child: OrtakSayfa(
           ustIslemler: [_digerIslemler(yazilabilir, kontrolAktif)],
           appBar: OdevBaslik(
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Ödev Kontrolü',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (g != null)
-                  Text(
-                    g.gorevTuru.baslik,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11),
-                  ),
-              ],
-            ),
+            title: Row(children: [
+              const Icon(Icons.assignment_turned_in_outlined, size: 26),
+              const SizedBox(width: 8),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Ödev Kontrolü', maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                if (g != null) Text(g.gorevTuru.baslik, maxLines: 1,
+                  overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+              ])),
+            ]),
           ),
           body: _bekle
               ? const Center(child: CircularProgressIndicator())
@@ -1945,21 +1993,22 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
                                 color: Theme.of(context).colorScheme.error,
                               ),
                             ),
-                          Text(
-                            g.baslik,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                          OdevDegerlendirmeKarti(
+                            baslik: Row(children: [
+                              Icon(Icons.assignment_outlined, size: 20, color: Theme.of(context).colorScheme.primary),
+                              const SizedBox(width: 6),
+                              Expanded(child: InkWell(onTap: _gorevBilgileri,
+                                child: Tooltip(message: g.baslik, child: Text(g.baslik,
+                                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12, fontWeight: FontWeight.w700))))),
+                              _odevMenusu(yazilabilir),
+                            ]),
+                            kontrol: _kontrolSecici(),
                           ),
                           const SizedBox(height: 8),
-                          if (_kontroller.isNotEmpty) _kontrolSecici(),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Öğrenciler (${_sonuclar.length})',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 8),
+                          Text('Öğrenciler (${_sonuclar.length})',
+                            style: Theme.of(context).textTheme.titleSmall?.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 4),
                           TextField(
                             controller: _aramaGirdisi,
                             style: Theme.of(context).textTheme.bodySmall,
@@ -2033,7 +2082,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
                               padding: EdgeInsets.all(16),
                               child: Text('Öğrenci bulunamadı.'),
                             ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 4),
                           _tabloBasligi(),
                         ],
                       ),
@@ -2051,6 +2100,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
           bottomNavigationBar: OdevOrtakAltIslemler(
             sadeceKaydet: true,
             kompakt: true,
+            tamGenislik: true,
             ogrenciEkle: yazilabilir ? _ogrenciEkle : null,
             ogrenciCikar: yazilabilir && _ogrenciler.isNotEmpty
                 ? _ogrenciCikar

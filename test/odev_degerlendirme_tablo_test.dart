@@ -427,6 +427,61 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+
+  for (final uygulama in [false, true]) {
+    testWidgets('referans: 12 öğrenci kompakt tablo, menü ve tam genişlik Kaydet $uygulama', (t) async {
+      for (var i = 3; i <= 13; i++) {
+        await db.insert('Ogrenci', {'OgrenciId': i, 'OkulNo': '${3000+i}',
+          'Ad': 'Öğrenci', 'Soyad': 'Soyadı $i', 'OlusturmaTarihi': 'test'});
+        await db.insert('OgrenciSinifKayit', {'OgrenciId': i, 'SinifSubeId': 1,
+          'EgitimOgretimYili': oturum.yil, 'OlusturmaTarihi': 'test'});
+      }
+      final id = await BireyselOdevKontrolService.gorevOlustur(oturum,
+        sinifSubeId: 1, dersId: 1,
+        gorevTuru: uygulama ? OdevGorevTuru.rutinKontrol : OdevGorevTuru.normalOdev,
+        dersUygulamalari: uygulama, baslik: 'Döngüler Uygulama Ödevi',
+        baslangicTarihi: DateTime(2026, 11, 27),
+        ogrenciIdleri: [1, ...List.generate(11, (i) => i + 3)], kontrolBaslat: true);
+      final k = (await BireyselOdevKontrolService.kontroller(oturum, id)).single;
+      if (uygulama) {
+        final u = await DersUygulamaIslemleri.uygulamaKaydet(oturum, id, 'Döngüler Uygulama Ödevi');
+        await DersUygulamaIslemleri.adetKaydet(oturum, id, u, 2);
+        await DersUygulamaIslemleri.sonuclariKaydet(oturum, k.odevKontrolId,
+          [UygulamaSonucGirdisi(1, u, OdevKontrolDurumu.yapti)]);
+      } else {
+        await BireyselOdevKontrolService.sonuclariKaydet(oturum, k.odevKontrolId,
+          [const OdevSonucGirdisi(ogrenciId: 1, durum: OdevKontrolDurumu.yapti, notDegeri: 10)]);
+      }
+      await ac(t, id);
+      final first = find.byKey(ValueKey(uygulama ? 'uygulama-satir-1' : 'basit-${k.odevKontrolId}-1'));
+      expect(t.getSize(first).height, lessThanOrEqualTo(42));
+      final save = find.widgetWithText(FilledButton, 'Kaydet');
+      expect(t.getSize(save).width, greaterThan(340));
+      expect(find.text('Öğrenciler (12)'), findsOneWidget);
+      await foto(t, uygulama ? 'referans-uygulama-12' : 'referans-normal-12');
+      if (uygulama) {
+        await tikla(t, find.byTooltip('Uygulama işlemleri'));
+        await tikla(t, find.text('Puanlama'));
+        expect(find.byTooltip('Adeti artır'), findsOneWidget);
+        await tikla(t, find.byTooltip('Adeti artır'));
+        expect((await DersUygulamaIslemleri.uygulamalar(oturum, id)).single.adet, 3);
+        expect(find.text('3'), findsOneWidget);
+        await t.tapAt(const Offset(5, 5)); await t.pumpAndSettle();
+      } else {
+        await tikla(t, find.byTooltip('Ödev işlemleri'));
+        for (final label in ['Ödev Ekle', 'Düzenle', 'Tüm Ödevler', 'Puanlama']) {
+          expect(find.text(label), findsOneWidget);
+        }
+        await foto(t, 'referans-normal-menu');
+        await tikla(t, find.text('Ödev Ekle'));
+        expect(find.byKey(const ValueKey('odev-gorev-turu')), findsOneWidget);
+        await t.pageBack(); await t.pumpAndSettle();
+        expect(await db.query('OdevTanim'), hasLength(1));
+      }
+      expect(t.takeException(), isNull);
+    });
+  }
+
   for (final width in [320.0, 360.0, 390.0, 420.0, 800.0]) {
     for (final scale in [1.0, 2.0]) {
       testWidgets('tablo $width px $scale yazı ve uzun ad taşmaz', (t) async {
