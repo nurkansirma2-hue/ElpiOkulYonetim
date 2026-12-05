@@ -555,6 +555,20 @@ void main() {
     expect(t.takeException(), isNull);
   });
   Future<void> tikla(WidgetTester t, Finder f) async {
+    // Kompakt tabloda hızlı durumlar sonuç menüsünden seçilir.
+    final durum = RegExp(r'durum-(\d+)-').firstMatch(f.toString());
+    if (durum != null && f.evaluate().isEmpty) {
+      final secici = find.byKey(ValueKey('sonuc-sec-${durum.group(1)}'));
+      if (secici.evaluate().isEmpty) {
+        await t.scrollUntilVisible(secici, 120,
+          scrollable: find.byType(Scrollable).first);
+      }
+      await t.ensureVisible(secici);
+      await t.pumpAndSettle();
+      await t.tap(secici);
+      await t.pumpAndSettle();
+    }
+
     if (f.evaluate().isEmpty) {
       await t.scrollUntilVisible(
         f,

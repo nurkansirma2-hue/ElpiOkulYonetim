@@ -76,6 +76,20 @@ void main() {
   });
   tearDown(LocalDatabase.instance.close);
   Future<void> tikla(WidgetTester t, Finder f) async {
+    // Kompakt tabloda hızlı durumlar sonuç menüsünden seçilir.
+    final durum = RegExp(r'durum-(\d+)-').firstMatch(f.toString());
+    if (durum != null && f.evaluate().isEmpty) {
+      final secici = find.byKey(ValueKey('sonuc-sec-${durum.group(1)}'));
+      if (secici.evaluate().isEmpty) {
+        await t.scrollUntilVisible(secici, 120,
+          scrollable: find.byType(Scrollable).first);
+      }
+      await t.ensureVisible(secici);
+      await t.pumpAndSettle();
+      await t.tap(secici);
+      await t.pumpAndSettle();
+    }
+
     if (f.evaluate().isEmpty) {
       await t.scrollUntilVisible(
         f,
@@ -209,8 +223,9 @@ void main() {
     for (var kalan = 6; kalan > 0; kalan--) {
       final secici = find.byKey(const ValueKey('odev-kontrol-secici'));
       await tikla(t, secici);
-      await tikla(t, find.text(kalan == 1 ? '1. kontrol • 2026-09-01' : '$kalan. kontrol • 2026-11-0$kalan').last);
-      await tikla(t, find.byTooltip('Seçili kontrolü sil'));
+      await tikla(t, find.text(kalan == 1 ? '2026-09-01' : '2026-11-0$kalan').last);
+      await tikla(t, find.byTooltip('İşlemler'));
+      await tikla(t, find.text('Seçili kontrolü sil'));
       await tikla(t, find.widgetWithText(FilledButton, 'Kontrolü Sil'));
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
       await t.pumpAndSettle();
@@ -353,7 +368,7 @@ void main() {
       final geri = find.byKey(const ValueKey('odev-puan-onceki'));
       final ileri = find.byKey(const ValueKey('odev-puan-sonraki'));
       expect(
-        t.widget<OgrenciFotoWidget>(find.byType(OgrenciFotoWidget)).fotoVerisi,
+        t.widget<OgrenciFotoWidget>(find.byType(OgrenciFotoWidget).last).fotoVerisi,
         bytes,
       );
       expect(t.widget<IconButton>(geri).onPressed, isNull);
@@ -365,7 +380,7 @@ void main() {
       await tikla(t, ileri);
       expect(find.text('2 / 2'), findsOneWidget);
       expect(
-        t.widget<OgrenciFotoWidget>(find.byType(OgrenciFotoWidget)).fotoVerisi,
+        t.widget<OgrenciFotoWidget>(find.byType(OgrenciFotoWidget).last).fotoVerisi,
         isNull,
       );
       expect(t.widget<IconButton>(ileri).onPressed, isNull);
@@ -386,7 +401,7 @@ void main() {
         '8',
       );
       expect(
-        t.widget<OgrenciFotoWidget>(find.byType(OgrenciFotoWidget)).fotoVerisi,
+        t.widget<OgrenciFotoWidget>(find.byType(OgrenciFotoWidget).last).fotoVerisi,
         bytes,
       );
       expect(t.takeException(), isNull);

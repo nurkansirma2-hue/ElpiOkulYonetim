@@ -89,10 +89,11 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         widget.oturum,
         widget.odevId,
       );
+      kontroller.sort(odevKontrolTarihSirasi);
       final aday = kontrol ?? _kid;
       final kid = kontroller.any((k) => k.odevKontrolId == aday)
           ? aday
-          : kontroller.lastOrNull?.odevKontrolId;
+          : kontroller.firstOrNull?.odevKontrolId;
       final son = kid == null
           ? <UygulamaSonucu>[]
           : await DersUygulamaIslemleri.gecmis(
@@ -189,7 +190,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   String _tarih(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
   String _kontrolAdi(OdevKontrol k) =>
-      '${k.siraNo}. Kontrol • ${_tarih(k.kontrolTarihi)}${k.aktif ? '' : ' • Pasif'}';
+      odevKontrolEtiketi(k);
   Future<void> _kontrolSec() async {
     final id = await showModalBottomSheet<int>(
       context: context,
@@ -1313,19 +1314,8 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         ),
       ),
     );
-    return Container(
+    return OdevTabloSatiri(
       key: ValueKey('uygulama-satir-${o.ogrenciId}'),
-      decoration: BoxDecoration(
-        color: _renkler.surfaceContainerLowest,
-        border: Border(
-          left: BorderSide(color: _cizgi, width: .7),
-          right: BorderSide(color: _cizgi, width: .7),
-          bottom: BorderSide(color: _cizgi, width: .7),
-        ),
-        borderRadius: son
-            ? const BorderRadius.vertical(bottom: Radius.circular(12))
-            : null,
-      ),
       child: Column(
         children: [
           Padding(
@@ -2045,6 +2035,11 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
                       padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
                       sliver: SliverList.list(
                         children: [
+                          OdevKontrolBilgisi(
+                            kontrol: _kontroller.where((k) => k.odevKontrolId == _kid).firstOrNull,
+                            onTap: _islem || _kontroller.isEmpty ? null : _kontrolSec,
+                          ),
+                          const SizedBox(height: 8),
                           _uygulamaPanel(),
                           const SizedBox(height: 16),
                           Text('Öğrenciler (${_ogrenciler.length})',

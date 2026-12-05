@@ -84,3 +84,93 @@ class OdevFormSayfasi extends StatelessWidget {
     ),
   );
 }
+
+/// Ekran sırası; kayıtların kimliğini ve veritabanındaki sıra numarasını değiştirmez.
+int odevKontrolTarihSirasi(OdevKontrol a, OdevKontrol b) {
+  final tarih = b.kontrolTarihi.compareTo(a.kontrolTarihi);
+  return tarih != 0 ? tarih : b.odevKontrolId.compareTo(a.odevKontrolId);
+}
+
+String odevKontrolEtiketi(OdevKontrol k) =>
+    '${odevTarihYaz(k.kontrolTarihi)}${k.aciklama?.trim().isNotEmpty == true ? ' • ${k.aciklama!.trim()}' : ''}${k.aktif ? '' : ' • Pasif'}';
+
+class OdevKontrolBilgisi extends StatelessWidget {
+  const OdevKontrolBilgisi({super.key, required this.kontrol, this.onTap});
+  final OdevKontrol? kontrol;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(OrtakUi.radius),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Row(
+          children: [
+            const Icon(Icons.calendar_month_outlined, size: 22),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Kontrol tarihi',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                  Text(
+                    kontrol == null
+                        ? 'Kontrol seçin'
+                        : odevTarihYaz(kontrol!.kontrolTarihi),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    kontrol?.aciklama?.trim().isNotEmpty == true
+                        ? kontrol!.aciklama!
+                        : 'Kontrol açıklaması yok.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  if (kontrol?.aktif == false) const Text('Pasif'),
+                ],
+              ),
+            ),
+            if (onTap != null) const Icon(Icons.expand_more),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Ödev türleri aynı tablo yüzeyini kullanır; hücrelerin davranışı ekrana aittir.
+class OdevTabloSatiri extends StatelessWidget {
+  const OdevTabloSatiri({super.key, required this.child, this.baslik = false});
+  final Widget child;
+  final bool baslik;
+
+  @override
+  Widget build(BuildContext context) {
+    final renk = Theme.of(context).colorScheme;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 8, vertical: baslik ? 8 : 4),
+      decoration: BoxDecoration(
+        color: baslik ? renk.surfaceContainer : renk.surfaceContainerLowest,
+        border: Border.all(
+          color: renk.primary.withValues(alpha: .25),
+          width: .7,
+        ),
+        borderRadius: baslik
+            ? const BorderRadius.vertical(top: Radius.circular(12))
+            : null,
+      ),
+      child: DefaultTextStyle.merge(
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          fontWeight: baslik ? FontWeight.w700 : FontWeight.normal,
+        ),
+        child: child,
+      ),
+    );
+  }
+}

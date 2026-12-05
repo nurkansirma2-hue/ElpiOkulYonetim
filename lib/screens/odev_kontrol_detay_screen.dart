@@ -1,4 +1,5 @@
 import '../widgets/odev_islem_menusu.dart';
+import '../widgets/ogrenci_foto_widget.dart';
 import '../widgets/ortak_ui.dart';
 import '../widgets/odev_ortak_alt_islemler.dart';
 import 'package:flutter/material.dart';
@@ -43,8 +44,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
   int? _kontrolId;
   bool _bekle = true, _islem = false, _degisti = false, _cikisSoruluyor = false;
   String? _hata;
-  bool _topluSecim = false, _aramaAcik = false;
-  bool _bilgiAcik = false, _ogrencilerAcik = true;
+  bool _topluSecim = false;
   final _puanGirdileri = <int, TextEditingController>{};
   final _puanHatalari = <int>{};
 
@@ -52,7 +52,9 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
 
   void _puanAta(int id, int? puan, {bool metniGuncelle = true}) {
     _puanlar[id] = puan;
-    _durumlar[id] = OdevKontrolSonuc.notDurumu(puan, null);
+    _durumlar[id] = puan == null
+        ? OdevKontrolDurumu.kontrolEdilmedi
+        : OdevKontrolSonuc.notDurumu(puan, null);
     _puanHatalari.remove(id);
     if (metniGuncelle) _puanGirdileri[id]?.text = _puanMetni(puan);
     _degisiklikDurumunuGuncelle();
@@ -575,15 +577,6 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
     _seciliOgrenciler.clear();
   });
 
-  void _aramayiAcKapat() => setState(() {
-    _aramaAcik = !_aramaAcik;
-    if (!_aramaAcik) {
-      _aramaGirdisi.clear();
-      _arama = '';
-      FocusManager.instance.primaryFocus?.unfocus();
-    }
-  });
-
   Future<void> _toplu() async {
     if (_islem || _sonuclar.isEmpty) return;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -730,199 +723,234 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
     _topluSecimiKapat();
   }
 
+  Widget _tabloKolonlari(List<Widget> children) => Row(
+    children: [
+      Expanded(flex: 5, child: children[0]),
+      const SizedBox(width: 8),
+      SizedBox(width: 58, child: children[1]),
+      const SizedBox(width: 8),
+      Expanded(flex: 4, child: children[2]),
+    ],
+  );
+
+  Widget _tabloBasligi() => OdevTabloSatiri(
+    baslik: true,
+    child: LayoutBuilder(builder: (ctx, c) {
+      final sonuc = _olcutluGorev ? 'Sonuç / Aşama' : 'Sonuç';
+      if (c.maxWidth < 340 || MediaQuery.textScalerOf(ctx).scale(1) > 1.3) {
+        return Wrap(spacing: 12, runSpacing: 4, children: [
+          for (final text in ['Öğrenci', 'Puan (0–10)', sonuc])
+            Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ]);
+      }
+      return Row(children: [
+        Expanded(child: _tabloKolonlari([
+          const Text('Öğrenci'),
+          const Text('Puan\n(0–10)', textAlign: TextAlign.center),
+          Text(sonuc, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ])),
+        const SizedBox(width: 48),
+      ]);
+    }),
+  );
+
   Widget _basitSatir(OdevKontrolSonuc sonuc, bool yazilabilir) {
     final o = _ogrenciler[sonuc.ogrenciId]!;
     final id = o.ogrenciId;
-    final index = _sonuclar.indexOf(sonuc);
     final theme = Theme.of(context);
-    return Card(
-      key: ValueKey('basit-$_kontrolId-$id'),
-      margin: const EdgeInsets.only(bottom: 10),
-      elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: Padding(
-        padding: const EdgeInsets.all(OrtakUi.bosluk),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+    final durum = _durumlar[id]!;
+    final kimlik = Row(
+      children: [
+        if (_topluSecim)
+          Checkbox(
+            key: ValueKey('odev-ogrenci-sec-$id'),
+            value: _seciliOgrenciler.contains(id),
+            onChanged: yazilabilir
+                ? (v) => setState(() {
+                    if (v == true) {
+                      _seciliOgrenciler.add(id);
+                    } else {
+                      _seciliOgrenciler.remove(id);
+                    }
+                  })
+                : null,
+          ),
+        OgrenciFotoWidget(
+          fotoYolu: o.fotoYolu,
+          fotoVerisi: o.fotoVerisi,
+          yerel: true,
+          width: 32,
+          height: 36,
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: InkWell(
+            onTap: _islem
+                ? null
+                : () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => OdevOgrenciGecmisScreen(
+                        oturum: widget.oturum,
+                        ogrenciId: id,
+                      ),
+                    ),
+                  ),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (_topluSecim)
-                  Checkbox(
-                    key: ValueKey('odev-ogrenci-sec-$id'),
-                    value: _seciliOgrenciler.contains(id),
-                    onChanged: yazilabilir
-                        ? (v) => setState(() {
-                            if (v == true) {
-                              _seciliOgrenciler.add(id);
-                            } else {
-                              _seciliOgrenciler.remove(id);
-                            }
-                          })
-                        : null,
-                  ),
-                CircleAvatar(
-                  radius: 21,
-                  backgroundColor: theme.colorScheme.primaryContainer,
-                  child: Text(
-                    o.adSoyad.trim().split(RegExp(r'\\s+'))
-                        .where((x) => x.isNotEmpty)
-                        .take(2)
-                        .map((x) => x.substring(0, 1).toUpperCase())
-                        .join(),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onPrimaryContainer,
+                Tooltip(
+                  message: o.adSoyad,
+                  child: OrtakBaslik(
+                    o.adSoyad,
+                    maxLines: 2,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: InkWell(
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => OdevOgrenciGecmisScreen(
-                          oturum: widget.oturum,
-                          ogrenciId: id,
-                        ),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          OrtakBaslik(
-                            o.adSoyad,
-                            maxLines: 2,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          Text(
-                            'No: ${o.okulNo}',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  key: ValueKey('puan-$id'),
-                  tooltip: 'Açıklama ve fotoğraf',
-                  onPressed: _islem
-                      ? null
-                      : () => _puanDetayi(index, yazilabilir),
-                  icon: const Icon(Icons.notes_outlined),
+                Text(
+                  'No: ${o.okulNo}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall,
                 ),
               ],
             ),
-            Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              children: [
-                for (final d in OdevKontrolDurumu.hizli)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Tooltip(
-                        message:
-                            '${odevDurumAdi(d)} • ${d.degerlendirmeDisi ? 'Ortalamaya katılmaz' : '${OdevKontrolSonuc.hizliNot(d)} puan'}',
-                        child: SizedBox(
-                          width: 40,
-                          child: OutlinedButton(
-                            key: ValueKey('durum-$id-${d.name}'),
-                            style: OutlinedButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              backgroundColor: odevDurumZemini(d),
-                              foregroundColor: odevDurumRengi(d),
-                              side: BorderSide(
-                                color: _durumlar[id] == d
-                                    ? odevDurumRengi(d)
-                                    : Colors.transparent,
-                              ),
-                            ),
-                            onPressed: yazilabilir
-                                ? () => _durumDegistir(id, d)
-                                : null,
-                            child: Text(
-                              d.sembol,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (d == OdevKontrolDurumu.yapti) ...[
-                        const SizedBox(width: 4),
-                        SizedBox(
-                          width:
-                              (56 * MediaQuery.textScalerOf(context).scale(1))
-                                  .clamp(56, 96),
-                          child: Tooltip(
-                            message: 'Puan (0–10)',
-                            child: TextField(
-                              key: ValueKey('satir-puan-$id'),
-                              controller: _puanGirdileri[id],
-                              readOnly: !yazilabilir,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                              ],
-                              textAlign: TextAlign.center,
-                              decoration: InputDecoration(
-                                hintText: '—',
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 12,
-                                ),
-                                enabledBorder: _puanHatalari.contains(id)
-                                    ? OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(
-                                          OrtakUi.radius,
-                                        ),
-                                        borderSide: BorderSide(
-                                          color: theme.colorScheme.error,
-                                        ),
-                                      )
-                                    : null,
-                              ),
-                              onChanged: (v) => _puanGir(id, v),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-              ],
-            ),
-            if (_puanHatalari.contains(id))
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  '0–10 girin.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
-                ),
-              ),
-            if (_ogrenciDegisti(id))
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Kaydedilmedi',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
+          ),
+        ),
+      ],
+    );
+    final puan = TextField(
+      key: ValueKey('satir-puan-$id'),
+      controller: _puanGirdileri[id],
+      readOnly: !yazilabilir,
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      textAlign: TextAlign.center,
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: '—',
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+        errorText: _puanHatalari.contains(id) ? '0–10' : null,
+      ),
+      onChanged: (v) => _puanGir(id, v),
+    );
+    final degerlendirme = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PopupMenuButton<OdevKontrolDurumu>(
+          key: ValueKey('sonuc-sec-$id'),
+          tooltip: '${o.adSoyad}: Sonuç seç',
+          enabled: yazilabilir,
+          initialValue: durum,
+          onSelected: (d) => _durumDegistir(id, d),
+          itemBuilder: (_) => [
+            for (final d in OdevKontrolDurumu.secilebilir.where(
+              (d) => d != OdevKontrolDurumu.manuel,
+            ))
+              PopupMenuItem(
+                value: d,
+                key: ValueKey('durum-$id-${d.name}'),
+                child: Text('${d.sembol} ${d.baslik}'),
               ),
           ],
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            decoration: BoxDecoration(
+              color: Color.lerp(
+                theme.colorScheme.surface,
+                odevDurumRengi(durum),
+                .12,
+              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: theme.colorScheme.outlineVariant),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${durum.sembol} ${durum.bekliyor ? 'Bekliyor' : durum == OdevKontrolDurumu.manuel ? 'Manuel' : durum.baslik}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+                const Icon(Icons.expand_more, size: 16),
+              ],
+            ),
+          ),
         ),
+        if (_olcutluGorev)
+          TextButton.icon(
+            key: ValueKey('asama-puan-$id'),
+            onPressed: yazilabilir ? () => _ogrenciPuanla(sonuc) : null,
+            icon: const Icon(Icons.checklist, size: 16),
+            label: const Text('Ölçütler'),
+          ),
+      ],
+    );
+    return OdevTabloSatiri(
+      key: ValueKey('basit-$_kontrolId-$id'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LayoutBuilder(
+            builder: (ctx, c) {
+              if (c.maxWidth < 340 ||
+                  MediaQuery.textScalerOf(ctx).scale(1) > 1.3) {
+                return Column(
+                  children: [
+                    kimlik,
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        SizedBox(width: 64, child: puan),
+                        const SizedBox(width: 8),
+                        Expanded(child: degerlendirme),
+                        _detayDugmesi(sonuc, yazilabilir),
+                      ],
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(
+                    child: _tabloKolonlari([kimlik, puan, degerlendirme]),
+                  ),
+                  _detayDugmesi(sonuc, yazilabilir),
+                ],
+              );
+            },
+          ),
+          if (_puanHatalari.contains(id))
+            Text(
+              '0–10 girin.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          if (_ogrenciDegisti(id))
+            Text(
+              'Kaydedilmedi',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
+        ],
       ),
     );
   }
+
+  Widget _detayDugmesi(OdevKontrolSonuc s, bool yazilabilir) => IconButton(
+    key: ValueKey('puan-${s.ogrenciId}'),
+    tooltip: 'Açıklama ve fotoğraf',
+    onPressed: _islem
+        ? null
+        : () => _puanDetayi(_sonuclar.indexOf(s), yazilabilir),
+    icon: const Icon(Icons.notes_outlined, size: 18),
+  );
 
   @override
   void initState() {
@@ -948,21 +976,27 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
         widget.oturum,
         widget.odevId,
       );
+      kontroller.sort(odevKontrolTarihSirasi);
       final aday = seciliId ?? _kontrolId;
       final id = kontroller.any((k) => k.odevKontrolId == aday)
           ? aday
-          : (kontroller.isEmpty ? null : kontroller.last.odevKontrolId);
+          : (kontroller.isEmpty ? null : kontroller.first.odevKontrolId);
       final tumSonuclar = id == null
           ? <OdevKontrolSonuc>[]
           : await BireyselOdevKontrolService.sonuclar(widget.oturum, id);
-      final aktifIdler = ogrenciler.where((o) => o.aktif)
-          .map((o) => o.ogrenciId).toSet();
+      final aktifIdler = ogrenciler
+          .where((o) => o.aktif)
+          .map((o) => o.ogrenciId)
+          .toSet();
       final sonuclar = tumSonuclar
-          .where((s) => aktifIdler.contains(s.ogrenciId)).toList();
+          .where((s) => aktifIdler.contains(s.ogrenciId))
+          .toList();
       if (!mounted) return;
       setState(() {
         _gorev = gorev;
-        _ogrenciler = {for (final o in ogrenciler.where((o) => o.aktif)) o.ogrenciId: o};
+        _ogrenciler = {
+          for (final o in ogrenciler.where((o) => o.aktif)) o.ogrenciId: o,
+        };
         _kontroller = kontroller;
         _kontrolId = id;
         _sonuclar = sonuclar;
@@ -1440,7 +1474,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Kontrolü Sil'),
         content: Text(
-          '${secili.first.siraNo}. kontrol ve bu kontrole ait '
+          '${odevTarihYaz(secili.first.kontrolTarihi)} tarihli kontrol ve bu kontrole ait '
           'öğrenci değerlendirmeleri kalıcı olarak silinecek. '
           'Bu işlem geri alınamaz.',
         ),
@@ -1474,8 +1508,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
     }
   }
 
-  String _kontrolEtiketi(OdevKontrol k) =>
-      '${k.siraNo}. kontrol • ${odevTarihYaz(k.kontrolTarihi)}${k.aktif ? '' : ' • Pasif'}';
+  String _kontrolEtiketi(OdevKontrol k) => odevKontrolEtiketi(k);
 
   Future<void> _kontrolSec() async {
     if (_islem || _bekle || _kontroller.isEmpty) return;
@@ -1486,11 +1519,16 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * .7),
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * .7,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Kontrol tarihi', style: Theme.of(ctx).textTheme.titleMedium),
+              Text(
+                'Kontrol tarihi',
+                style: Theme.of(ctx).textTheme.titleMedium,
+              ),
               const SizedBox(height: 8),
               Flexible(
                 child: ListView(
@@ -1502,7 +1540,8 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
                         title: Text(_kontrolEtiketi(k)),
                         selected: k.odevKontrolId == _kontrolId,
                         trailing: k.odevKontrolId == _kontrolId
-                            ? const Icon(Icons.check) : null,
+                            ? const Icon(Icons.check)
+                            : null,
                         onTap: () => Navigator.pop(ctx, k.odevKontrolId),
                       ),
                   ],
@@ -1518,21 +1557,14 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
     if (await _vazgecilebilirMi() && mounted) await _yukle(seciliId: id);
   }
 
-  Widget _kontrolSecici() {
-    final secili = _kontroller.where((k) => k.odevKontrolId == _kontrolId).firstOrNull;
-    return InkWell(
-      key: const ValueKey('odev-kontrol-secici'),
-      onTap: _islem || _bekle ? null : _kontrolSec,
-      child: InputDecorator(
-        decoration: InputDecoration(labelText: 'Kontrol tarihi', enabled: !_islem && !_bekle),
-        child: Row(children: [
-          Expanded(child: Text(secili == null ? 'Kontrol seçin' : _kontrolEtiketi(secili),
-            maxLines: 1, overflow: TextOverflow.ellipsis)),
-          const Icon(Icons.arrow_drop_down),
-        ]),
-      ),
-    );
-  }
+  Widget _kontrolSecici() => OdevKontrolBilgisi(
+    key: const ValueKey('odev-kontrol-secici'),
+    kontrol: _kontroller
+        .where((k) => k.odevKontrolId == _kontrolId)
+        .firstOrNull,
+    onTap: _islem || _bekle ? null : _kontrolSec,
+  );
+
   Future<void> _tamamla() async {
     if (!await _vazgecilebilirMi() || !mounted) return;
     setState(() => _islem = true);
@@ -1669,117 +1701,118 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
     }
   }
 
-  Widget _digerIslemler(bool yazilabilir, bool kontrolAktif) =>
-      OdevIslemMenusu(
-        ustBarda: true,
-        enabled: !_bekle && !_islem,
-        onSelected: (v) async {
-          switch (v) {
-            case 'bilgiler':
-              await _gorevBilgileri();
-            case 'rapor':
-              await _excelAktar();
-            case 'ogrenciEkle':
-              await _ogrenciEkle();
-            case 'ogrenciCikar':
-              await _ogrenciCikar();
-            case 'duzenle':
-              await _duzenle();
-            case 'excel':
-              await _excelAktar();
-            case 'yeni':
-              await _yeniKontrol();
-            case 'aciklama':
-              await _kontrolAciklamaDuzenle();
-            case 'olcut':
-              await _olcutleriDuzenle();
-            case 'puan':
-              if (_sonuclar.isNotEmpty) await _ogrenciPuanla(_sonuclar.first);
-            case 'tamam':
-              await _tamamla();
-            case 'pasif':
-              await _pasiflestir();
-          }
-        },
-        islemler: [
-          const OdevMenuIslemi('bilgiler', 'Bilgiler', Icons.info_outline),
-          const OdevMenuIslemi('rapor', 'Rapor / Excel’e aktar', Icons.file_download_outlined),
-          if (yazilabilir) ...[
-            const OdevMenuIslemi('duzenle', 'Ödevi düzenle', Icons.edit_outlined, ayrac: true),
-            const OdevMenuIslemi('yeni', 'Yeni kontrol', Icons.calendar_month_outlined),
-            if (kontrolAktif)
-              const OdevMenuIslemi('aciklama', 'Kontrol açıklaması', Icons.chat_bubble_outline),
-            if (_olcutluGorev && kontrolAktif) ...[
-              const OdevMenuIslemi('olcut', 'Aşama ölçütleri', Icons.checklist),
-              const OdevMenuIslemi('puan', 'Aşama puanları', Icons.grade_outlined),
-            ],
-            OdevMenuIslemi('ogrenciler', 'Öğrenci İşlemleri', Icons.groups_outlined,
-              ayrac: true, altIslemler: [
-                const OdevMenuIslemi('ogrenciEkle', 'Öğrenci Ekle', Icons.person_add_alt_1_outlined),
-                OdevMenuIslemi('ogrenciCikar', 'Öğrenci Çıkar', Icons.person_remove_outlined,
-                  enabled: _ogrenciler.isNotEmpty),
-              ]),
-            OdevMenuIslemi('tamam',
-              _gorev?.tamamlandi == true ? 'Devam ediyor olarak işaretle' : 'Tamamlandı olarak işaretle',
-              Icons.check_circle_outline, ayrac: true, basarili: true),
-            const OdevMenuIslemi('pasif', 'Ödevi pasifleştir', Icons.inventory_2_outlined, arsiv: true),
-          ],
-        ],
-      );
-
-  Widget _altIslem(String ad, IconData ikon, VoidCallback? onTap, {
-    bool vurgulu = false,
-    bool kaydet = false,
-  }) => Expanded(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
-      child: Tooltip(
-        message: ad,
-        child: Material(
-          color: onTap == null
-              ? Theme.of(context).colorScheme.surfaceContainerLow
-              : vurgulu
-                  ? Theme.of(context).colorScheme.primary
-                  : kaydet
-                      ? Theme.of(context).colorScheme.tertiaryContainer
-                      : Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(ikon, size: 23,
-                    color: onTap == null
-                        ? Theme.of(context).disabledColor
-                        : vurgulu
-                            ? Theme.of(context).colorScheme.onPrimary
-                            : Theme.of(context).colorScheme.onSurface),
-                  const SizedBox(height: 5),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(ad, maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: onTap == null
-                            ? Theme.of(context).disabledColor
-                            : vurgulu
-                                ? Theme.of(context).colorScheme.onPrimary
-                                : Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+  Widget _digerIslemler(bool yazilabilir, bool kontrolAktif) => OdevIslemMenusu(
+    ustBarda: true,
+    enabled: !_bekle && !_islem,
+    onSelected: (v) async {
+      switch (v) {
+        case 'toplu':
+          await _toplu();
+        case 'sil':
+          await _kontrolSil();
+        case 'bilgiler':
+          await _gorevBilgileri();
+        case 'rapor':
+          await _excelAktar();
+        case 'ogrenciEkle':
+          await _ogrenciEkle();
+        case 'ogrenciCikar':
+          await _ogrenciCikar();
+        case 'duzenle':
+          await _duzenle();
+        case 'excel':
+          await _excelAktar();
+        case 'yeni':
+          await _yeniKontrol();
+        case 'aciklama':
+          await _kontrolAciklamaDuzenle();
+        case 'olcut':
+          await _olcutleriDuzenle();
+        case 'puan':
+          if (_sonuclar.isNotEmpty) await _ogrenciPuanla(_sonuclar.first);
+        case 'tamam':
+          await _tamamla();
+        case 'pasif':
+          await _pasiflestir();
+      }
+    },
+    islemler: [
+      const OdevMenuIslemi('bilgiler', 'Bilgiler', Icons.info_outline),
+      OdevMenuIslemi(
+        'toplu',
+        'Toplu İşlem',
+        Icons.checklist,
+        enabled: yazilabilir && kontrolAktif && _sonuclar.isNotEmpty,
       ),
-    ),
+      OdevMenuIslemi(
+        'sil',
+        'Seçili kontrolü sil',
+        Icons.delete_outline,
+        enabled: yazilabilir && kontrolAktif,
+      ),
+      const OdevMenuIslemi(
+        'rapor',
+        'Rapor / Excel’e aktar',
+        Icons.file_download_outlined,
+      ),
+      if (yazilabilir) ...[
+        const OdevMenuIslemi(
+          'duzenle',
+          'Ödevi düzenle',
+          Icons.edit_outlined,
+          ayrac: true,
+        ),
+        const OdevMenuIslemi(
+          'yeni',
+          'Yeni kontrol',
+          Icons.calendar_month_outlined,
+        ),
+        if (kontrolAktif)
+          const OdevMenuIslemi(
+            'aciklama',
+            'Kontrol açıklaması',
+            Icons.chat_bubble_outline,
+          ),
+        if (_olcutluGorev && kontrolAktif) ...[
+          const OdevMenuIslemi('olcut', 'Aşama ölçütleri', Icons.checklist),
+          const OdevMenuIslemi('puan', 'Aşama puanları', Icons.grade_outlined),
+        ],
+        OdevMenuIslemi(
+          'ogrenciler',
+          'Öğrenci İşlemleri',
+          Icons.groups_outlined,
+          ayrac: true,
+          altIslemler: [
+            const OdevMenuIslemi(
+              'ogrenciEkle',
+              'Öğrenci Ekle',
+              Icons.person_add_alt_1_outlined,
+            ),
+            OdevMenuIslemi(
+              'ogrenciCikar',
+              'Öğrenci Çıkar',
+              Icons.person_remove_outlined,
+              enabled: _ogrenciler.isNotEmpty,
+            ),
+          ],
+        ),
+        OdevMenuIslemi(
+          'tamam',
+          _gorev?.tamamlandi == true
+              ? 'Devam ediyor olarak işaretle'
+              : 'Tamamlandı olarak işaretle',
+          Icons.check_circle_outline,
+          ayrac: true,
+          basarili: true,
+        ),
+        const OdevMenuIslemi(
+          'pasif',
+          'Ödevi pasifleştir',
+          Icons.inventory_2_outlined,
+          arsiv: true,
+        ),
+      ],
+    ],
   );
 
   int _durumSayisi(OdevKontrolDurumu durum) =>
@@ -1877,7 +1910,23 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
         child: OrtakSayfa(
           ustIslemler: [_digerIslemler(yazilabilir, kontrolAktif)],
           appBar: OdevBaslik(
-            title: const Text('Ödev Kontrol Detayı'),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Ödev Kontrolü',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (g != null)
+                  Text(
+                    g.gorevTuru.baslik,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11),
+                  ),
+              ],
+            ),
           ),
           body: _bekle
               ? const Center(child: CircularProgressIndicator())
@@ -1886,7 +1935,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
               : CustomScrollView(
                   slivers: [
                     SliverPadding(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
                       sliver: SliverList.list(
                         children: [
                           if (_hata != null)
@@ -1896,128 +1945,67 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
                                 color: Theme.of(context).colorScheme.error,
                               ),
                             ),
-                          ListTile(
-                            title: const Text('Ödev Bilgileri'),
-                            trailing: Icon(_bilgiAcik
-                                ? Icons.expand_less : Icons.expand_more),
-                            onTap: () => setState(() => _bilgiAcik = !_bilgiAcik),
+                          Text(
+                            g.baslik,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
-                          if (_bilgiAcik) Card(
-                            margin: EdgeInsets.zero,
-                            color: Theme.of(context).colorScheme.primaryContainer,
-                            child: Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Icon(
-                                    Icons.fact_check_outlined,
-                                    color: Theme.of(context).colorScheme.onPrimaryContainer,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        OrtakBaslik(
-                                          g.baslik,
-                                          maxLines: 2,
-                                          style: Theme.of(context).textTheme.titleMedium,
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'Tek ödev altında haftalık veya tekrarlı kontroller. Her tarihin değerlendirmesi ayrı saklanır.',
-                                          style: Theme.of(context).textTheme.bodySmall,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-
+                          const SizedBox(height: 8),
+                          if (_kontroller.isNotEmpty) _kontrolSecici(),
                           const SizedBox(height: 12),
-                          if (_kontroller.isNotEmpty) ...[
-                            Row(
+                          Text(
+                            'Öğrenciler (${_sonuclar.length})',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _aramaGirdisi,
+                            style: Theme.of(context).textTheme.bodySmall,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              hintText: 'Öğrenci ara...',
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 26),
+                              prefixIcon: const Icon(Icons.search, size: 20),
+                              suffixIcon: _arama.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Aramayı temizle',
+                                      icon: const Icon(Icons.close),
+                                      onPressed: () => setState(() {
+                                        _arama = '';
+                                        _aramaGirdisi.clear();
+                                      }),
+                                    ),
+                            ),
+                            onChanged: (v) =>
+                                setState(() => _arama = v.toLowerCase()),
+                          ),
+                          if (_topluSecim)
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Expanded(child: _kontrolSecici()),
-                                const SizedBox(width: 4),
-                                IconButton(
-                                  tooltip: 'Seçili kontrolü sil',
-                                  icon: const Icon(Icons.delete_outline),
-                                  color: Theme.of(context).colorScheme.error,
+                                Text('${_seciliOgrenciler.length} seçili'),
+                                TextButton(
+                                  onPressed: _islem ? null : _topluSecimiKapat,
+                                  child: const Text('Seçimi bitir'),
+                                ),
+                                TextButton(
                                   onPressed: yazilabilir && kontrolAktif
-                                      ? _kontrolSil
+                                      ? _toplu
                                       : null,
+                                  child: const Text('Toplu uygula'),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 12),
-                          ],
-
-                          ListTile(
-                            title: Text('Öğrenciler (${_sonuclar.length})'),
-                            trailing: Icon(_ogrencilerAcik
-                                ? Icons.expand_less : Icons.expand_more),
-                            onTap: () => setState(
-                                () => _ogrencilerAcik = !_ogrencilerAcik),
-                          ),
-                          if (_ogrencilerAcik) ...[
-                            TextField(
-                              controller: _aramaGirdisi,
-                              decoration: const InputDecoration(
-                                hintText: 'Öğrenci ara...',
-                                prefixIcon: Icon(Icons.search),
-                              ),
-                              onChanged: (v) => setState(
-                                  () => _arama = v.toLowerCase()),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: yazilabilir && kontrolAktif &&
-                                      _sonuclar.isNotEmpty ? _toplu : null,
-                              icon: const Icon(Icons.fact_check_outlined),
-                              label: const Text('Toplu İşlem'),
-                            ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                _topluSecim
-                                    ? '${_sonuclar.length} öğrenci • ${_seciliOgrenciler.length} seçili'
-                                    : '${_sonuclar.length} öğrenci',
-                                style: Theme.of(context).textTheme.titleSmall,
-                              ),
-                              if (_topluSecim)
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: TextButton(
-                                    onPressed: _islem
-                                        ? null
-                                        : _topluSecimiKapat,
-                                    child: const Text('Seçimi bitir'),
-                                  ),
-                                ),
-                            ],
-                          ),
                           if (_kontrolId == null && yazilabilir)
                             OutlinedButton.icon(
                               onPressed: _yeniKontrol,
                               icon: const Icon(Icons.add),
                               label: const Text('Not girişini başlat'),
                             ),
-                          if (false && _aramaAcik) ...[
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: _aramaGirdisi,
-                              decoration: const InputDecoration(
-                                hintText: 'Öğrenci ara...',
-                                prefixIcon: Icon(Icons.search),
-                              ),
-                              onChanged: (v) =>
-                                  setState(() => _arama = v.toLowerCase()),
-                            ),
-                          ],
                           if (_topluSecim)
                             CheckboxListTile(
                               controlAffinity: ListTileControlAffinity.leading,
@@ -2045,12 +2033,13 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
                               padding: EdgeInsets.all(16),
                               child: Text('Öğrenci bulunamadı.'),
                             ),
-                          ],
+                          const SizedBox(height: 10),
+                          _tabloBasligi(),
                         ],
                       ),
                     ),
-                    if (_ogrencilerAcik) SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
                       sliver: SliverList.builder(
                         itemCount: rows.length,
                         itemBuilder: (context, i) =>
@@ -2061,11 +2050,15 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
                 ),
           bottomNavigationBar: OdevOrtakAltIslemler(
             sadeceKaydet: true,
+            kompakt: true,
             ogrenciEkle: yazilabilir ? _ogrenciEkle : null,
             ogrenciCikar: yazilabilir && _ogrenciler.isNotEmpty
-                ? _ogrenciCikar : null,
-            kaydet: yazilabilir && kontrolAktif && _degisti &&
-                    _puanHatalari.isEmpty ? _kaydet : null,
+                ? _ogrenciCikar
+                : null,
+            kaydet:
+                yazilabilir && kontrolAktif && _degisti && _puanHatalari.isEmpty
+                ? _kaydet
+                : null,
           ),
         ),
       ),
