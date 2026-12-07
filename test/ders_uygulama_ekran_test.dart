@@ -737,7 +737,7 @@ void main() {
     final rows = await db.query(
       'OdevTanim',
       where: 'Baslik=?',
-      whereArgs: ['Yeni Ders Uygulamaları'],
+      whereArgs: ['Ders Uygulamaları'],
     );
     expect(rows.single['DersUygulamalari'], 1);
     expect(t.takeException(), isNull);

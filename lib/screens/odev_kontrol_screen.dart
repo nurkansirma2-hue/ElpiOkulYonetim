@@ -834,7 +834,7 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
                           'Bu seçim için görev bulunamadı.',
                           textAlign: TextAlign.center,
                         ),
-                      ),
+                      )
                     else if (_kartGorunumu)
                       for (final gorev in gorunenler)
                         Card(

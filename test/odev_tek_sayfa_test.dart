@@ -188,6 +188,47 @@ void main() {
   }
 
   Finder kaydet() => find.widgetWithText(TextButton, 'Kaydet');
+  for (final (tur, ad) in [
+    ('NormalOdev', 'Normal ödev'),
+    ('RutinKontrol', 'Haftalık uygulama / rutin kontrol'),
+    ('Proje', 'Proje ödevi'),
+    ('Performans', 'Performans / uygulama görevi'),
+    ('DersUygulamalari', 'Ders Uygulamaları'),
+  ]) {
+    testWidgets('ödev türü başlığı otomatik doldurur ve kaydeder: $tur', (t) async {
+      await sayfa(t, OdevTanimScreen(oturum: oturum));
+      final baslik = find.widgetWithText(TextFormField, 'Başlık');
+      expect(t.widget<TextFormField>(baslik).controller!.text, 'Normal ödev');
+      await tikla(t, baslik);
+      await t.enterText(baslik, 'Önceki başlık');
+      await t.drag(find.byType(ListView).first, const Offset(0, 1000));
+      await t.pumpAndSettle();
+      await tikla(t, find.byKey(const ValueKey('odev-gorev-turu')));
+      await tikla(t, find.text(ad).last);
+      expect(t.widget<TextFormField>(baslik).controller!.text, ad);
+      await tikla(t, find.byKey(const ValueKey('odev-kaydet')));
+      final kayit = (await db.query('OdevTanim')).single;
+      expect(kayit['Baslik'], ad);
+      expect(kayit['GorevTuru'], tur == 'DersUygulamalari' ? 'RutinKontrol' : tur);
+      expect(kayit['DersUygulamalari'], tur == 'DersUygulamalari' ? 1 : 0);
+      expect(t.takeException(), isNull);
+    });
+  }
+  testWidgets('kayıtlı başlık açılışta korunur, tür değişince yenilenir', (t) async {
+    final id = await hazirGorev();
+    final gorev = await BireyselOdevKontrolService.gorevGetir(oturum, id);
+    await sayfa(t, OdevTanimScreen(oturum: oturum, gorev: gorev));
+    final baslik = find.widgetWithText(TextFormField, 'Başlık');
+    expect(t.widget<TextFormField>(baslik).controller!.text, gorev.baslik);
+    await tikla(t, find.byKey(const ValueKey('odev-gorev-turu')));
+    await tikla(t, find.text('Proje ödevi').last);
+    expect(t.widget<TextFormField>(baslik).controller!.text, 'Proje ödevi');
+    await tikla(t, find.byKey(const ValueKey('odev-kaydet')));
+    final kayit = await BireyselOdevKontrolService.gorevGetir(oturum, id);
+    expect(kayit.baslik, 'Proje ödevi');
+    expect(kayit.gorevTuru, OdevGorevTuru.proje);
+    expect(t.takeException(), isNull);
+  });
   for (final vazgec in [false, true]) {
     testWidgets('kontrol degisimi kaydedilmemis notu korur: $vazgec', (t) async {
       final id = await hazirGorev();

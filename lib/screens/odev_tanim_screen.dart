@@ -32,6 +32,8 @@ class _OdevTanimScreenState extends State<OdevTanimScreen> {
   int? _sinifId, _dersId, _donem;
   OdevGorevTuru _tur = OdevGorevTuru.normalOdev;
   bool _dersUygulamalari = false;
+  String get _turBasligi =>
+      _dersUygulamalari ? 'Ders Uygulamaları' : _tur.baslik;
   DateTime _baslangic = DateUtils.dateOnly(DateTime.now());
   DateTime? _teslim;
   List<OdevDersSecenegi> _dersler = [];
@@ -60,6 +62,7 @@ class _OdevTanimScreenState extends State<OdevTanimScreen> {
       _baslangic = g.baslangicTarihi;
       _teslim = g.teslimTarihi;
     } else {
+      _baslik.text = _turBasligi;
       _sinifId =
           widget.sinifSubeId ??
           (widget.oturum.siniflar.isEmpty
@@ -644,6 +647,7 @@ class _OdevTanimScreenState extends State<OdevTanimScreen> {
                                         _tur = _dersUygulamalari
                                             ? OdevGorevTuru.rutinKontrol
                                             : OdevGorevTuru.oku(tur);
+                                        _baslik.text = _turBasligi;
                                         _degisti = true;
                                       });
                                     }
