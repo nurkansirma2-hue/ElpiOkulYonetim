@@ -35,6 +35,7 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
   bool _aramaAcik = false;
   String _arama = "";
   int _siralama = 0;
+  bool _kartGorunumu = false;
   Map<int, Map<String, int>> _ozet = {};
   Map<int, int> _ekSayilari = {};
 
@@ -279,6 +280,26 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
           (g) => _durumFiltresi == 0 || g.tamamlandi == (_durumFiltresi == 2),
         )
         .toList();
+    if (_siralama == 0) {
+      final sinifDeseni = RegExp(r'^\s*(\d+)\s*[./–-]?\s*(.*)$');
+      final sinifSirasi = {
+        for (final sinif in _oturum!.siniflar)
+          sinif.sinifSubeId: sinifDeseni.firstMatch(sinif.sinif),
+      };
+      liste.sort((a, b) {
+        final ilk = sinifSirasi[a.sinifSubeId];
+        final ikinci = sinifSirasi[b.sinifSubeId];
+        final seviye = (int.tryParse(ilk?.group(1) ?? '') ?? 999).compareTo(
+          int.tryParse(ikinci?.group(1) ?? '') ?? 999,
+        );
+        if (seviye != 0) return seviye;
+        final sube = (ilk?.group(2) ?? _sinifAdi(a)).trim().toUpperCase()
+            .compareTo((ikinci?.group(2) ?? _sinifAdi(b)).trim().toUpperCase());
+        if (sube != 0) return sube;
+        final tarih = b.baslangicTarihi.compareTo(a.baslangicTarihi);
+        return tarih != 0 ? tarih : b.odevId.compareTo(a.odevId);
+      });
+    }
     if (_siralama == 1) {
       liste.sort(
         (a, b) => a.baslik.toLowerCase().compareTo(b.baslik.toLowerCase()),
@@ -341,7 +362,7 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
         OdevMenuIslemi('ara', 'Ara', Icons.search, enabled: hazir),
         OdevMenuIslemi('filtre', 'Filtrele', Icons.filter_alt_outlined, enabled: hazir),
         OdevMenuIslemi('sira', 'Sırala', Icons.swap_vert, enabled: hazir, altIslemler: const [
-          OdevMenuIslemi('sira0', 'Varsayılan sıra', Icons.sort),
+          OdevMenuIslemi('sira0', 'Sınıf ve şube', Icons.sort),
           OdevMenuIslemi('sira1', 'Ödev adı (A–Z)', Icons.sort_by_alpha),
           OdevMenuIslemi('sira2', 'Son teslim tarihi', Icons.calendar_month_outlined),
         ]),
@@ -359,27 +380,29 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
     );
   }
 
-  Widget _gorevKarti(OdevTanim g) {
-    final (ikon, renk) = switch (g.gorevTuru) {
-      OdevGorevTuru.normalOdev => (
-        Icons.description_outlined,
-        const Color(0xff087cff),
-      ),
-      OdevGorevTuru.rutinKontrol => (
-        Icons.event_repeat,
-        const Color(0xffff9c00),
-      ),
-      OdevGorevTuru.proje => (
-        Icons.assignment_outlined,
-        const Color(0xff00b880),
-      ),
-      OdevGorevTuru.performans => (
-        Icons.fact_check_outlined,
-        const Color(0xff8b36ec),
-      ),
-    };
+  ShapeBorder get _gorevCercevesi => RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(12),
+    side: const BorderSide(color: odevCizgi),
+  );
+
+  Widget _gorevSatiri(OdevTanim g) => Builder(
+    builder: (context) {
+      final tema = Theme.of(context);
+      return _gorevIcerigi(g, tema.colorScheme, tema.textTheme);
+    },
+  );
+
+  Widget _gorevIcerigi(OdevTanim g, ColorScheme renkler, TextTheme metin) {
+    final secili = _secili.contains(g.odevId);
+    final sinif = _sinifAdi(g).trim();
+    final sinifEtiketi = sinif.isEmpty ? '—' : sinif;
+    final aciklama = g.aciklama?.trim() ?? '';
+    final tur = g.dersUygulamalari ? 'Ders Uygulamaları' : g.gorevTuru.baslik;
     final girilen = _ozet[g.odevId]?['girilen'] ?? 0;
     final toplam = _ozet[g.odevId]?['toplam'] ?? 0;
+    final ilerleme = toplam == 0
+        ? 0.0
+        : (girilen / toplam).clamp(0.0, 1.0).toDouble();
     final durum = g.tamamlandi
         ? 'Tamamlandı'
         : girilen == 0
@@ -390,118 +413,130 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
         : girilen == 0
         ? const Color(0xff69798e)
         : const Color(0xffa76a00);
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: odevCizgi),
-      ),
-      child: InkWell(
-        onTap: _kilitli ? null : () => _detay(g.odevId),
-        onLongPress: _kilitli
-            ? null
-            : () => setState(() {
-                if (!_secili.add(g.odevId)) _secili.remove(g.odevId);
-              }),
-        child: Container(
-          color: _secili.contains(g.odevId)
-              ? Theme.of(context).colorScheme.primaryContainer
-              : null,
-          padding: const EdgeInsets.fromLTRB(8, 12, 10, 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              IconButton(
-                key: ValueKey('odev-sec-${g.odevId}'),
-                tooltip: 'Ödev seç',
-                onPressed: _kilitli
-                    ? null
-                    : () => setState(() {
-                        if (!_secili.add(g.odevId)) _secili.remove(g.odevId);
-                      }),
-                style: IconButton.styleFrom(
-                  backgroundColor: renk.withValues(alpha: .10),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(9),
+    final sonuc = '$girilen/$toplam ${g.dersUygulamalari ? 'uygulama sonucu' : 'kontrol'}';
+
+    void secimiDegistir() => setState(() {
+      if (!_secili.add(g.odevId)) _secili.remove(g.odevId);
+    });
+
+    return Semantics(
+      selected: secili,
+      child: Ink(
+        color: secili ? renkler.primaryContainer : null,
+        child: InkWell(
+          onTap: _kilitli ? null : () => _detay(g.odevId),
+          onLongPress: _kilitli ? null : secimiDegistir,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(8, _kartGorunumu ? 12 : 6, 10, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextButton(
+                  key: ValueKey('odev-sec-${g.odevId}'),
+                  onPressed: _kilitli ? null : secimiDegistir,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
                   ),
-                ),
-                icon: Icon(
-                  _secili.isEmpty
-                      ? ikon
-                      : _secili.contains(g.odevId)
-                      ? Icons.check_box
-                      : Icons.check_box_outline_blank,
-                  color: renk,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      g.baslik,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${_sinifAdi(g)} • ${g.dersUygulamalari ? 'Ders Uygulamaları' : g.gorevTuru.baslik}',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Color(0xff6c7c93),
-                      ),
-                    ),
-                    const SizedBox(height: 9),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 6,
-                      children: [
-                        _bilgi(
-                          Icons.calendar_month_outlined,
-                          g.teslimTarihi == null
-                              ? 'Tarih yok'
-                              : odevTarihYaz(g.teslimTarihi!),
-                        ),
-                        _bilgi(
-                          Icons.fact_check_outlined,
-                          '$girilen/$toplam ${g.dersUygulamalari ? 'uygulama sonucu' : 'kontrol'}',
-                        ),
-                        _bilgi(
-                          Icons.attach_file,
-                          '${_ekSayilari[g.odevId] ?? 0} dosya',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
+                  child: Tooltip(
+                    message: secili ? 'Ödev seçimini kaldır' : 'Ödev seç',
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 76),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                       decoration: BoxDecoration(
-                        color: durumRenk.withValues(alpha: .10),
-                        borderRadius: BorderRadius.circular(5),
+                        color: renkler.primaryContainer,
+                        borderRadius: BorderRadius.circular(7),
+                        border: secili ? Border.all(color: renkler.primary) : null,
                       ),
                       child: Text(
-                        durum,
-                        style: TextStyle(
-                          color: durumRenk,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
+                        secili ? '✓ $sinifEtiketi' : sinifEtiketi,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: metin.labelMedium?.copyWith(
+                          color: renkler.onPrimaryContainer,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-              const Padding(
-                padding: EdgeInsets.only(top: 10),
-                child: Icon(Icons.chevron_right, size: 20, color: odevMavi),
-              ),
-            ],
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          g.baslik,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: metin.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        if (!_kartGorunumu)
+                          Text(sonuc, style: metin.bodySmall)
+                        else ...[
+                          Text(tur, style: metin.bodySmall),
+                          if (aciklama.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              aciklama,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: metin.bodyMedium,
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 6,
+                            children: [
+                              _bilgi(
+                                Icons.calendar_month_outlined,
+                                g.teslimTarihi == null
+                                    ? 'Tarih yok'
+                                    : odevTarihYaz(g.teslimTarihi!),
+                              ),
+                              _bilgi(Icons.attach_file, '${_ekSayilari[g.odevId] ?? 0} dosya'),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          _bilgi(Icons.fact_check_outlined, sonuc),
+                          const SizedBox(height: 6),
+                          LinearProgressIndicator(
+                            value: ilerleme,
+                            borderRadius: BorderRadius.circular(6),
+                            minHeight: 5,
+                            color: renkler.primary,
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: durumRenk.withValues(alpha: .10),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              durum,
+                              style: metin.labelSmall?.copyWith(
+                                color: renkler.brightness == Brightness.dark
+                                    ? renkler.onSurface : durumRenk,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 9),
+                  child: Icon(Icons.chevron_right, size: 20, color: renkler.primary),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -520,9 +555,44 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
     ],
   );
 
+  Widget _gorunumSecici(ColorScheme renkler) => SegmentedButton<bool>(
+    segments: const [
+      ButtonSegment(
+        value: false,
+        label: Text('Liste'),
+        icon: Icon(Icons.view_list_outlined),
+      ),
+      ButtonSegment(
+        value: true,
+        label: Text('Kart'),
+        icon: Icon(Icons.grid_view_outlined),
+      ),
+    ],
+    showSelectedIcon: false,
+    style: ButtonStyle(
+      backgroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? renkler.primary
+            : renkler.surface,
+      ),
+      foregroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? renkler.onPrimary
+            : renkler.onSurface,
+      ),
+    ),
+    selected: {_kartGorunumu},
+    onSelectionChanged: _kilitli
+        ? null
+        : (secim) => setState(() => _kartGorunumu = secim.single),
+  );
+
   @override
   Widget build(BuildContext context) {
     final oturum = _oturum;
+    final gorunenler = _bekle || _hata != null || oturum == null
+        ? const <OdevTanim>[]
+        : _gorunenler;
     return OdevTema(
       child: OrtakSayfa(
         appBar: OdevBaslik(
@@ -562,31 +632,6 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
               : ListView(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 88),
                   children: [
-                    Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      color: Theme.of(context).colorScheme.primaryContainer,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Row(children: [
-                          Icon(Icons.assignment_turned_in_outlined,
-                            color: Theme.of(context).colorScheme.primary,
-                            size: 28),
-                          const SizedBox(width: 12),
-                          Expanded(child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Ödevlerim',
-                                style: TextStyle(fontWeight: FontWeight.bold)),
-                              const SizedBox(height: 3),
-                              Text(
-                                'Ödevleri tanımlayın, aynı ödev altında tekrarlı kontroller yapın.',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          )),
-                        ]),
-                      ),
-                    ),
                     if (_aramaAcik) ...[
                       TextField(
                         autofocus: true,
@@ -777,7 +822,12 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
                               },
                       ),
                     ],
-                    if (_gorunenler.isEmpty)
+                    Builder(
+                      builder: (context) =>
+                          _gorunumSecici(Theme.of(context).colorScheme),
+                    ),
+                    const SizedBox(height: 10),
+                    if (gorunenler.isEmpty)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 28),
                         child: Text(
@@ -785,7 +835,28 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
                           textAlign: TextAlign.center,
                         ),
                       ),
-                    ..._gorunenler.map(_gorevKarti),
+                    else if (_kartGorunumu)
+                      for (final gorev in gorunenler)
+                        Card(
+                          clipBehavior: Clip.antiAlias,
+                          margin: const EdgeInsets.only(bottom: 8),
+                          shape: _gorevCercevesi,
+                          child: _gorevSatiri(gorev),
+                        )
+                    else
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        margin: EdgeInsets.zero,
+                        shape: _gorevCercevesi,
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < gorunenler.length; i++) ...[
+                              if (i > 0) const Divider(height: 1),
+                              _gorevSatiri(gorunenler[i]),
+                            ],
+                          ],
+                        ),
+                      ),
                   ],
                 ),
         ),

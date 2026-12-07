@@ -38,10 +38,10 @@ void main() {
       'OlusturmaTarihi': 'test',
     });
     await db.insert('DersSaati', {'DersSaatiId': 1, 'SiraNo': 1});
-    for (final id in [1, 2]) {
+    for (final id in [1, 2, 3]) {
       await db.insert('SinifSube', {
         'SinifSubeId': id,
-        'SinifKodu': '9-${id == 1 ? 'C' : 'D'}',
+        'SinifKodu': const ['9-C', '9-D', '10-D'][id - 1],
         'EgitimOgretimYili': '2026-2027',
         'OlusturmaTarihi': 'test',
       });
@@ -49,7 +49,7 @@ void main() {
         'SinifSubeId': id,
         'DersId': 1,
         'DersSaatiId': 1,
-        'Gun': id == 1 ? 'Pazartesi' : 'Salı',
+        'Gun': const ['Pazartesi', 'Salı', 'Çarşamba'][id - 1],
         'OgretmenProfilId': 1,
         'EgitimOgretimYili': '2026-2027',
         'OlusturmaTarihi': 'test',
@@ -74,6 +74,7 @@ void main() {
   Future<int> gorev(
     String baslik, {
     int sinif = 1,
+    String? aciklama,
     OdevGorevTuru tur = OdevGorevTuru.normalOdev,
   }) => BireyselOdevKontrolService.gorevOlustur(
     oturum,
@@ -81,6 +82,7 @@ void main() {
     dersId: 1,
     gorevTuru: tur,
     baslik: baslik,
+    aciklama: aciklama,
     baslangicTarihi: DateTime(2026, 9, 1),
     ogrenciIdleri: [sinif],
   );
@@ -122,7 +124,12 @@ void main() {
       'Veri': Uint8List.fromList([65]),
     });
     await ac(t, 390);
+    expect(find.text('1 dosya'), findsNothing);
+    await t.tap(find.text('Kart'));
+    await t.pumpAndSettle();
     expect(find.text('1 dosya'), findsOneWidget);
+    await t.tap(find.text('Liste'));
+    await t.pumpAndSettle();
     expect(find.text('Tümü (2)'), findsOneWidget);
     expect(find.text('Bekleyen (1)'), findsOneWidget);
     expect(find.text('Tamamlanan (1)'), findsOneWidget);
@@ -152,6 +159,26 @@ void main() {
     expect(find.text('Alfa'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
+  testWidgets('sınıf sırası ve açıklama iki görünümde doğru çalışır', (t) async {
+    await gorev('Üst sınıf ödevi', sinif: 3);
+    await gorev('D şubesi ödevi', sinif: 2);
+    await gorev('C şubesi ödevi', aciklama: 'Kayıtlı ödev açıklaması');
+    await ac(t, 390);
+
+    double konum(String sinif) => t.getTopLeft(find.text(sinif)).dy;
+
+    expect(konum('9-C'), lessThan(konum('9-D')));
+    expect(konum('9-D'), lessThan(konum('10-D')));
+    expect(find.text('Kayıtlı ödev açıklaması'), findsNothing);
+
+    await t.tap(find.text('Kart'));
+    await t.pumpAndSettle();
+    expect(konum('9-C'), lessThan(konum('9-D')));
+    expect(konum('9-D'), lessThan(konum('10-D')));
+    expect(find.text('Kayıtlı ödev açıklaması'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('320 px üst işlemler kaydırmada erişilir ve seçim korunur', (
     t,
   ) async {
