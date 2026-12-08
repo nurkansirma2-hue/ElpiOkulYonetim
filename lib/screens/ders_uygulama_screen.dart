@@ -283,12 +283,18 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
 
   Future<void> _kontrolSil() async {
     if (!_yaz || !await _vazgec() || !mounted) return;
+    final kontrol = _kontroller
+        .where((k) => k.odevKontrolId == _kid && k.aktif)
+        .firstOrNull;
+    if (kontrol == null) return;
     final onay = await odevDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Kontrolü sil'),
-        content: const Text(
-          'Yalnız seçili tarihin değerlendirmeleri silinecek. Ortak uygulamalar ve diğer tarihler korunacak. Bu işlem geri alınamaz.',
+        content: Text(
+          '${_tarih(kontrol.kontrolTarihi)} tarihli ${kontrol.siraNo}. kontrol '
+          've bu kontrole ait değerlendirmeler silinecek. '
+          'Uygulama tanımları ve diğer kontroller korunacak. Bu işlem geri alınamaz.',
         ),
         actions: [
           TextButton(
@@ -305,7 +311,10 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
     if (onay != true || !mounted) return;
     setState(() => _islem = true);
     try {
-      await BireyselOdevKontrolService.kontrolSil(widget.oturum, _kid!);
+      await BireyselOdevKontrolService.kontrolSil(
+        widget.oturum,
+        kontrol.odevKontrolId,
+      );
       if (mounted) {
         _kid = null;
         await _yukle();
@@ -1622,6 +1631,12 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
           OdevMenuIslemi('toplu', 'Toplu İşlem', Icons.checklist,
               enabled: _yaz && _aktif.isNotEmpty),
           const OdevMenuIslemi('gecmis', 'Değerlendirme geçmişi', Icons.history),
+          if (_yaz)
+            const OdevMenuIslemi(
+              'sil',
+              'Seçili kontrolü sil',
+              Icons.delete_outline,
+            ),
         ]),
       ],
       onSelected: (v) async {
@@ -1644,6 +1659,8 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
             if (_yaz && _aktif.isNotEmpty) await _toplu();
           case 'gecmis':
             await _gecmis();
+          case 'sil':
+            await _kontrolSil();
         }
       },
     );
@@ -1823,8 +1840,6 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         await _katilimDuzenle(ekle: true);
       case 'ogrenciCikar':
         await _katilimDuzenle(ekle: false);
-      case 'sil':
-        await _kontrolSil();
       case 'duzenle':
         if (await _vazgec() && mounted) {
           await Navigator.push(

@@ -228,6 +228,49 @@ void main() {
     }
   }
 
+  testWidgets('seçili kontrolü silme iptali ve onayı kapsamı korur', (t) async {
+    final tarih = DateTime(2026, 11, 12);
+    final silinecek = await BireyselOdevKontrolService.kontrolOlustur(
+      o,
+      gid,
+      kontrolTarihi: tarih,
+    );
+    await DersUygulamaIslemleri.sonuclariKaydet(o, silinecek, [
+      UygulamaSonucGirdisi(1, uygulamalar.first, OdevKontrolDurumu.yapmadi),
+    ]);
+    final once = await db.query('OdevUygulamaSonuc');
+    final uygulamaTanimlari = await db.query('OdevUygulama');
+    await ac(t, width: 320, scale: 2);
+
+    Future<void> onayiAc() async {
+      await tikla(t, find.byTooltip('Uygulama ve kontrol işlemleri'));
+      await tikla(t, find.text('Seçili kontrolü sil'));
+      expect(find.textContaining('12.11.2026 tarihli'), findsOneWidget);
+    }
+
+    await onayiAc();
+    await tikla(t, find.widgetWithText(TextButton, 'Vazgeç'));
+    expect(
+      (await BireyselOdevKontrolService.kontroller(o, gid))
+          .map((k) => k.odevKontrolId),
+      unorderedEquals([kid, silinecek]),
+    );
+    expect(await db.query('OdevUygulamaSonuc'), once);
+
+    await onayiAc();
+    await tikla(t, find.widgetWithText(FilledButton, 'Kontrolü sil'));
+    expect(
+      (await BireyselOdevKontrolService.kontroller(o, gid)).single.odevKontrolId,
+      kid,
+    );
+    expect(
+      await db.query('OdevUygulamaSonuc'),
+      once.where((r) => r['OdevKontrolId'] != silinecek).toList(),
+    );
+    expect(await db.query('OdevUygulama'), uygulamaTanimlari);
+    expect(t.takeException(), isNull);
+  });
+
   for (final kaydet in [false, true]) {
     testWidgets('ilk açılışta uygulama ekleme, kayıt=$kaydet', (t) async {
       final yeni = await BireyselOdevKontrolService.gorevOlustur(
