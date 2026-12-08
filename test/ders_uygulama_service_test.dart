@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:elpi_okul_yonetim/database/local_database.dart';
+import 'package:elpi_okul_yonetim/database/ders_uygulama_kontrol_gecisi.dart';
 import 'package:elpi_okul_yonetim/database/ders_uygulama_semasi.dart';
 import 'package:elpi_okul_yonetim/core/calisma_modu.dart';
 import 'package:elpi_okul_yonetim/models/odev_kontrol.dart';
@@ -90,6 +91,89 @@ void main() {
     u2 = await DersUygulamaIslemleri.uygulamaKaydet(o, gid, 'Veri Girişi');
   });
   tearDown(LocalDatabase.instance.close);
+
+  test('geçiş ortak kontrolü ayırır ve eski kayıtları aynen korur', () async {
+    final k2 = await BireyselOdevKontrolService.kontrolOlustur(
+      o,
+      gid,
+      kontrolTarihi: DateTime(2026, 9, 1),
+      aciklama: 'Aynı gün ikinci kontrol',
+    );
+    await BireyselOdevKontrolService.kontrolOlustur(
+      o,
+      gid,
+      kontrolTarihi: DateTime(2026, 9, 2),
+      aciklama: 'Sonuçsuz kontrol',
+    );
+    await DersUygulamaIslemleri.sonuclariKaydet(o, k1, [
+      UygulamaSonucGirdisi(
+        1,
+        u1,
+        OdevKontrolDurumu.manuel,
+        notDegeri: 6,
+        yapilan: 2.5,
+        adet: 5,
+        aciklama: 'Yarım adet',
+      ),
+      UygulamaSonucGirdisi(1, u2, OdevKontrolDurumu.gelmedi),
+      UygulamaSonucGirdisi(2, u2, OdevKontrolDurumu.yapmadi),
+    ]);
+    await DersUygulamaIslemleri.sonuclariKaydet(o, k2, [
+      UygulamaSonucGirdisi(1, u1, OdevKontrolDurumu.yapti),
+    ]);
+    await DersUygulamaIslemleri.uygulamaAktifligi(o, gid, u2, false);
+    await db.update('OdevKontrol', {'Aktif': 0},
+        where: 'OdevKontrolId = ?', whereArgs: [k2]);
+    final eskiKontroller = await db.query('OdevKontrol');
+    final eskiSonuclar = await db.query(
+      'OdevUygulamaSonuc',
+      orderBy: 'OdevKontrolId, UygulamaId, OgrenciId',
+    );
+
+    final rapor = await DersUygulamaKontrolGecisi.uygula(db);
+    expect(rapor, (kontroller: 3, sonuclar: 4, eslesmeyenKontroller: 1));
+    final yeniKontroller = await db.query('OdevUygulamaKontrol');
+    expect(yeniKontroller.where((r) => r['EskiOdevKontrolId'] == k1)
+        .map((r) => r['UygulamaId']), unorderedEquals([u1, u2]));
+    final ikinci = yeniKontroller.singleWhere((r) => r['EskiOdevKontrolId'] == k2);
+    expect(ikinci['KontrolTarihi'], '2026-09-01');
+    expect(ikinci['SiraNo'], 2);
+    expect(ikinci['Aktif'], 0);
+    expect(ikinci['Aciklama'], 'Aynı gün ikinci kontrol');
+    expect(await db.rawQuery('''
+      SELECT s.OdevId,k.UygulamaId,k.EskiOdevKontrolId AS OdevKontrolId,
+        s.OgrenciId,s.Durum,s.NotDegeri,s.Aciklama,s.GuncellemeTarihi,s.Adet,s.Yapilan
+      FROM OdevUygulamaKontrolSonuc s
+      JOIN OdevUygulamaKontrol k ON k.UygulamaKontrolId=s.UygulamaKontrolId
+      ORDER BY k.EskiOdevKontrolId,k.UygulamaId,s.OgrenciId
+    '''), eskiSonuclar);
+    expect(await db.query('OdevKontrol'), eskiKontroller);
+    expect(await db.query('OdevUygulamaSonuc',
+        orderBy: 'OdevKontrolId, UygulamaId, OgrenciId'), eskiSonuclar);
+    expect(await DersUygulamaKontrolGecisi.uygula(db), rapor);
+    expect(await db.query('OdevUygulamaKontrol'), yeniKontroller);
+    expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+  });
+
+  test('geçiş uyuşmazlıkta yeni kopyaları geri alır', () async {
+    await DersUygulamaIslemleri.sonuclariKaydet(o, k1, [
+      UygulamaSonucGirdisi(1, u1, OdevKontrolDurumu.yapti),
+    ]);
+    await DersUygulamaKontrolGecisi.uygula(db);
+    final once = await db.query('OdevUygulamaKontrol');
+    await db.update('OdevUygulamaKontrolSonuc', {'NotDegeri': 9});
+    await DersUygulamaIslemleri.sonuclariKaydet(o, k1, [
+      UygulamaSonucGirdisi(2, u2, OdevKontrolDurumu.kismen),
+    ]);
+    final kaynak = await db.query('OdevUygulamaSonuc');
+
+    await expectLater(DersUygulamaKontrolGecisi.uygula(db), throwsStateError);
+
+    expect(await db.query('OdevUygulamaKontrol'), once);
+    expect(await db.query('OdevUygulamaKontrolSonuc'), hasLength(1));
+    expect(await db.query('OdevUygulamaSonuc'), kaynak);
+  });
+
   test('yarım adet yeniden okumada korunur ve sınır dışı adet reddedilir', () async {
     await DersUygulamaIslemleri.adetKaydet(o, gid, u1, 5);
     await DersUygulamaIslemleri.sonuclariKaydet(o, k1, [
@@ -533,7 +617,7 @@ void main() {
           )!,
         );
       }
-      await bakim.geriYukle(await bakim.incele(dosya), onayMetni: 'GERİ YÜKLE');
+      await bakim.geriYukle(await bakim.incele(dosya), onayMetni: 'GY');
       if (eski) {
         expect(
           (await BireyselOdevKontrolService.gorevGetir(
