@@ -1,4 +1,4 @@
-﻿@echo off
+@echo off
 setlocal EnableExtensions
 chcp 65001 >nul
 title ElpiOkulYonetim - Guvenli GitHub Senkronizasyon V27
@@ -221,14 +221,16 @@ try {
     if ($repo -ine 'C:\OkulYonetim') {
         throw ('Guvenlik: Bu BAT yalniz C:\OkulYonetim proje yolunda calisir. Bulunan: ' + $repo)
     }
-    $mode = (Read-Host 'KLONLA = yedek alarak GitHub son master surumunu indir / normal AL-TAMAMLA-YAZ icin Enter').Trim()
+    $mode = (Read-Host 'GitHub son commitini yerele almak icin AL / yedek alip yeniden klonlamak icin KLONLA / normal menu icin Enter').Trim()
     if ($mode -ceq 'KLONLA') {
         CloneLatestSafely
         $exitCode = 0
         return
     }
-    if ($mode -cne '') { throw 'Gecersiz secim. Yerel dosyalara dokunulmadi.' }
+    if ($mode -cne '' -and $mode -cne 'AL') { throw 'Gecersiz secim. Yerel dosyalara dokunulmadi.' }
+    $initialAction = if ($mode -ceq 'AL') { 'AL' } else { $null }
     if (-not (Test-Path -LiteralPath (Join-Path $repo '.git'))) {
+        if ($initialAction -eq 'AL') { throw 'AL icin bu klasorde Git baglantisi bulunmali. Once normal menu ile KUR secenegini tamamlayin.' }
         $step = 'Tek klasorde ilk Git kurulumu'
         Note 'ZIP olarak indirilmis proje tespit edildi (.git yok).'
         Note ('Tek proje klasoru: ' + $repo)
@@ -320,7 +322,12 @@ try {
     if ($remoteBefore -ne $localHead) {
         Note 'FARKLI HEAD: GitHub degisiklikleri varsa AL ile fast-forward denenebilir; ayrisma varsa durur.'
     }
-    $answer = (Read-Host 'Secim: GitHub dan guncellemek icin AL / eksik dosyalar icin TAMAMLA / Yereli gondermek icin YAZ / vazgec Enter').Trim()
+    if ($initialAction -eq 'AL') {
+        $answer = 'AL'
+        Note 'AL secildi: GitHub daki son commit guvenli fast-forward ile yerel projeye alinacak.'
+    } else {
+        $answer = (Read-Host 'Secim: GitHub dan guncellemek icin AL / eksik dosyalar icin TAMAMLA / Yereli gondermek icin YAZ / vazgec Enter').Trim()
+    }
     if ($answer -ceq 'TAMAMLA') {
         $step = 'Eksik dosyalari guvenle tamamlama'
         Note 'Yalnizca Git deposunda takip edilen ve bilgisayarda bulunmayan dosyalar getirilecek.'
