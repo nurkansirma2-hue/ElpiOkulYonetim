@@ -221,3 +221,76 @@ class _OdevMenuSatiriState extends State<_OdevMenuSatiri> {
     );
   }
 }
+
+class OdevKartIslemMenusu extends StatelessWidget {
+  const OdevKartIslemMenusu({
+    super.key,
+    required this.tooltip,
+    required this.enabled,
+    required this.gruplar,
+    required this.onSelected,
+  });
+
+  final String tooltip;
+  final bool enabled;
+  final List<(String, List<OdevMenuIslemi>)> gruplar;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final renk = tema.colorScheme;
+    return SizedBox(
+      width: 32,
+      height: 32,
+      child: PopupMenuButton<String>(
+        tooltip: tooltip,
+        enabled: enabled,
+        onSelected: onSelected,
+        position: PopupMenuPosition.under,
+        color: renk.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 8,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: renk.outlineVariant, width: .7),
+        ),
+        icon: Icon(Icons.tune, size: 20, color: renk.primary),
+        itemBuilder: (_) => [
+          for (final (index, (baslik, islemler)) in gruplar.indexed) ...[
+            if (index > 0) const PopupMenuDivider(),
+            PopupMenuItem<String>(
+              enabled: false,
+              height: 32,
+              child: Semantics(
+                header: true,
+                child: Text(baslik, style: tema.textTheme.labelLarge?.copyWith(
+                  color: renk.onSurfaceVariant,
+                )),
+              ),
+            ),
+            for (final islem in islemler)
+              PopupMenuItem<String>(
+                value: islem.deger,
+                enabled: islem.enabled,
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: renk.primaryContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(islem.ikon, size: 20, color: renk.onPrimaryContainer),
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(child: Text(islem.baslik)),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}

@@ -109,20 +109,23 @@ class OdevKontrolBilgisi extends StatelessWidget {
     this.azamiPuan = 10,
     this.kontroller = const [],
     this.onKontrolSecildi,
+    this.secimMenuAnahtari,
   });
   final OdevKontrol? kontrol;
   final VoidCallback? onTap;
   final int azamiPuan;
   final List<OdevKontrol> kontroller;
   final ValueChanged<int>? onKontrolSecildi;
+  final GlobalKey<PopupMenuButtonState<int>>? secimMenuAnahtari;
 
   @override
   Widget build(BuildContext context) {
-    if (kontroller.isNotEmpty || onKontrolSecildi != null) {
+    if (secimMenuAnahtari != null || kontroller.isNotEmpty || onKontrolSecildi != null) {
       return _OdevKontrolAciklamaSecimi(
         kontrol: kontrol,
         kontroller: kontroller,
         onSelected: onKontrolSecildi,
+        menuAnahtari: secimMenuAnahtari,
         azamiPuan: azamiPuan,
       );
     }
@@ -214,11 +217,13 @@ class _OdevKontrolAciklamaSecimi extends StatefulWidget {
     required this.kontroller,
     required this.onSelected,
     required this.azamiPuan,
+    required this.menuAnahtari,
   });
   final OdevKontrol? kontrol;
   final List<OdevKontrol> kontroller;
   final ValueChanged<int>? onSelected;
   final int azamiPuan;
+  final GlobalKey<PopupMenuButtonState<int>>? menuAnahtari;
 
   @override
   State<_OdevKontrolAciklamaSecimi> createState() =>
@@ -249,6 +254,7 @@ class _OdevKontrolAciklamaSecimiState
         const SizedBox(height: 3),
         LayoutBuilder(
           builder: (ctx, c) => PopupMenuButton<int>(
+            key: widget.menuAnahtari,
             tooltip: 'Kontrol seç',
             enabled: widget.onSelected != null && widget.kontroller.isNotEmpty,
             position: PopupMenuPosition.under,

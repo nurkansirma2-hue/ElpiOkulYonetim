@@ -1524,7 +1524,10 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
     if (await _vazgecilebilirMi() && mounted) await _yukle(seciliId: id);
   }
 
+  final _kontrolMenuAnahtari = GlobalKey<PopupMenuButtonState<int>>();
+
   Widget _kontrolSecici() => OdevKontrolBilgisi(
+    secimMenuAnahtari: _kontrolMenuAnahtari,
     key: const ValueKey('odev-kontrol-secici'),
     kontrol: _kontroller
         .where((k) => k.odevKontrolId == _kontrolId)
@@ -1671,58 +1674,72 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
     }
   }
 
-  Widget _odevMenusu(bool yazilabilir) => SizedBox(width: 32, height: 32, child: PopupMenuButton<String>(
-    tooltip: 'Ödev işlemleri', enabled: !_bekle && !_islem,
-    icon: Icon(Icons.tune, size: 20, color: Theme.of(context).colorScheme.primary),
+  Widget _odevMenusu(bool yazilabilir, bool kontrolAktif) => OdevKartIslemMenusu(
+    tooltip: 'Ödev ve kontrol işlemleri',
+    enabled: !_bekle && !_islem,
+    gruplar: [
+      ('Ödev İşlemleri', [
+        OdevMenuIslemi('ekle', 'Ödev Ekle', Icons.add, enabled: yazilabilir),
+        const OdevMenuIslemi('tum', 'Tüm Ödevler', Icons.grid_view_outlined),
+      ]),
+      ('Kontrol İşlemleri', [
+        OdevMenuIslemi('kontrolSec', 'Kontrol tarihi seç', Icons.calendar_month_outlined,
+            enabled: _kontroller.isNotEmpty),
+        if (yazilabilir)
+          const OdevMenuIslemi('yeni', 'Yeni kontrol', Icons.event_available_outlined),
+        OdevMenuIslemi('toplu', 'Toplu İşlem', Icons.checklist,
+            enabled: yazilabilir && kontrolAktif && _sonuclar.isNotEmpty),
+        if (yazilabilir && kontrolAktif) ...[
+          const OdevMenuIslemi('aciklama', 'Kontrol açıklaması', Icons.chat_bubble_outline),
+          if (_olcutluGorev) ...[
+            const OdevMenuIslemi('olcut', 'Aşama ölçütleri', Icons.checklist),
+            const OdevMenuIslemi('puan', 'Aşama puanları', Icons.grade_outlined),
+          ],
+          const OdevMenuIslemi('sil', 'Seçili kontrolü sil', Icons.delete_outline),
+        ],
+      ]),
+    ],
     onSelected: (v) async {
       switch (v) {
         case 'ekle':
           if (!await _vazgecilebilirMi() || !mounted) return;
           final yeni = await Navigator.of(context).push<int>(MaterialPageRoute(
-            builder: (_) => OdevTanimScreen(oturum: widget.oturum)));
+            builder: (_) => OdevTanimScreen(oturum: widget.oturum),
+          ));
           if (mounted && yeni != null) {
             setState(() => _degisti = false);
             await WidgetsBinding.instance.endOfFrame;
             if (mounted) {
               Navigator.of(context).pushReplacement(MaterialPageRoute(
-                builder: (_) => OdevKontrolDetayScreen(oturum: widget.oturum, odevId: yeni)));
+                builder: (_) => OdevKontrolDetayScreen(oturum: widget.oturum, odevId: yeni),
+              ));
             }
           }
-        case 'duzenle': await _duzenle();
-        case 'tum': await _cik();
-        case 'puan': await _gorevBilgileri();
+        case 'tum':
+          await _cik();
+        case 'kontrolSec':
+          _kontrolMenuAnahtari.currentState?.showButtonMenu();
+        case 'yeni':
+          await _yeniKontrol();
+        case 'toplu':
+          await _toplu();
+        case 'aciklama':
+          await _kontrolAciklamaDuzenle();
+        case 'olcut':
+          await _olcutleriDuzenle();
+        case 'puan':
+          if (_sonuclar.isNotEmpty) await _ogrenciPuanla(_sonuclar.first);
+        case 'sil':
+          await _kontrolSil();
       }
     },
-    color: Theme.of(context).colorScheme.surface,
-    surfaceTintColor: Colors.transparent,
-    shadowColor: Theme.of(context).colorScheme.primary.withValues(alpha: .15),
-    elevation: 4, position: PopupMenuPosition.under,
-    constraints: const BoxConstraints(minWidth: 160, maxWidth: 190),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10),
-      side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant, width: .7)),
-    itemBuilder: (_) => [
-      for (final i in [
-        ('ekle', 'Ödev Ekle', Icons.add),
-        ('duzenle', 'Düzenle', Icons.edit_outlined),
-        ('tum', 'Tüm Ödevler', Icons.grid_view_outlined),
-        ('puan', 'Puanlama', Icons.bar_chart_outlined),
-      ]) PopupMenuItem(value: i.$1, height: 32,
-        enabled: i.$1 == 'ekle' || i.$1 == 'duzenle' ? yazilabilir : true,
-        child: Row(children: [Icon(i.$3, size: 18), const SizedBox(width: 8),
-          Flexible(child: Text(i.$2, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12)))])),
-    ],
-  ));
+  );
 
-  Widget _digerIslemler(bool yazilabilir, bool kontrolAktif) => OdevIslemMenusu(
+  Widget _digerIslemler(bool yazilabilir) => OdevIslemMenusu(
     ustBarda: true,
     enabled: !_bekle && !_islem,
     onSelected: (v) async {
       switch (v) {
-        case 'toplu':
-          await _toplu();
-        case 'sil':
-          await _kontrolSil();
         case 'bilgiler':
           await _gorevBilgileri();
         case 'rapor':
@@ -1735,14 +1752,6 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
           await _duzenle();
         case 'excel':
           await _excelAktar();
-        case 'yeni':
-          await _yeniKontrol();
-        case 'aciklama':
-          await _kontrolAciklamaDuzenle();
-        case 'olcut':
-          await _olcutleriDuzenle();
-        case 'puan':
-          if (_sonuclar.isNotEmpty) await _ogrenciPuanla(_sonuclar.first);
         case 'tamam':
           await _tamamla();
         case 'pasif':
@@ -1751,18 +1760,6 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
     },
     islemler: [
       const OdevMenuIslemi('bilgiler', 'Bilgiler', Icons.info_outline),
-      OdevMenuIslemi(
-        'toplu',
-        'Toplu İşlem',
-        Icons.checklist,
-        enabled: yazilabilir && kontrolAktif && _sonuclar.isNotEmpty,
-      ),
-      OdevMenuIslemi(
-        'sil',
-        'Seçili kontrolü sil',
-        Icons.delete_outline,
-        enabled: yazilabilir && kontrolAktif,
-      ),
       const OdevMenuIslemi(
         'rapor',
         'Rapor / Excel’e aktar',
@@ -1775,21 +1772,6 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
           Icons.edit_outlined,
           ayrac: true,
         ),
-        const OdevMenuIslemi(
-          'yeni',
-          'Yeni kontrol',
-          Icons.calendar_month_outlined,
-        ),
-        if (kontrolAktif)
-          const OdevMenuIslemi(
-            'aciklama',
-            'Kontrol açıklaması',
-            Icons.chat_bubble_outline,
-          ),
-        if (_olcutluGorev && kontrolAktif) ...[
-          const OdevMenuIslemi('olcut', 'Aşama ölçütleri', Icons.checklist),
-          const OdevMenuIslemi('puan', 'Aşama puanları', Icons.grade_outlined),
-        ],
         OdevMenuIslemi(
           'ogrenciler',
           'Öğrenci İşlemleri',
@@ -1921,7 +1903,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
           if (!didPop && !_islem) _cik();
         },
         child: OrtakSayfa(
-          ustIslemler: [_digerIslemler(yazilabilir, kontrolAktif)],
+          ustIslemler: [_digerIslemler(yazilabilir)],
           appBar: OdevBaslik(
             title: Row(children: [
               const Icon(Icons.assignment_turned_in_outlined, size: 26),
@@ -1959,7 +1941,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
                                 child: Tooltip(message: g.baslik, child: Text(g.baslik,
                                   maxLines: 1, overflow: TextOverflow.ellipsis,
                                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12, fontWeight: FontWeight.w700))))),
-                              _odevMenusu(yazilabilir),
+                              _odevMenusu(yazilabilir, kontrolAktif),
                             ]),
                             kontrol: _kontrolSecici(),
                           ),
