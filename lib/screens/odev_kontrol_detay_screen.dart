@@ -1524,10 +1524,7 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
     if (await _vazgecilebilirMi() && mounted) await _yukle(seciliId: id);
   }
 
-  final _kontrolMenuAnahtari = GlobalKey<PopupMenuButtonState<int>>();
-
   Widget _kontrolSecici() => OdevKontrolBilgisi(
-    secimMenuAnahtari: _kontrolMenuAnahtari,
     key: const ValueKey('odev-kontrol-secici'),
     kontrol: _kontroller
         .where((k) => k.odevKontrolId == _kontrolId)
@@ -1683,8 +1680,6 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
         const OdevMenuIslemi('tum', 'Tüm Ödevler', Icons.grid_view_outlined),
       ]),
       ('Kontrol İşlemleri', [
-        OdevMenuIslemi('kontrolSec', 'Kontrol tarihi seç', Icons.calendar_month_outlined,
-            enabled: _kontroller.isNotEmpty),
         if (yazilabilir)
           const OdevMenuIslemi('yeni', 'Yeni kontrol', Icons.event_available_outlined),
         OdevMenuIslemi('toplu', 'Toplu İşlem', Icons.checklist,
@@ -1717,8 +1712,6 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
           }
         case 'tum':
           await _cik();
-        case 'kontrolSec':
-          _kontrolMenuAnahtari.currentState?.showButtonMenu();
         case 'yeni':
           await _yeniKontrol();
         case 'toplu':

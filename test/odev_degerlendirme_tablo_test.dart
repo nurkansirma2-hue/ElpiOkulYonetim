@@ -16,6 +16,7 @@ import 'package:elpi_okul_yonetim/services/bireysel_profil_service.dart';
 import 'package:elpi_okul_yonetim/screens/odev_kontrol_detay_screen.dart';
 import 'package:elpi_okul_yonetim/widgets/ogrenci_foto_widget.dart';
 import 'package:elpi_okul_yonetim/widgets/odev_gorunum.dart';
+import 'package:elpi_okul_yonetim/widgets/odev_islem_menusu.dart';
 import 'support/windows_memory_database.dart';
 import 'package:elpi_okul_yonetim/widgets/ana_sayfa_gorunumu.dart';
 
@@ -254,6 +255,13 @@ void main() {
       );
       await ac(t, id);
       expect(find.text('Son değerlendirme'), findsOneWidget);
+      final menu = t.widget<OdevKartIslemMenusu>(
+        find.byType(OdevKartIslemMenusu),
+      );
+      expect(
+        menu.gruplar.expand((grup) => grup.$2).map((islem) => islem.deger),
+        isNot(contains('kontrolSec')),
+      );
       await t.enterText(find.byKey(const ValueKey('satir-puan-1')), '7');
       await t.pumpAndSettle();
       await tikla(t, find.byKey(const ValueKey('odev-kontrol-secici')));

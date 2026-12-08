@@ -190,8 +190,6 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
 
   String _tarih(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
-  final _kontrolMenuAnahtari = GlobalKey<PopupMenuButtonState<int>>();
-
   Future<void> _kontrolDegistir(int id) async {
     if (_islem || _bekle || id == _kid ||
         !_kontroller.any((k) => k.odevKontrolId == id)) {
@@ -837,15 +835,15 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         trailing: Text(_ortalama(_ozet(o.ogrenciId).ortalama)),
       ),
   ]);
-  Future<void> _gecmis([OdevOgrenci? o]) async {
+  Future<void> _gecmis(OdevOgrenci o) async {
     try {
       final rows = await DersUygulamaIslemleri.gecmis(
         widget.oturum,
         widget.odevId,
-        ogrenciId: o?.ogrenciId,
+        ogrenciId: o.ogrenciId,
       );
       if (!mounted) return;
-      await _panel(o == null ? 'Değerlendirme geçmişi' : o.adSoyad, [
+      await _panel(o.adSoyad, [
         if (rows.isEmpty) const Text('Kaydedilmiş değerlendirme yok.'),
         for (final s in rows.reversed)
           ListTile(
@@ -1463,7 +1461,6 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
       ),
       const SizedBox(height: 6),
       OdevKontrolBilgisi(
-        secimMenuAnahtari: _kontrolMenuAnahtari,
         kontroller: _kontroller,
         kontrol: _kontroller.where((k) => k.odevKontrolId == _kid).firstOrNull,
         azamiPuan: 100,
@@ -1579,23 +1576,6 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
     ),
   );
 
-  Future<void> _tumUygulamalar() => _panel('Tüm Uygulamalar', [
-    for (final u in _aktif)
-      ListTile(
-        title: Text('${u.sira}. ${u.ad}'),
-        trailing: IconButton(
-          tooltip: '${u.ad} düzenle',
-          onPressed: _islem || _g?.aktif != true
-              ? null
-              : () {
-                  Navigator.pop(context);
-                  _uygulamaDuzenle(u);
-                },
-          icon: const Icon(Icons.edit_outlined),
-        ),
-      ),
-  ]);
-
   Future<void> _ornekSayisi() => _panel('Örnek Sayısı', [
     StatefulBuilder(builder: (ctx, yenile) => _adetPanel(onChange: (fark) async {
       await _adet(fark);
@@ -1617,20 +1597,16 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
           OdevMenuIslemi('ekle', 'Uygulama Ekle', Icons.add, enabled: aktif),
           OdevMenuIslemi('duzenle', 'Uygulamayı düzenle', Icons.edit_outlined,
               enabled: aktif && _secili != null),
-          const OdevMenuIslemi('tum', 'Tüm Uygulamalar', Icons.grid_view),
           OdevMenuIslemi('puan', 'Örnek Sayısı', Icons.layers_outlined,
               enabled: _secili != null),
           if (aktif)
             const OdevMenuIslemi('yonetim', 'Uygulama Yönetimi', Icons.settings_outlined),
         ]),
         ('Kontrol İşlemleri', [
-          OdevMenuIslemi('kontrolSec', 'Kontrol tarihi seç', Icons.calendar_month_outlined,
-              enabled: _kontroller.isNotEmpty),
           if (aktif)
             const OdevMenuIslemi('yeni', 'Yeni kontrol', Icons.event_available_outlined),
           OdevMenuIslemi('toplu', 'Toplu İşlem', Icons.checklist,
               enabled: _yaz && _aktif.isNotEmpty),
-          const OdevMenuIslemi('gecmis', 'Değerlendirme geçmişi', Icons.history),
           if (_yaz)
             const OdevMenuIslemi(
               'sil',
@@ -1645,20 +1621,14 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
             await _uygulamaDuzenle();
           case 'duzenle':
             await _uygulamaDuzenle(_secili);
-          case 'tum':
-            await _tumUygulamalar();
           case 'puan':
             await _ornekSayisi();
           case 'yonetim':
             await _uygulamaYonetimi();
-          case 'kontrolSec':
-            _kontrolMenuAnahtari.currentState?.showButtonMenu();
           case 'yeni':
             await _yeniKontrol();
           case 'toplu':
             if (_yaz && _aktif.isNotEmpty) await _toplu();
-          case 'gecmis':
-            await _gecmis();
           case 'sil':
             await _kontrolSil();
         }

@@ -212,17 +212,24 @@ void main() {
         expect(find.text('Tümünü Aç'), findsNothing);
         expect(find.text('Tümünü Kapat'), findsNothing);
         expect(find.text('Uygulama Ekle'), findsNothing);
-        final menu = find.byTooltip('Uygulama işlemleri');
+        final menu = find.byTooltip('Uygulama ve kontrol işlemleri');
         final secim = find.byType(DropdownButtonFormField<int>);
         expect(t.getTopLeft(menu).dx, greaterThan(t.getTopLeft(secim).dx));
         await foto(t, 'sade-sayfa-$width-$scale');
         await tikla(t, menu);
-        for (final ad in ['Uygulama Ekle', 'Düzenle', 'Tüm Uygulamalar', 'Puanlama']) {
+        for (final ad in ['Uygulama Ekle', 'Uygulamayı düzenle', 'Örnek Sayısı']) {
           expect(find.text(ad), findsOneWidget);
         }
+        for (final ad in [
+          'Tüm Uygulamalar',
+          'Kontrol tarihi seç',
+          'Değerlendirme geçmişi',
+        ]) {
+          expect(find.text(ad), findsNothing);
+        }
         await foto(t, 'sade-menu-$width-$scale');
-        await tikla(t, find.text('Puanlama'));
-        expect(find.byKey(const ValueKey('uygulama-kontrol-sec')), findsOneWidget);
+        await tikla(t, find.text('Örnek Sayısı'));
+        expect(find.byTooltip('Adeti artır'), findsOneWidget);
         expect(t.takeException(), isNull);
       });
     }
@@ -726,6 +733,7 @@ void main() {
   });
   testWidgets('uygulama ekle ve ad düzenle, tekrar adı engelle', (t) async {
     await ac(t);
+    await tikla(t, find.byTooltip('Uygulama ve kontrol işlemleri'));
     await tikla(t, find.text('Uygulama Ekle'));
     await t.enterText(
       find.byKey(const ValueKey('uygulama-adi')),
@@ -734,8 +742,8 @@ void main() {
     await tikla(t, find.widgetWithText(FilledButton, 'Kaydet').last);
     expect(await DersUygulamaIslemleri.uygulamalar(o, gid), hasLength(6));
     await yukari(t);
-    await tikla(t, find.text('Tüm Uygulamalar'));
-    await tikla(t, find.byTooltip('Değişkenler düzenle'));
+    await tikla(t, find.byTooltip('Uygulama ve kontrol işlemleri'));
+    await tikla(t, find.text('Uygulamayı düzenle'));
     await t.enterText(
       find.byKey(const ValueKey('uygulama-adi')),
       'Veri Girişi',
@@ -880,15 +888,9 @@ void main() {
       expect(find.text('Aktifleştir'), findsNothing);
     }
     yonetimButonuYok();
-    await tikla(t, find.descendant(
-      of: find.byKey(const ValueKey('uygulama-ayarlari')),
-      matching: find.byTooltip('Genişlet'),
-    ));
-    await tikla(t, find.text('Tüm Uygulamalar'));
+    await tikla(t, find.byTooltip('Uygulama ve kontrol işlemleri'));
     yonetimButonuYok();
-    await t.tapAt(const Offset(5, 5));
-    await t.pumpAndSettle();
-    await yonetimiAc(t);
+    await tikla(t, find.text('Uygulama Yönetimi'));
     expect(find.text('Pasifleştir'), findsWidgets);
     expect(find.text('Sil'), findsWidgets);
     expect(t.takeException(), isNull);
