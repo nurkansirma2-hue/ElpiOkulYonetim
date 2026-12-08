@@ -8,6 +8,7 @@ import '../widgets/ortak_ui.dart';
 import '../widgets/odev_ortak_alt_islemler.dart';
 import '../widgets/odev_islem_menusu.dart';
 import '../widgets/odev_gorunum.dart';
+import '../widgets/odev_kontrol_islemleri.dart';
 import '../widgets/odev_puan_dialog.dart';
 import '../widgets/ogrenci_foto_widget.dart';
 import 'odev_tanim_screen.dart';
@@ -137,29 +138,8 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
     }
   }
 
-  Future<bool> _vazgec() async {
-    if (_taslak.isEmpty) return true;
-    final sonuc = await odevDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Değişiklikler kaydedilmedi'),
-        content: const Text(
-          'Devam ederseniz kaydedilmemiş değerlendirmeler bırakılacak.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Düzenlemeye devam et'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Değişiklikleri bırak'),
-          ),
-        ],
-      ),
-    );
-    return sonuc == true && mounted;
-  }
+  Future<bool> _vazgec() async =>
+      _taslak.isEmpty || (await odevKontrolTaslagiBirakmaOnayi(context) && mounted);
 
   Future<void> _kaydet() async {
     if (!_yaz || _taslak.isEmpty || _kid == null) return;
@@ -203,65 +183,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
     _kontrolPenceresiAcik = true;
     try {
       if (!await _vazgec() || !mounted) return;
-      final baslangic = DateUtils.dateOnly(_g!.baslangicTarihi);
-      final bugun = DateUtils.dateOnly(DateTime.now());
-      var tarih = bugun.isBefore(baslangic) ? baslangic : bugun;
-      var aciklama = '';
-      final bilgi = await odevDialog<(DateTime, String)>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, yenile) => AlertDialog(
-            title: const Text('Yeni Kontrol'),
-            content: SizedBox(
-              width: 360,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    OutlinedButton.icon(
-                      key: const ValueKey('yeni-kontrol-tarihi'),
-                      onPressed: () async {
-                        final secilen = await showDatePicker(
-                          context: ctx,
-                          initialDate: tarih,
-                          firstDate: baslangic,
-                          lastDate: DateTime(9999, 12, 31),
-                          helpText: 'Kontrol tarihi',
-                        );
-                        if (secilen != null && ctx.mounted) {
-                          yenile(() => tarih = secilen);
-                        }
-                      },
-                      icon: const Icon(Icons.calendar_month_outlined),
-                      label: Text('Kontrol tarihi: ${_tarih(tarih)}'),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      key: const ValueKey('yeni-kontrol-aciklamasi'),
-                      maxLength: 1000,
-                      minLines: 2,
-                      maxLines: 4,
-                      decoration: const InputDecoration(
-                        labelText: 'Kontrol açıklaması',
-                        hintText: 'Bu kontrolde ne değerlendirilecek?',
-                      ),
-                      onChanged: (v) => aciklama = v,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Vazgeç')),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, (tarih, aciklama.trim())),
-                child: const Text('Kontrolü oluştur'),
-              ),
-            ],
-          ),
-        ),
-      );
+      final bilgi = await odevYeniKontrolDialog(context, _g!.baslangicTarihi);
       if (bilgi == null || !mounted) return;
       setState(() => _islem = true);
       final id = await BireyselOdevKontrolService.kontrolOlustur(
@@ -285,27 +207,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         .where((k) => k.odevKontrolId == _kid && k.aktif)
         .firstOrNull;
     if (kontrol == null) return;
-    final onay = await odevDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Kontrolü sil'),
-        content: Text(
-          '${_tarih(kontrol.kontrolTarihi)} tarihli ${kontrol.siraNo}. kontrol '
-          've bu kontrole ait değerlendirmeler silinecek. '
-          'Uygulama tanımları ve diğer kontroller korunacak. Bu işlem geri alınamaz.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Vazgeç'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Kontrolü sil'),
-          ),
-        ],
-      ),
-    );
+    final onay = await odevKontrolSilmeOnayi(context, kontrol);
     if (onay != true || !mounted) return;
     setState(() => _islem = true);
     try {
@@ -678,104 +580,23 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   }
 
   Future<void> _toplu() async {
-    int? uid = _secili?.id;
-    var durum = OdevKontrolDurumu.yapti;
-    final secili = <int>{};
-    if (uid == null) return;
-    final onay = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, yenile) => SafeArea(
-          child: SizedBox(
-            height: MediaQuery.sizeOf(ctx).height * .8,
-            child: Column(
-              children: [
-                const Text('Toplu İşlem'),
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: DropdownButtonFormField<int>(
-                    initialValue: uid,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Uygulama'),
-                    items: [
-                      for (final u in _aktif)
-                        DropdownMenuItem(
-                          value: u.id,
-                          child: Text(u.ad, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    onChanged: (v) => yenile(() => uid = v),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: DropdownButtonFormField<OdevKontrolDurumu>(
-                    initialValue: durum,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Sonuç'),
-                    items: [
-                      for (final d in OdevKontrolDurumu.secilebilir.where(
-                        (d) => d != OdevKontrolDurumu.manuel,
-                      ))
-                        DropdownMenuItem(
-                          value: d,
-                          child: Text('${d.sembol} ${odevDurumAdi(d)}'),
-                        ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) yenile(() => durum = v);
-                    },
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => yenile(() {
-                    if (secili.length == _ogrenciler.length) {
-                      secili.clear();
-                    } else {
-                      secili.addAll(_ogrenciler.map((o) => o.ogrenciId));
-                    }
-                  }),
-                  child: const Text('Tümünü seç / temizle'),
-                ),
-                Expanded(
-                  child: ListView(
-                    children: [
-                      for (final o in _ogrenciler)
-                        CheckboxListTile(
-                          title: Text(o.adSoyad),
-                          value: secili.contains(o.ogrenciId),
-                          onChanged: (v) => yenile(() {
-                            if (v == true) {
-                              secili.add(o.ogrenciId);
-                            } else {
-                              secili.remove(o.ogrenciId);
-                            }
-                          }),
-                        ),
-                    ],
-                  ),
-                ),
-                FilledButton(
-                  onPressed: secili.isEmpty
-                      ? null
-                      : () => Navigator.pop(ctx, true),
-                  child: Text('${secili.length} öğrenciye uygula'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    final id = _kid;
+    final uygulama = _secili;
+    if (!_yaz || uygulama == null || _ogrenciler.isEmpty) return;
+    final sonuc = await odevTopluIslemPaneli(
+      context,
+      ogrenciler: {for (final o in _ogrenciler) o.ogrenciId: o.adSoyad},
+      uygulamalar: _aktif,
+      uygulamaId: uygulama.id,
     );
-    if (onay == true && mounted && uid != null) {
-      setState(() {
-        for (final oid in secili) {
-          _ata(oid, uid!, durum);
-        }
-      });
-    }
+    if (!mounted || sonuc == null || id != _kid || !_yaz) return;
+    final uid = sonuc.uygulamaId;
+    if (uid == null) return;
+    setState(() {
+      for (final oid in sonuc.ogrenciler) {
+        _ata(oid, uid, sonuc.durum);
+      }
+    });
   }
 
   Future<void> _panel(String baslik, List<Widget> children) =>
@@ -1606,7 +1427,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
           if (aktif)
             const OdevMenuIslemi('yeni', 'Yeni kontrol', Icons.event_available_outlined),
           OdevMenuIslemi('toplu', 'Toplu İşlem', Icons.checklist,
-              enabled: _yaz && _aktif.isNotEmpty),
+              enabled: _yaz && _aktif.isNotEmpty && _ogrenciler.isNotEmpty),
           if (_yaz)
             const OdevMenuIslemi(
               'sil',

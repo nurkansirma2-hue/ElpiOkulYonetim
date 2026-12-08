@@ -308,13 +308,13 @@ void main() {
   testWidgets('yeni kontrol tarih ve açıklama kaydı, iptal geçmişi korur', (t) async {
     final once = await db.query('OdevUygulamaSonuc');
     await ac(t, detaylar: false);
-    await tikla(t, find.byType(OdevIslemMenusu));
+    await tikla(t, find.byTooltip('Uygulama ve kontrol işlemleri'));
     await tikla(t, find.text('Yeni kontrol'));
     expect(find.byKey(const ValueKey('yeni-kontrol-tarihi')), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('yeni-kontrol-aciklamasi')), 'İptal edilecek');
     await tikla(t, find.text('Vazgeç'));
     expect(await BireyselOdevKontrolService.kontroller(o, gid), hasLength(1));
-    await tikla(t, find.byType(OdevIslemMenusu));
+    await tikla(t, find.byTooltip('Uygulama ve kontrol işlemleri'));
     await tikla(t, find.text('Yeni kontrol'));
     await tikla(t, find.byKey(const ValueKey('yeni-kontrol-tarihi')));
     expect(find.byType(DatePickerDialog), findsOneWidget);
@@ -340,7 +340,8 @@ void main() {
       await t.drag(find.byKey(const ValueKey('uygulama-icerik')), const Offset(0, -500));
       await t.pumpAndSettle();
       expect(t.getRect(dugme), yer);
-      await tikla(t, find.byType(OdevIslemMenusu));
+      await yukari(t);
+      await tikla(t, find.byTooltip('Uygulama ve kontrol işlemleri'));
       await tikla(t, find.text('Toplu İşlem'));
       expect(find.byType(DropdownButton<OdevKontrolDurumu>), findsOneWidget);
       expect(t.takeException(), isNull);
@@ -797,6 +798,7 @@ void main() {
     'toplu işlem yalnız seçilen öğrenciye uygulanır, rapor ve bilgiler açılır',
     (t) async {
       await ac(t);
+      await tikla(t, find.byTooltip('Uygulama ve kontrol işlemleri'));
       await tikla(t, find.text('Toplu İşlem'));
       final sonucSecici=find.byType(DropdownButton<OdevKontrolDurumu>);
       final secenekler=t.widget<DropdownButton<OdevKontrolDurumu>>(sonucSecici).items!.map((e)=>e.value!.kayitDegeri).toList();
@@ -814,10 +816,12 @@ void main() {
         OdevKontrolDurumu.yapti,
       );
       expect(rows.where((s) => s.ogrenciId == 1), hasLength(3));
+      await tikla(t, find.byType(OdevIslemMenusu));
       await tikla(t, find.text('Rapor'));
       expect(find.text('Uygulama raporu'), findsOneWidget);
       await t.tapAt(const Offset(5, 5));
       await t.pumpAndSettle();
+      await tikla(t, find.byType(OdevIslemMenusu));
       await tikla(t, find.text('Bilgiler'));
       expect(find.text('Ödev bilgileri'), findsOneWidget);
       expect(t.takeException(), isNull);

@@ -642,12 +642,15 @@ void main() {
       await tikla(t, find.text('Kaydet'));
       await tikla(t, find.byKey(const ValueKey('durum-1-yapti')));
       expect(find.text('Kaydedilmedi'), findsNothing);
-      await tikla(t, find.text('Toplu giriş'));
-      await tikla(t, find.text('Toplu uygula'));
+      t.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(0);
+      await t.pumpAndSettle();
+      await tikla(t, find.byTooltip('Ödev ve kontrol işlemleri'));
+      await tikla(t, find.text('Toplu İşlem'));
       await tikla(t, find.byKey(const ValueKey('toplu-durum')));
       await tikla(t, find.text('Özel puan (0–10)').last);
       await t.enterText(find.byKey(const ValueKey('toplu-puan')), '8');
-      await tikla(t, find.text('Uygula'));
+      await tikla(t, find.text('Tümünü seç / temizle'));
+      await tikla(t, find.textContaining('öğrenciye uygula'));
       await tikla(t, find.text('Geri Al'));
       expect(
         (await BireyselOdevKontrolService.sonuclar(
@@ -856,19 +859,19 @@ void main() {
     expect(t.widget<TextField>(field).controller!.text, '10');
     await gorsel(t, '03_ogrenci_puani');
     await tikla(t, find.text('Kaydet'));
-    expect(find.text('Ödev Not Girişi'), findsOneWidget);
+    expect(find.text('Ödev Kontrolü'), findsOneWidget);
     expect(
       (await BireyselOdevKontrolService.sonuclar(oturum, k)).single.puan,
       10,
     );
     await tikla(t, find.text('Öğrenci 1'));
-    expect(find.text('Öğrenci Detayı'), findsOneWidget);
+    expect(find.text('Öğrenci Ödev Geçmişi'), findsWidgets);
     await gorsel(t, '11_ogrenci_detayi');
-    expect(find.text('10'), findsOneWidget);
+    expect(find.textContaining('10/10'), findsOneWidget);
     await t.pageBack();
     await t.pumpAndSettle();
-    await tikla(t, find.text('Toplu giriş'));
-      await tikla(t, find.text('Toplu uygula'));
+    await tikla(t, find.byTooltip('Ödev ve kontrol işlemleri'));
+    await tikla(t, find.text('Toplu İşlem'));
     await gorsel(t, '12_toplu_islem');
     await tikla(t, find.byTooltip('Kapat'));
     await t.pumpAndSettle();

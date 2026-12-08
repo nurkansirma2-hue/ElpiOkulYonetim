@@ -166,6 +166,35 @@ void main() {
   }
 
   for (final tur in OdevGorevTuru.values) {
+    testWidgets('${tur.name}: ortak yeni kontrol penceresi', (t) async {
+      final id = await gorev(tur);
+      await ac(t, id);
+      Future<void> acYeniKontrol() async {
+        await tikla(t, find.byTooltip('Ödev ve kontrol işlemleri'));
+        await tikla(t, find.text('Yeni kontrol'));
+        expect(find.byKey(const ValueKey('yeni-kontrol-tarihi')), findsOneWidget);
+      }
+
+      await acYeniKontrol();
+      await tikla(t, find.text('Vazgeç'));
+      expect(await BireyselOdevKontrolService.kontroller(oturum, id), hasLength(1));
+
+      await acYeniKontrol();
+      final asamali = tur == OdevGorevTuru.proje || tur == OdevGorevTuru.performans;
+      if (asamali) {
+        await tikla(t, find.text('Kontrolü oluştur'));
+        expect(find.text('Aşama açıklaması girin.'), findsOneWidget);
+      }
+      await t.enterText(
+        find.byKey(const ValueKey('yeni-kontrol-aciklamasi')),
+        'Yeni değerlendirme',
+      );
+      await tikla(t, find.text('Kontrolü oluştur'));
+      final kontroller = await BireyselOdevKontrolService.kontroller(oturum, id);
+      expect(kontroller, hasLength(2));
+      expect(kontroller.any((k) => k.aciklama == 'Yeni değerlendirme'), isTrue);
+    });
+
     testWidgets('${tur.name}: sonuç, puan, boş ve sıfır kayıtları korunur', (
       t,
     ) async {
@@ -417,11 +446,12 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('satir-puan-41')), findsOneWidget);
     expect(find.byKey(const ValueKey('satir-puan-1')), findsNothing);
-    await tikla(t, find.byTooltip('İşlemler'));
+    await tikla(t, find.byTooltip('Ödev ve kontrol işlemleri'));
     await tikla(t, find.text('Toplu İşlem'));
+    await t.enterText(find.byKey(const ValueKey('toplu-ogrenci-ara')), 'Öğrenci 41');
+    await t.pumpAndSettle();
     await tikla(t, find.byKey(const ValueKey('odev-ogrenci-sec-41')));
-    await tikla(t, find.text('Toplu uygula'));
-    await tikla(t, find.text('Uygula'));
+    await tikla(t, find.text('1 öğrenciye uygula'));
     await kaydet(t);
     final k = (await BireyselOdevKontrolService.kontroller(oturum, id)).single;
     final rows = await BireyselOdevKontrolService.sonuclar(
@@ -517,11 +547,10 @@ void main() {
           scale: scale,
           brightness: scale == 2 ? Brightness.dark : Brightness.light,
         );
-        await tikla(t, find.byTooltip('İşlemler'));
+        await tikla(t, find.byTooltip('Ödev ve kontrol işlemleri'));
         await tikla(t, find.text('Toplu İşlem'));
         await tikla(t, find.byKey(const ValueKey('odev-ogrenci-sec-1')));
-        await tikla(t, find.text('Toplu uygula'));
-        await tikla(t, find.text('Uygula'));
+        await tikla(t, find.text('1 öğrenciye uygula'));
         await kaydet(t);
         expect(t.takeException(), isNull);
         await foto(t, 'tablo-$width-$scale');
