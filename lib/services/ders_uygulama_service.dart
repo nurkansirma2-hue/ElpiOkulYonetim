@@ -45,6 +45,7 @@ extension DersUygulamaIslemleri on BireyselOdevKontrolService {
     int odevId,
     String ad, {
     int? uygulamaId,
+    int adet = 1,
   }) => BireyselOdevKontrolService._islem('Uygulama kaydedilemedi.', o, (
     db,
   ) async {
@@ -70,6 +71,7 @@ extension DersUygulamaIslemleri on BireyselOdevKontrolService {
       }
       return uygulamaId;
     }
+    _adetDogrula(adet);
     final sira = Sqflite.firstIntValue(
       await db.rawQuery(
         'SELECT COALESCE(MAX(Sira),0)+1 FROM OdevUygulama WHERE OdevId=?',
@@ -81,8 +83,15 @@ extension DersUygulamaIslemleri on BireyselOdevKontrolService {
       'Ad': adMetni,
       'AdAnahtari': anahtar,
       'Sira': sira,
+      'Adet': adet,
     });
   });
+
+  static void _adetDogrula(int adet) {
+    if (adet < 1 || adet > 10000) {
+      throw ArgumentError('Örnek sayısı 1–10000 arasında olmalıdır.');
+    }
+  }
 
   static Future<void> adetKaydet(
     BireyselListeOturumu o,
@@ -91,9 +100,7 @@ extension DersUygulamaIslemleri on BireyselOdevKontrolService {
     int adet,
   ) => BireyselOdevKontrolService._islem('Adet kaydedilemedi.', o, (db) async {
     await _gorev(db, o, odevId, yazma: true);
-    if (adet < 1 || adet > 10000) {
-      throw ArgumentError('Adet 1–10000 arasında olmalıdır.');
-    }
+    _adetDogrula(adet);
     if (await db.update(
           'OdevUygulama',
           {'Adet': adet},

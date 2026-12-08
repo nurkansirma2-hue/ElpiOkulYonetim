@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/odev_kontrol.dart';
 import '../models/ders_uygulama.dart';
 import '../services/bireysel_liste_service.dart';
@@ -340,49 +341,100 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   Future<void> _uygulamaDuzenle([DersUygulamasi? u]) async {
     if (!await _vazgec() || !mounted) return;
     final ad = TextEditingController(text: u?.ad ?? '');
-    String? hata;
-    await odevDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, yenile) => AlertDialog(
-          title: Text(u == null ? 'Uygulama Ekle' : 'Uygulamayı düzenle'),
-          content: TextField(
-            key: const ValueKey('uygulama-adi'),
-            controller: ad,
-            autofocus: true,
-            maxLength: 150,
-            decoration: InputDecoration(
-              labelText: 'Uygulama adı',
-              errorText: hata,
+    final adet = TextEditingController(text: '1');
+    String? adHatasi, adetHatasi;
+    var kaydediliyor = false;
+    try {
+      await odevDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, yenile) => AlertDialog(
+            scrollable: true,
+            title: Text(u == null ? 'Uygulama Ekle' : 'Uygulamayı düzenle'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  key: const ValueKey('uygulama-adi'),
+                  controller: ad,
+                  autofocus: true,
+                  enabled: !kaydediliyor,
+                  maxLength: 150,
+                  decoration: InputDecoration(
+                    labelText: 'Uygulama adı',
+                    errorText: adHatasi,
+                  ),
+                ),
+                if (u == null) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const ValueKey('uygulama-ornek-sayisi'),
+                    controller: adet,
+                    enabled: !kaydediliyor,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(
+                      labelText: 'Örnek Sayısı',
+                      errorText: adetHatasi,
+                    ),
+                  ),
+                ],
+              ],
             ),
+            actions: [
+              TextButton(
+                onPressed: kaydediliyor ? null : () => Navigator.pop(ctx),
+                child: const Text('Vazgeç'),
+              ),
+              FilledButton(
+                onPressed: kaydediliyor
+                    ? null
+                    : () async {
+                        final ornekSayisi = u == null
+                            ? int.tryParse(adet.text)
+                            : 1;
+                        if (ornekSayisi == null ||
+                            ornekSayisi < 1 ||
+                            ornekSayisi > 10000) {
+                          yenile(() {
+                            adetHatasi = '1–10000 arasında sayı girin.';
+                          });
+                          return;
+                        }
+                        yenile(() {
+                          kaydediliyor = true;
+                          adHatasi = null;
+                          adetHatasi = null;
+                        });
+                        try {
+                          await DersUygulamaIslemleri.uygulamaKaydet(
+                            widget.oturum,
+                            widget.odevId,
+                            ad.text,
+                            uygulamaId: u?.id,
+                            adet: ornekSayisi,
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) await _yukle();
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            yenile(() {
+                              kaydediliyor = false;
+                              adHatasi = '$e';
+                            });
+                          }
+                        }
+                      },
+                child: const Text('Kaydet'),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Vazgeç'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                try {
-                  await DersUygulamaIslemleri.uygulamaKaydet(
-                    widget.oturum,
-                    widget.odevId,
-                    ad.text,
-                    uygulamaId: u?.id,
-                  );
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  if (mounted) await _yukle();
-                } catch (e) {
-                  if (ctx.mounted) yenile(() => hata = '$e');
-                }
-              },
-              child: const Text('Kaydet'),
-            ),
-          ],
         ),
-      ),
-    );
-    ad.dispose();
+      );
+    } finally {
+      ad.dispose();
+      adet.dispose();
+    }
   }
 
   Future<void> _aktifligiDegistir(DersUygulamasi u) async {
@@ -467,7 +519,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
     }
   }
 
-  Future<void> _uygulamaYonetimi() => _panel('Kontrol Yönetimi', [
+  Future<void> _uygulamaYonetimi() => _panel('Uygulama Yönetimi', [
     if (_uygulamalar.isEmpty) const Text('Henüz uygulama yok.'),
     for (final u in _uygulamalar)
       Padding(
@@ -829,7 +881,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
 
   String _ortalama(double? n) => n == null
       ? '— / 10'
-      : '${n.toStringAsFixed(1).replaceAll('.', ',')} / 10';
+      : '${n.ceil()} / 10';
   Widget _foto(OdevOgrenci o, {double radius = 22}) => CircleAvatar(
     radius: radius,
     backgroundImage: o.fotoVerisi == null ? null : MemoryImage(o.fotoVerisi!),
@@ -1264,8 +1316,8 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         ),
         child: Text(
           sonuc?.puan == null
-              ? (sonuc?.durum.degerlendirmeDisi == true ? '0,0' : '—')
-              : (sonuc!.puan! * 10).toStringAsFixed(1).replaceAll('.', ','),
+              ? (sonuc?.durum.degerlendirmeDisi == true ? '0' : '—')
+              : (sonuc!.puan! * 10).ceil().toString(),
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w800,
@@ -1554,7 +1606,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
       ),
   ]);
 
-  Future<void> _puanlama() => _panel('Puanlama', [
+  Future<void> _ornekSayisi() => _panel('Örnek Sayısı', [
     StatefulBuilder(builder: (ctx, yenile) => _adetPanel(onChange: (fark) async {
       await _adet(fark);
       if (ctx.mounted) yenile(() {});
@@ -1562,87 +1614,114 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
     const Text(
       'Puan = (Yapılan ÷ Adet) × 100. Hesap dışı sonuçlar ortalamaya katılmaz.',
     ),
-    ListTile(
-      key: const ValueKey('uygulama-kontrol-sec'),
-      leading: const Icon(Icons.calendar_month),
-      title: const Text('Kontrol tarihi seç'),
-      subtitle: Text(
-        _kontroller
-                .where((k) => k.odevKontrolId == _kid)
-                .map(_kontrolAdi)
-                .firstOrNull ??
-            'Kontrol tarihi seçin',
-      ),
-      onTap: _islem || _kontroller.isEmpty
-          ? null
-          : () {
-              Navigator.pop(context);
-              _kontrolSec();
-            },
-    ),
-    if (_g?.aktif == true)
-      ListTile(
-        leading: const Icon(Icons.add),
-        title: const Text('Yeni kontrol'),
-        onTap: _islem
-            ? null
-            : () {
-                Navigator.pop(context);
-                _yeniKontrol();
-              },
-      ),
   ]);
 
-  Widget _uygulamaMenusu() => SizedBox(width: 32, height: 32, child: PopupMenuButton<String>(
-    key: const ValueKey('uygulama-islemleri'),
-    tooltip: 'Uygulama işlemleri',
-    enabled: !_bekle && !_islem,
-    onSelected: (v) async {
-      switch (v) {
-        case 'ekle':
-          await _uygulamaDuzenle();
-        case 'duzenle':
-          await _uygulamaDuzenle(_secili);
-        case 'tum':
-          await _tumUygulamalar();
-        case 'puan':
-          await _puanlama();
-      }
-    },
-    itemBuilder: (ctx) => [
-      for (final i in [
-        (deger: 'ekle', ad: 'Uygulama Ekle', ikon: Icons.add, etkin: _g?.aktif == true),
-        (deger: 'duzenle', ad: 'Düzenle', ikon: Icons.edit_outlined, etkin: _g?.aktif == true && _secili != null),
-        (deger: 'tum', ad: 'Tüm Uygulamalar', ikon: Icons.grid_view, etkin: true),
-        (deger: 'puan', ad: 'Puanlama', ikon: Icons.bar_chart_outlined, etkin: true),
-      ])
-        PopupMenuItem<String>(
-          value: i.deger,
-          enabled: i.etkin,
-          child: Row(children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: _renkler.primaryContainer,
-                borderRadius: BorderRadius.circular(8),
+  Widget _uygulamaMenusu() {
+    final aktif = _g?.aktif == true;
+    final gruplar = [
+      (
+        baslik: 'Uygulama İşlemleri',
+        islemler: [
+          ('ekle', 'Uygulama Ekle', Icons.add, aktif),
+          ('duzenle', 'Uygulamayı düzenle', Icons.edit_outlined, aktif && _secili != null),
+          ('tum', 'Tüm Uygulamalar', Icons.grid_view, true),
+          ('puan', 'Örnek Sayısı', Icons.layers_outlined, _secili != null),
+          if (aktif)
+            ('yonetim', 'Uygulama Yönetimi', Icons.settings_outlined, true),
+        ],
+      ),
+      (
+        baslik: 'Kontrol İşlemleri',
+        islemler: [
+          ('kontrolSec', 'Kontrol tarihi seç', Icons.calendar_month_outlined, _kontroller.isNotEmpty),
+          if (aktif)
+            ('yeni', 'Yeni kontrol', Icons.event_available_outlined, true),
+          ('toplu', 'Toplu İşlem', Icons.checklist, _yaz && _aktif.isNotEmpty),
+          ('gecmis', 'Değerlendirme geçmişi', Icons.history, true),
+        ],
+      ),
+    ];
+    return SizedBox(
+      width: 32,
+      height: 32,
+      child: PopupMenuButton<String>(
+        key: const ValueKey('uygulama-islemleri'),
+        tooltip: 'Uygulama ve kontrol işlemleri',
+        enabled: !_bekle && !_islem,
+        onSelected: (v) async {
+          switch (v) {
+            case 'ekle':
+              await _uygulamaDuzenle();
+            case 'duzenle':
+              await _uygulamaDuzenle(_secili);
+            case 'tum':
+              await _tumUygulamalar();
+            case 'puan':
+              await _ornekSayisi();
+            case 'yonetim':
+              await _uygulamaYonetimi();
+            case 'kontrolSec':
+              await _kontrolSec();
+            case 'yeni':
+              await _yeniKontrol();
+            case 'toplu':
+              if (_yaz && _aktif.isNotEmpty) await _toplu();
+            case 'gecmis':
+              await _gecmis();
+          }
+        },
+        itemBuilder: (ctx) => [
+          for (final (index, grup) in gruplar.indexed) ...[
+            if (index > 0) const PopupMenuDivider(),
+            PopupMenuItem<String>(
+              enabled: false,
+              height: 32,
+              child: Semantics(
+                header: true,
+                child: Text(
+                  grup.baslik,
+                  style: Theme.of(ctx).textTheme.labelLarge?.copyWith(
+                    color: _renkler.onSurfaceVariant,
+                  ),
+                ),
               ),
-              child: Icon(i.ikon, size: 20, color: _renkler.onPrimaryContainer),
             ),
-            const SizedBox(width: 10),
-            Flexible(child: Text(i.ad)),
-          ]),
+            for (final (deger, ad, ikon, etkin) in grup.islemler)
+              PopupMenuItem<String>(
+                key: deger == 'kontrolSec'
+                    ? const ValueKey('uygulama-kontrol-sec')
+                    : null,
+                value: deger,
+                enabled: etkin,
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: _renkler.primaryContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(ikon, size: 20, color: _renkler.onPrimaryContainer),
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(child: Text(ad)),
+                  ],
+                ),
+              ),
+          ],
+        ],
+        color: _renkler.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 8,
+        position: PopupMenuPosition.under,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: _cizgi, width: .7),
         ),
-    ],
-    color: _renkler.surface,
-    surfaceTintColor: Colors.transparent,
-    elevation: 8,
-    position: PopupMenuPosition.under,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(14),
-      side: BorderSide(color: _cizgi, width: .7),
-    ),
-    icon: Icon(Icons.tune, size: 20, color: _renkler.primary),
-  ));
+        icon: Icon(Icons.tune, size: 20, color: _renkler.primary),
+      ),
+    );
+  }
 
   Widget _ogrenciPanel() =>
     TextField(
@@ -1814,20 +1893,12 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         await _bilgiler();
       case 'rapor':
         await _rapor();
-      case 'toplu':
-        if (_yaz && _aktif.isNotEmpty) await _toplu();
       case 'ogrenciEkle':
         await _katilimDuzenle(ekle: true);
       case 'ogrenciCikar':
         await _katilimDuzenle(ekle: false);
-      case 'yeni':
-        await _yeniKontrol();
       case 'sil':
         await _kontrolSil();
-      case 'gecmis':
-        await _gecmis();
-      case 'yonetim':
-        await _uygulamaYonetimi();
       case 'duzenle':
         if (await _vazgec() && mounted) {
           await Navigator.push(
@@ -1943,13 +2014,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
               islemler: [
                 const OdevMenuIslemi('bilgiler', 'Bilgiler', Icons.info_outline),
                 const OdevMenuIslemi('rapor', 'Rapor', Icons.file_download_outlined),
-                OdevMenuIslemi('toplu', 'Toplu İşlem', Icons.checklist,
-                  enabled: _yaz && _aktif.isNotEmpty),
-                if (_g?.aktif == true)
-                  const OdevMenuIslemi('yeni', 'Yeni kontrol', Icons.calendar_month_outlined),
-                const OdevMenuIslemi('gecmis', 'Değerlendirme geçmişi', Icons.history),
                 if (_g?.aktif == true) ...[
-                  const OdevMenuIslemi('yonetim', 'Kontrol Yönetimi', Icons.settings_outlined),
                   const OdevMenuIslemi('duzenle', 'Ödevi düzenle', Icons.edit_outlined),
                   OdevMenuIslemi('ogrenciler', 'Öğrenci İşlemleri', Icons.groups_outlined,
                     ayrac: true, altIslemler: [
