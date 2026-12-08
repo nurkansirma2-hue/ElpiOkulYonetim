@@ -249,8 +249,8 @@ void main() {
       await t.drag(find.byType(CustomScrollView), const Offset(0, 2000));
       await t.pumpAndSettle();
       await tikla(t, find.byKey(const ValueKey('odev-kontrol-secici')));
-      final secili = t.widget<ListTile>(find.byKey(ValueKey('kontrol-sec-${vazgec ? ilk.odevKontrolId : son}')));
-      expect(secili.selected, isTrue);
+      final secili = find.byKey(ValueKey('kontrol-sec-${vazgec ? ilk.odevKontrolId : son}'));
+      expect(find.descendant(of: secili, matching: find.byIcon(Icons.check)), findsOneWidget);
       expect(t.takeException(), isNull);
     });
   }
@@ -264,7 +264,9 @@ void main() {
     for (var kalan = 6; kalan > 0; kalan--) {
       final secici = find.byKey(const ValueKey('odev-kontrol-secici'));
       await tikla(t, secici);
-      await tikla(t, find.text(kalan == 1 ? '2026-09-01' : '2026-11-0$kalan').last);
+      final kontrol = (await BireyselOdevKontrolService.kontroller(oturum, id))
+          .singleWhere((k) => k.siraNo == kalan);
+      await tikla(t, find.byKey(ValueKey('kontrol-sec-${kontrol.odevKontrolId}')));
       await tikla(t, find.byTooltip('İşlemler'));
       await tikla(t, find.text('Seçili kontrolü sil'));
       await tikla(t, find.widgetWithText(FilledButton, 'Kontrolü Sil'));

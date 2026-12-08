@@ -258,10 +258,12 @@ void main() {
       await t.pumpAndSettle();
       await tikla(t, find.byKey(const ValueKey('odev-kontrol-secici')));
       final tiles = t
-          .widgetList<ListTile>(find.byType(ListTile))
+          .widgetList<PopupMenuItem<int>>(find.byType(PopupMenuItem<int>))
           .where((w) => w.key.toString().contains('kontrol-sec-'))
           .toList();
       expect(tiles.first.key, ValueKey('kontrol-sec-$enYeni'));
+      expect(find.textContaining('2026-12-01'), findsNothing);
+      expect(find.text('Kontrol tarihi: '), findsNothing);
       expect(find.textContaining('. kontrol •'), findsNothing);
       await tikla(t, find.byKey(ValueKey('kontrol-sec-$dahaEski')));
       await tikla(t, find.text('Devam et'));
@@ -449,6 +451,12 @@ void main() {
         await DersUygulamaIslemleri.sonuclariKaydet(oturum, k.odevKontrolId,
           [UygulamaSonucGirdisi(1, u, OdevKontrolDurumu.yapti)]);
       } else {
+        await db.update('OdevKontrol', {'Aciklama': 'While Döngüsü • 1–5 Örnek', 'KontrolTarihi': '2026-11-28'},
+          where: 'OdevKontrolId = ?', whereArgs: [k.odevKontrolId]);
+        for (final aciklama in ['For Döngüsü • 1–3 Örnek', 'If–Else • Koşul Örnekleri']) {
+          await BireyselOdevKontrolService.kontrolOlustur(oturum, id,
+            kontrolTarihi: DateTime(2026, 11, 27), aciklama: aciklama);
+        }
         await BireyselOdevKontrolService.sonuclariKaydet(oturum, k.odevKontrolId,
           [const OdevSonucGirdisi(ogrenciId: 1, durum: OdevKontrolDurumu.yapti, notDegeri: 10)]);
       }
@@ -468,6 +476,10 @@ void main() {
         expect(find.text('3'), findsOneWidget);
         await t.tapAt(const Offset(5, 5)); await t.pumpAndSettle();
       } else {
+        await tikla(t, find.byKey(const ValueKey('odev-kontrol-secici')));
+        await foto(t, 'kontroller-acik');
+        expect(find.text('While Döngüsü • 1–5 Örnek'), findsNWidgets(2));
+        await tikla(t, find.byKey(ValueKey('kontrol-sec-${k.odevKontrolId}')));
         await tikla(t, find.byTooltip('Ödev işlemleri'));
         for (final label in ['Ödev Ekle', 'Düzenle', 'Tüm Ödevler', 'Puanlama']) {
           expect(find.text(label), findsOneWidget);

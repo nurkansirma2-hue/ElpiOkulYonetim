@@ -1518,51 +1518,8 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
     }
   }
 
-  String _kontrolEtiketi(OdevKontrol k) => odevKontrolEtiketi(k);
-
-  Future<void> _kontrolSec() async {
-    if (_islem || _bekle || _kontroller.isEmpty) return;
-    final secenekler = List<OdevKontrol>.of(_kontroller);
-    final id = await showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(ctx).height * .7,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Kontrol tarihi',
-                style: Theme.of(ctx).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final k in secenekler)
-                      ListTile(
-                        key: ValueKey('kontrol-sec-${k.odevKontrolId}'),
-                        title: Text(_kontrolEtiketi(k)),
-                        selected: k.odevKontrolId == _kontrolId,
-                        trailing: k.odevKontrolId == _kontrolId
-                            ? const Icon(Icons.check)
-                            : null,
-                        onTap: () => Navigator.pop(ctx, k.odevKontrolId),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!mounted || id == null || id == _kontrolId || _islem || _bekle) return;
+  Future<void> _kontrolDegistir(int id) async {
+    if (!mounted || id == _kontrolId || _islem || _bekle) return;
     if (!_kontroller.any((k) => k.odevKontrolId == id)) return;
     if (await _vazgecilebilirMi() && mounted) await _yukle(seciliId: id);
   }
@@ -1572,7 +1529,8 @@ class _OdevKontrolDetayScreenState extends State<OdevKontrolDetayScreen> {
     kontrol: _kontroller
         .where((k) => k.odevKontrolId == _kontrolId)
         .firstOrNull,
-    onTap: _islem || _bekle ? null : _kontrolSec,
+    kontroller: _kontroller,
+    onKontrolSecildi: _islem || _bekle ? null : _kontrolDegistir,
   );
 
   Future<void> _tamamla() async {
