@@ -284,6 +284,7 @@ void main() {
       );
       await ac(t, id);
       expect(find.text('Son değerlendirme'), findsOneWidget);
+      expect(find.text('Kontrol tarihi: 01.12.2026'), findsOneWidget);
       final menu = t.widget<OdevKartIslemMenusu>(
         find.byType(OdevKartIslemMenusu),
       );
@@ -300,7 +301,6 @@ void main() {
           .toList();
       expect(tiles.first.key, ValueKey('kontrol-sec-$enYeni'));
       expect(find.textContaining('2026-12-01'), findsNothing);
-      expect(find.text('Kontrol tarihi: '), findsNothing);
       expect(find.textContaining('. kontrol •'), findsNothing);
       await tikla(t, find.byKey(ValueKey('kontrol-sec-$dahaEski')));
       await tikla(t, find.text('Devam et'));
@@ -312,6 +312,9 @@ void main() {
         '7',
       );
       await kaydet(t);
+      await tikla(t, find.byKey(const ValueKey('odev-kontrol-secici')));
+      await tikla(t, find.byKey(ValueKey('kontrol-sec-$dahaEski')));
+      expect(find.text('Kontrol tarihi: 01.10.2026'), findsOneWidget);
       expect(
         (await BireyselOdevKontrolService.sonuclar(oturum, enYeni)).single.puan,
         7,
@@ -400,10 +403,10 @@ void main() {
     await ac(t, id);
     expect(find.byType(DersUygulamaScreen), findsOneWidget);
     expect(find.text('Güncel çalışma'), findsOneWidget);
-    await tikla(t, find.byType(OdevKontrolBilgisi));
-    final tiles = t.widgetList<ListTile>(find.byType(ListTile)).toList();
-    expect((tiles.first.title! as Text).data, '2026-12-01 • Güncel çalışma');
-    await tikla(t, find.text('2026-12-01 • Güncel çalışma'));
+    expect(find.text('Kontrol tarihi: 01.12.2026'), findsOneWidget);
+    await tikla(t, find.byTooltip('Kontrol seç'));
+    await tikla(t, find.text('Önceki çalışma'));
+    expect(find.text('Kontrol tarihi: 01.10.2026'), findsOneWidget);
     final sonuc = (await DersUygulamaIslemleri.gecmis(
       oturum,
       id,

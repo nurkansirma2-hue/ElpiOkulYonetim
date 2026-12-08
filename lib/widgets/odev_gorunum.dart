@@ -237,6 +237,7 @@ class _OdevKontrolAciklamaSecimiState
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context), renk = Theme.of(context).colorScheme;
+    final tarih = widget.kontrol?.kontrolTarihi;
     final etiket = widget.kontrol == null
         ? 'Kontrol seçin'
         : odevKontrolAciklamaEtiketi(widget.kontrol!);
@@ -355,20 +356,32 @@ class _OdevKontrolAciklamaSecimiState
           ),
         ),
         const SizedBox(height: 5),
-        Row(
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Icon(
-              Icons.workspace_premium_outlined,
-              size: 15,
-              color: renk.primary,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.workspace_premium_outlined,
+                  size: 15,
+                  color: renk.primary,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  'Toplam Puan: ${widget.azamiPuan}',
+                  style: tema.textTheme.bodySmall?.copyWith(fontSize: 10),
+                ),
+              ],
             ),
-            const SizedBox(width: 5),
-            Expanded(
-              child: Text(
-                'Toplam Puan: ${widget.azamiPuan}',
+            if (tarih != null)
+              Text(
+                'Kontrol tarihi: ${tarih.day.toString().padLeft(2, '0')}.'
+                '${tarih.month.toString().padLeft(2, '0')}.${tarih.year}',
                 style: tema.textTheme.bodySmall?.copyWith(fontSize: 10),
               ),
-            ),
           ],
         ),
       ],
