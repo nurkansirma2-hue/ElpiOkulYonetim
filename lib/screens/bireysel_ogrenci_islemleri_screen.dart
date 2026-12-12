@@ -21,6 +21,7 @@ class BireyselOgrenciIslemleriScreen extends StatefulWidget {
 class _BireyselOgrenciIslemleriScreenState
     extends State<BireyselOgrenciIslemleriScreen> {
   int _sekme = 0;
+  bool _baslikDar = false;
 
   Widget _sekmeDugmesi(
     BuildContext context,
@@ -128,7 +129,7 @@ class _BireyselOgrenciIslemleriScreenState
                 Container(
                   width: double.infinity,
                   margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                  padding: const EdgeInsets.all(12),
+                  padding: EdgeInsets.all(_baslikDar ? 6 : 12),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
@@ -141,8 +142,8 @@ class _BireyselOgrenciIslemleriScreenState
                   child: Row(
                     children: [
                       Container(
-                        width: 46,
-                        height: 46,
+                        width: _baslikDar ? 32 : 46,
+                        height: _baslikDar ? 32 : 46,
                         decoration: BoxDecoration(
                           color: s.surface,
                           shape: BoxShape.circle,
@@ -175,8 +176,8 @@ class _BireyselOgrenciIslemleriScreenState
                                 letterSpacing: -.3,
                               ),
                             ),
-                            const SizedBox(height: 3),
-                            Text(
+                            if (!_baslikDar) const SizedBox(height: 3),
+                            if (!_baslikDar) Text(
                               'Öğrenci kayıt, bilgi, form ve veli işlemleri.',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
@@ -187,6 +188,14 @@ class _BireyselOgrenciIslemleriScreenState
                             ),
                           ],
                         ),
+                      ),
+                      TextButton(
+                        key: const ValueKey('ogrenci-baslik-toggle'),
+                        onPressed: () => setState(() => _baslikDar = !_baslikDar),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Text(_baslikDar ? 'Genişlet' : 'Daralt'),
+                          Icon(_baslikDar ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up),
+                        ]),
                       ),
                     ],
                   ),
