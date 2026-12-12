@@ -174,8 +174,9 @@ class WindowsMemoryDatabase implements Database, Transaction {
   int _depth = 0;
   bool _opened = true;
 
-  WindowsMemoryDatabase() {
-    final path = _string(':memory:');
+  // Dosya yolu yalnızca testin oluşturduğu geçici SQLite yedeğini açmak içindir.
+  WindowsMemoryDatabase({String dosyaYolu = ':memory:'}) {
+    final path = _string(dosyaYolu);
     final output = _malloc(sizeOf<Pointer<Void>>()).cast<Pointer<Void>>();
     try {
       final code = _open(path, output);
@@ -190,6 +191,7 @@ class WindowsMemoryDatabase implements Database, Transaction {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
   @override
   bool get isOpen => _opened;
+  Future<int> getVersion() async => Sqflite.firstIntValue(await rawQuery('PRAGMA user_version'))!;
   @override
   String get path => ':memory:';
 

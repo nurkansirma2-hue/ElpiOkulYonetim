@@ -1,4 +1,5 @@
 import 'package:path/path.dart';
+import 'dart:io';
 import 'package:sqflite/sqflite.dart';
 import 'ders_programi_surumu.dart';
 import 'belge_arsivi_semasi.dart';
@@ -12,6 +13,7 @@ import 'mesaj_alici_semasi.dart';
 import 'mesaj_ogretmen_ders_semasi.dart';
 import 'odev_not_semasi.dart';
 import 'ders_uygulama_semasi.dart';
+import 'ders_uygulama_kontrol_gecisi.dart';
 import 'odev_durum_temizligi.dart';
 import 'seflik_yillik_plan_semasi.dart';
 
@@ -21,7 +23,7 @@ class LocalDatabase {
   static final LocalDatabase instance = LocalDatabase._();
 
   static const String _databaseName = 'okul_yonetim_bireysel.db';
-  static const int _databaseVersion = 31;
+  static const int _databaseVersion = 32;
 
   Database? _database;
 
@@ -33,6 +35,16 @@ class LocalDatabase {
     try {
       final databasesPath = await getDatabasesPath();
       final path = join(databasesPath, _databaseName);
+
+      if (await File(path).exists()) {
+        final kaynak = await openDatabase(path, singleInstance: false);
+        try {
+          if (Sqflite.firstIntValue(await kaynak.rawQuery('PRAGMA user_version'))! < 32) {
+            final hedef = '$path.v32-oncesi-${DateTime.now().microsecondsSinceEpoch}.db';
+            await DersUygulamaKontrolGecisi.yedekle(kaynak, hedef);
+          }
+        } finally { await kaynak.close(); }
+      }
 
       _database = await openDatabase(
         path,
@@ -332,6 +344,7 @@ class LocalDatabase {
         await OdevNotSemasi.hazirla(txn);
         await DersUygulamaSemasi.hazirla(txn);
         await OdevDurumTemizligi.hazirla(txn);
+        await DersUygulamaKontrolGecisi.hazirla(txn);
 
         await txn.execute('CREATE INDEX IX_Ogrenci_OkulNo ON Ogrenci (OkulNo)');
 
@@ -576,6 +589,9 @@ class LocalDatabase {
           await DersUygulamaSemasi.hazirla(tx);
           await OdevDurumTemizligi.hazirla(tx);
         });
+      }
+      if (oldVersion < 32) {
+        await DersUygulamaKontrolGecisi.uygula(db);
       }
     } catch (e) {
       throw Exception(
@@ -1010,6 +1026,8 @@ class LocalDatabase {
           'OdevDegerlendirmePuani',
           'OdevDegerlendirmeOlcutu',
           'OdevKontrolSonuc',
+          'OdevUygulamaKontrolSonuc',
+          'OdevUygulamaKontrol',
           'OdevUygulamaSonuc',
           'OdevUygulama',
           'OdevKontrol',

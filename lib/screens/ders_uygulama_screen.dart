@@ -40,6 +40,10 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   String? _hata;
   String _arama = '';
   int? _seciliId;
+  bool _ogrenciSecimModu = false;
+  final _secilenOgrenciler = <int>{};
+  int _secimSurumu = 0;
+  List<OdevKontrol> _eskiKontroller = [];
   DersUygulamasi? get _secili =>
       _aktif.where((u) => u.id == _seciliId).firstOrNull ?? _aktif.firstOrNull;
   final _aramaGirdisi = TextEditingController();
@@ -87,21 +91,29 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         widget.oturum,
         widget.odevId,
       );
-      final kontroller = await BireyselOdevKontrolService.kontroller(
+      final uid = uygulamalar.where((u) => u.aktif && u.id == _seciliId).firstOrNull?.id ??
+          uygulamalar.where((u) => u.aktif).firstOrNull?.id;
+      final kontroller = uid == null ? <OdevKontrol>[] : await DersUygulamaIslemleri.kontroller(
         widget.oturum,
         widget.odevId,
+        uid,
       );
       kontroller.sort(odevKontrolTarihSirasi);
       final aday = kontrol ?? _kid;
       final kid = kontroller.any((k) => k.odevKontrolId == aday)
           ? aday
           : kontroller.firstOrNull?.odevKontrolId;
+      final tumSon = await DersUygulamaIslemleri.uygulamaGecmisi(
+        widget.oturum, widget.odevId, guncel: true);
+      final eskiKontroller = await DersUygulamaIslemleri.eslesmeyenKontroller(
+        widget.oturum, widget.odevId);
       final son = kid == null
           ? <UygulamaSonucu>[]
-          : await DersUygulamaIslemleri.gecmis(
+          : await DersUygulamaIslemleri.uygulamaGecmisi(
               widget.oturum,
               widget.odevId,
               kontrolId: kid,
+              uygulamaId: uid,
               guncel: true,
             );
       if (!mounted) return;
@@ -109,10 +121,17 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         _g = g;
         _ogrenciler = ogr.where((o) => o.aktif).toList();
         _uygulamalar = uygulamalar;
+        _seciliId = uid;
         _kontroller = kontroller;
         _kid = kid;
-        _son = {for (final s in son) (s.ogrenciId, s.uygulamaId): s};
+        _eskiKontroller = eskiKontroller;
+        _son = {
+          for (final s in tumSon)
+            if (s.uygulamaId != uid) (s.ogrenciId, s.uygulamaId): s,
+          for (final s in son) (s.ogrenciId, s.uygulamaId): s,
+        };
         _taslak.clear();
+        _ogrenciSeciminiKapat();
       });
     } catch (e) {
       if (mounted) setState(() => _hata = 'Bilgiler yüklenemedi. $e');
@@ -145,8 +164,10 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
     if (!_yaz || _taslak.isEmpty || _kid == null) return;
     setState(() => _islem = true);
     try {
-      await DersUygulamaIslemleri.sonuclariKaydet(
+      await DersUygulamaIslemleri.uygulamaSonuclariniKaydet(
         widget.oturum,
+        widget.odevId,
+        _secili!.id,
         _kid!,
         _taslak.values.toList(),
       );
@@ -162,6 +183,10 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   }
 
   Future<void> _cik() async {
+    if (_ogrenciSecimModu && !_islem) {
+      setState(_ogrenciSeciminiKapat);
+      return;
+    }
     if (_islem || !await _vazgec() || !mounted) return;
     setState(_taslak.clear);
     await WidgetsBinding.instance.endOfFrame;
@@ -178,17 +203,29 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
     if (await _vazgec() && mounted) await _yukle(kontrol: id);
   }
 
+  Future<void> _uygulamaDegistir(int? id) async {
+    if (_islem || _bekle || id == null || id == _seciliId) return;
+    if (!await _vazgec() || !mounted) {
+      if (mounted) setState(() => _secimSurumu++);
+      return;
+    }
+    _seciliId = id;
+    _kid = null;
+    await _yukle();
+  }
+
   Future<void> _yeniKontrol() async {
-    if (_bekle || _islem || _kontrolPenceresiAcik || _g?.aktif != true) return;
+    if (_bekle || _islem || _kontrolPenceresiAcik || _g?.aktif != true || _secili == null) return;
     _kontrolPenceresiAcik = true;
     try {
       if (!await _vazgec() || !mounted) return;
       final bilgi = await odevYeniKontrolDialog(context, _g!.baslangicTarihi);
       if (bilgi == null || !mounted) return;
       setState(() => _islem = true);
-      final id = await BireyselOdevKontrolService.kontrolOlustur(
+      final id = await DersUygulamaIslemleri.kontrolOlustur(
         widget.oturum,
         widget.odevId,
+        _secili!.id,
         kontrolTarihi: bilgi.$1,
         aciklama: bilgi.$2,
       );
@@ -211,8 +248,10 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
     if (onay != true || !mounted) return;
     setState(() => _islem = true);
     try {
-      await BireyselOdevKontrolService.kontrolSil(
+      await DersUygulamaIslemleri.kontrolSil(
         widget.oturum,
+        widget.odevId,
+        _secili!.id,
         kontrol.odevKontrolId,
       );
       if (mounted) {
@@ -224,6 +263,55 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
     } finally {
       if (mounted) setState(() => _islem = false);
     }
+  }
+
+  Future<void> _kontrolYenidenAdlandir() async {
+    final uid = _secili?.id, kid = _kid;
+    if (!_yaz || uid == null || kid == null) return;
+    final kontrol = _kontroller.firstWhere((k) => k.odevKontrolId == kid);
+    final ad = TextEditingController(text: kontrol.aciklama ?? '');
+    String? hata;
+    var kaydediliyor = false;
+    try {
+      await odevDialog<void>(context: context, builder: (ctx) => StatefulBuilder(
+        builder: (ctx, yenile) => AlertDialog(
+          scrollable: true,
+          title: const Text('Kontrolü Yeniden Adlandır'),
+          content: TextField(
+            key: const ValueKey('kontrol-yeni-adi'), controller: ad,
+            autofocus: true, enabled: !kaydediliyor, maxLength: 1000,
+            minLines: 1, maxLines: 4,
+            decoration: InputDecoration(labelText: 'Kontrol adı', errorText: hata),
+          ),
+          actions: [
+            TextButton(onPressed: kaydediliyor ? null : () => Navigator.pop(ctx),
+              child: const Text('Vazgeç')),
+            FilledButton(onPressed: kaydediliyor ? null : () async {
+              if (ad.text.trim().isEmpty) {
+                yenile(() => hata = 'Kontrol adı girin.');
+                return;
+              }
+              yenile(() { kaydediliyor = true; hata = null; });
+              setState(() => _islem = true);
+              try {
+                final yeni = await DersUygulamaIslemleri.kontrolYenidenAdlandir(
+                  widget.oturum, widget.odevId, uid, kid, ad.text);
+                if (mounted) {
+                  setState(() => _kontroller = [
+                    for (final k in _kontroller) k.odevKontrolId == kid ? yeni : k,
+                  ]);
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+              } catch (e) {
+                if (ctx.mounted) yenile(() { kaydediliyor = false; hata = '$e'; });
+              } finally {
+                if (mounted) setState(() => _islem = false);
+              }
+            }, child: const Text('Kaydet')),
+          ],
+        ),
+      ));
+    } finally { ad.dispose(); }
   }
 
   Future<void> _uygulamaDuzenle([DersUygulamasi? u]) async {
@@ -238,7 +326,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, yenile) => AlertDialog(
             scrollable: true,
-            title: Text(u == null ? 'Uygulama Ekle' : 'Uygulamayı düzenle'),
+            title: Text(u == null ? 'Uygulama Ekle' : 'Uygulamayı Yeniden Adlandır'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -481,6 +569,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
     _aktif.map((u) => _deger(oid, u.id)).whereType<UygulamaSonucu>(),
   );
   void _ata(int oid, int uid, OdevKontrolDurumu d, {int? puan}) {
+    if (!_yaz || uid != _secili?.id) return;
     final n = puan ?? OdevKontrolSonuc.hizliNot(d), eski = _son[(oid, uid)];
     final guncel = _deger(oid, uid);
     final sayilariKoru = d.puanlanabilir && d != OdevKontrolDurumu.manuel;
@@ -586,8 +675,9 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
     final sonuc = await odevTopluIslemPaneli(
       context,
       ogrenciler: {for (final o in _ogrenciler) o.ogrenciId: o.adSoyad},
-      uygulamalar: _aktif,
+      uygulamalar: [uygulama],
       uygulamaId: uygulama.id,
+      baslangicSecimi: _secilenOgrenciler,
     );
     if (!mounted || sonuc == null || id != _kid || !_yaz) return;
     final uid = sonuc.uygulamaId;
@@ -596,7 +686,53 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
       for (final oid in sonuc.ogrenciler) {
         _ata(oid, uid, sonuc.durum);
       }
+      _ogrenciSeciminiKapat();
     });
+  }
+
+  void _ogrenciSeciminiKapat() {
+    _ogrenciSecimModu = false;
+    _secilenOgrenciler.clear();
+  }
+
+  void _ogrenciSec(int id) {
+    if (_bekle || _islem) return;
+    setState(() {
+      _ogrenciSecimModu = true;
+      if (!_secilenOgrenciler.add(id)) _secilenOgrenciler.remove(id);
+    });
+  }
+
+  Widget _ogrenciSecimCubugu(List<OdevOgrenci> gorunenler) {
+    final ids = gorunenler.map((o) => o.ogrenciId).toSet();
+    final sayi = ids.intersection(_secilenOgrenciler).length;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(child: CheckboxListTile(
+          key: const ValueKey('uygulama-tumunu-sec'),
+          contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
+          title: Text('Tümünü seç ($sayi/${ids.length})', style: Theme.of(context).textTheme.bodySmall),
+          value: ids.isNotEmpty && sayi == ids.length,
+          onChanged: _islem || ids.isEmpty ? null : (v) => setState(() {
+            if (v == true) { _secilenOgrenciler.addAll(ids); }
+            else { _secilenOgrenciler.removeAll(ids); }
+          }),
+        )),
+        IconButton(tooltip: 'Seçimi kapat', icon: const Icon(Icons.close),
+          onPressed: _islem ? null : () => setState(_ogrenciSeciminiKapat)),
+      ]),
+      Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+        Text('${_secilenOgrenciler.length} öğrenci seçili'),
+        TextButton(onPressed: _islem || _secilenOgrenciler.isEmpty ? null :
+          () => setState(_secilenOgrenciler.clear), child: const Text('Seçimi temizle')),
+        TextButton.icon(onPressed: _yaz && _secilenOgrenciler.isNotEmpty ? _toplu : null,
+          icon: const Icon(Icons.checklist), label: const Text('Toplu İşlem')),
+        TextButton.icon(
+          onPressed: !_islem && !_bekle && _g?.aktif == true && _secilenOgrenciler.isNotEmpty
+              ? () => _katilimDuzenle(ekle: false, secim: Set<int>.of(_secilenOgrenciler)) : null,
+          icon: const Icon(Icons.person_remove_outlined), label: const Text('Öğrenci Çıkar')),
+      ]),
+    ]);
   }
 
   Future<void> _panel(String baslik, List<Widget> children) =>
@@ -658,7 +794,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   ]);
   Future<void> _gecmis(OdevOgrenci o) async {
     try {
-      final rows = await DersUygulamaIslemleri.gecmis(
+      final rows = await DersUygulamaIslemleri.uygulamaGecmisi(
         widget.oturum,
         widget.odevId,
         ogrenciId: o.ogrenciId,
@@ -730,7 +866,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
                                   ),
                           ),
                           trailing: OutlinedButton.icon(
-                            onPressed: !_yaz
+                            onPressed: !_yaz || u.id != _secili?.id
                                 ? null
                                 : () async {
                                     await _sonucSec(o, u);
@@ -1021,14 +1157,24 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
 
   Widget _satir(OdevOgrenci o, {bool son = false}) {
     final u = _secili;
+    final satirYaz = _yaz && !_ogrenciSecimModu;
     final sonuc = u == null ? null : _deger(o.ogrenciId, u.id);
     final (simge, ad, renk, zemin) = _durumGorunumu(sonuc);
     final adet = sonuc?.adet ?? u?.adet ?? 1;
     final kimlik = InkWell(
-      onTap: _islem ? null : () => _ogrenciDetay(o),
+      onTap: _islem ? null : () => _ogrenciSecimModu ? _ogrenciSec(o.ogrenciId) : _ogrenciDetay(o),
+      onLongPress: _islem || _bekle ? null : () => _ogrenciSec(o.ogrenciId),
       child: Row(
         children: [
-          OgrenciFotoWidget(
+          if (_ogrenciSecimModu)
+            SizedBox(width: 24, height: 28, child: Checkbox(
+              key: ValueKey('uygulama-ogrenci-sec-${o.ogrenciId}'),
+              value: _secilenOgrenciler.contains(o.ogrenciId),
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+              onChanged: _islem ? null : (_) => _ogrenciSec(o.ogrenciId),
+            ))
+          else OgrenciFotoWidget(
             fotoYolu: o.fotoYolu,
             fotoVerisi: o.fotoVerisi,
             yerel: true,
@@ -1042,6 +1188,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
               children: [
                 Tooltip(
                   message: o.adSoyad,
+                  triggerMode: TooltipTriggerMode.manual,
                   child: Text(
                     o.adSoyad.toUpperCase(),
                     maxLines: 1,
@@ -1070,7 +1217,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         _miniDugme(
           '${o.adSoyad}: yapılan azalt',
           Icons.remove,
-          _yaz && u != null && _sayi(o, u) > 0 ? () => _sayac(o, u, -1) : null,
+          satirYaz && u != null && _sayi(o, u) > 0 ? () => _sayac(o, u, -1) : null,
           width: 20,
         ),
         Expanded(
@@ -1097,7 +1244,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         _miniDugme(
           '${o.adSoyad}: yapılan artır',
           Icons.add,
-          _yaz && u != null && _sayi(o, u) < adet
+          satirYaz && u != null && _sayi(o, u) < adet
               ? () => _sayac(o, u, 1)
               : null,
           width: 20,
@@ -1136,7 +1283,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
     final durum = Tooltip(
       message: sonuc?.durum.degerlendirmeDisi == true ? '$ad • Ortalamaya katılmaz' : ad,
       child: OutlinedButton(
-        onPressed: _yaz && u != null ? () => _sonucSec(o, u) : null,
+        onPressed: satirYaz && u != null ? () => _sonucSec(o, u) : null,
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(0, 30),
           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -1173,8 +1320,9 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         ),
       ),
     );
-    return OdevTabloSatiri(
+    final satir = OdevTabloSatiri(
       key: ValueKey('uygulama-satir-${o.ogrenciId}'),
+      secili: _secilenOgrenciler.contains(o.ogrenciId),
       child: Column(
         children: [
           Padding(
@@ -1182,7 +1330,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
             child: LayoutBuilder(
               builder: (ctx, c) {
                 final ok = InkWell(
-                  onTap: _islem ? null : () => _ogrenciDetay(o),
+                  onTap: _islem ? null : () => _ogrenciSecimModu ? _ogrenciSec(o.ogrenciId) : _ogrenciDetay(o),
                   child: Icon(
                     Icons.chevron_right,
                     size: 18,
@@ -1225,6 +1373,14 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         ],
       ),
     );
+    return Semantics(selected: _secilenOgrenciler.contains(o.ogrenciId),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onLongPress: _islem || _bekle ? null : () => _ogrenciSec(o.ogrenciId),
+        onTap: _ogrenciSecimModu && !_islem ? () => _ogrenciSec(o.ogrenciId) : null,
+        child: satir,
+      ),
+    );
   }
 
   Widget _uygulamaPanel() => _kart(
@@ -1232,7 +1388,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
       LayoutBuilder(
         builder: (ctx, c) {
           final secim = DropdownButtonFormField<int>(
-            key: ValueKey('uygulama-secim-${_secili?.id}'),
+            key: ValueKey('uygulama-secim-${_secili?.id}-$_secimSurumu'),
             initialValue: _secili?.id,
             isExpanded: true,
             style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
@@ -1271,7 +1427,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
                   ),
                 ),
             ],
-            onChanged: _islem ? null : (v) => setState(() => _seciliId = v),
+            onChanged: _islem || _bekle ? null : _uygulamaDegistir,
           );
           return Row(children: [
             Expanded(child: secim),
@@ -1287,6 +1443,16 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         azamiPuan: 100,
         onKontrolSecildi: _islem || _bekle ? null : _kontrolDegistir,
       ),
+      if (_eskiKontroller.isNotEmpty)
+        TextButton(
+          onPressed: () => _panel('Eşleşmeyen eski kontroller', [
+            const Text('Bu kayıtların uygulaması belirlenemedi. Eski kayıtlar korunmuştur.'),
+            for (final k in _eskiKontroller)
+              ListTile(title: Text(odevKontrolAciklamaEtiketi(k)),
+                subtitle: Text(_tarih(k.kontrolTarihi))),
+          ]),
+          child: Text('Eşleşmeyen eski kontroller (${_eskiKontroller.length})'),
+        ),
     ],
     vurgulu: true,
     padding: const EdgeInsets.all(8),
@@ -1416,7 +1582,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
       gruplar: [
         ('Uygulama İşlemleri', [
           OdevMenuIslemi('ekle', 'Uygulama Ekle', Icons.add, enabled: aktif),
-          OdevMenuIslemi('duzenle', 'Uygulamayı düzenle', Icons.edit_outlined,
+          OdevMenuIslemi('duzenle', 'Uygulamayı Yeniden Adlandır', Icons.edit_outlined,
               enabled: aktif && _secili != null),
           OdevMenuIslemi('puan', 'Örnek Sayısı', Icons.layers_outlined,
               enabled: _secili != null),
@@ -1426,6 +1592,8 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         ('Kontrol İşlemleri', [
           if (aktif)
             const OdevMenuIslemi('yeni', 'Yeni kontrol', Icons.event_available_outlined),
+          OdevMenuIslemi('kontrolAd', 'Kontrolü Yeniden Adlandır', Icons.edit_outlined,
+              enabled: _yaz),
           OdevMenuIslemi('toplu', 'Toplu İşlem', Icons.checklist,
               enabled: _yaz && _aktif.isNotEmpty && _ogrenciler.isNotEmpty),
           if (_yaz)
@@ -1448,6 +1616,8 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
             await _uygulamaYonetimi();
           case 'yeni':
             await _yeniKontrol();
+          case 'kontrolAd':
+            await _kontrolYenidenAdlandir();
           case 'toplu':
             if (_yaz && _aktif.isNotEmpty) await _toplu();
           case 'sil':
@@ -1645,7 +1815,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
   }
 
 
-  Future<void> _katilimDuzenle({required bool ekle}) async {
+  Future<void> _katilimDuzenle({required bool ekle, Set<int>? secim}) async {
     if (_g?.aktif != true || _islem || !await _vazgec() || !mounted) return;
     try {
       final g = _g!;
@@ -1668,8 +1838,9 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         _mesaj(ekle ? 'Eklenebilecek öğrenci yok.' : 'Çıkarılabilecek öğrenci yok.');
         return;
       }
-      final secilen = <int>{};
-      final onay = await showDialog<bool>(
+      final secilen = secim == null ? <int>{} : secim.intersection(aktif);
+      if (secim != null && secilen.isEmpty) return;
+      final onay = secim != null ? true : await showDialog<bool>(
         context: context,
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, yenile) => AlertDialog(
@@ -1702,8 +1873,11 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         final kesin = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
+            scrollable: true,
             title: const Text('Öğrencileri ödevden çıkar'),
-            content: const Text('Yalnızca aktif ödev katılımı kaldırılacak. '
+            content: Text('${secilen.length} öğrenci:\n'
+                '${tum.where((o) => secilen.contains(o.ogrenciId)).map((o) => o.adSoyad).join('\n')}\n\n'
+                'Yalnızca aktif ödev katılımı kaldırılacak. '
                 'Önceki kontroller ve değerlendirmeler korunacak.'),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false),
@@ -1769,7 +1943,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
         ?.sinif;
     return OdevTema(
       child: PopScope<void>(
-        canPop: !_islem && _taslak.isEmpty,
+        canPop: !_islem && !_ogrenciSecimModu && _taslak.isEmpty,
         onPopInvokedWithResult: (didPop, result) {
           if (!didPop) _cik();
         },
@@ -1842,6 +2016,7 @@ class _DersUygulamaScreenState extends State<DersUygulamaScreen> {
                             key: _aramaAlani,
                             child: _ogrenciPanel(),
                           ),
+                          if (_ogrenciSecimModu) _ogrenciSecimCubugu(rows),
                           const SizedBox(height: 4),
                           if (_kid == null && _g!.aktif) ...[
                             OutlinedButton(

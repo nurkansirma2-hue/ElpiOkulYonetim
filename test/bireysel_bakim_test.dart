@@ -167,13 +167,13 @@ void main() {
     expect(await db.rawQuery('PRAGMA foreign_key_check'),isEmpty);
   });
 
-  test('SQLite 31 yedeği Google tablolarını koruyarak geri yüklenir', () async {
+  test('SQLite 32 yedeği Google tablolarını koruyarak geri yüklenir', () async {
     final y = await bakim.yedekle();
     final a = ZipDecoder().decodeBytes(await y.dosya.readAsBytes());
     final m = jsonDecode(
       utf8.decode(a.findFile('yedek.json')!.content as List<int>),
     ) as Map<String, dynamic>;
-    expect(m['sema'], 31);
+    expect(m['sema'], 32);
     for (final t in [
       'RehberlikGoogleForm',
       'RehberlikFormDavet',
@@ -182,7 +182,7 @@ void main() {
       expect((m['tablolar'] as Map).containsKey(t), isTrue);
     }
     await db.update('Ogrenci', {'Ad': 'Değişti'});
-    await bakim.geriYukle(await bakim.incele(y.dosya), onayMetni: 'GERİ YÜKLE');
+    await bakim.geriYukle(await bakim.incele(y.dosya), onayMetni: 'GY');
     expect((await db.query('Ogrenci')).single['Ad'], 'Ayşe');
     expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
   });

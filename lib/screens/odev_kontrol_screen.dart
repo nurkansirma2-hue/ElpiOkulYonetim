@@ -22,6 +22,7 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
   BireyselListeOturumu? _oturum;
   List<OdevTanim> _gorevler = [];
   List<OdevDersSecenegi> _dersler = [];
+  Map<int, String> _dersAdlari = {};
   int _sinifId = 0, _dersId = 0;
   String? _turFiltresi;
   bool _bekle = true, _pasifler = false;
@@ -93,6 +94,7 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
       );
       final dersId = dersler.any((d) => d.dersId == _dersId) ? _dersId : 0;
       final ozet = await BireyselOdevKontrolService.listeOzeti(oturum);
+      final dersAdlari = await BireyselOdevKontrolService.gorevDersAdlari(oturum);
       final gorevler = await BireyselOdevKontrolService.gorevler(
         oturum,
         sinifSubeId: sinifId == 0 ? null : sinifId,
@@ -113,6 +115,7 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
         _sinifId = sinifId;
         _dersId = dersId;
         _dersler = dersler;
+        _dersAdlari = dersAdlari;
         _gorevler = gorevler;
         _ozet = ozet;
         _secili.removeWhere((id) => !gorevler.any((g) => g.odevId == id));
@@ -472,6 +475,11 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: metin.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        OrtakBaslik(
+                          _dersAdlari[g.dersId] ?? 'Ders adı bulunamadı',
+                          maxLines: 2,
+                          style: metin.bodySmall?.copyWith(color: renkler.onSurfaceVariant),
                         ),
                         if (!_kartGorunumu)
                           Text(sonuc, style: metin.bodySmall)

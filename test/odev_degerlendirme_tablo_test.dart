@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:elpi_okul_yonetim/database/local_database.dart';
+import 'package:elpi_okul_yonetim/database/ders_uygulama_kontrol_gecisi.dart';
 import 'package:elpi_okul_yonetim/models/odev_kontrol.dart';
 import 'package:elpi_okul_yonetim/models/ders_uygulama.dart';
 import 'package:elpi_okul_yonetim/screens/ders_uygulama_screen.dart';
@@ -491,6 +492,7 @@ void main() {
         await DersUygulamaIslemleri.adetKaydet(oturum, id, u, 2);
         await DersUygulamaIslemleri.sonuclariKaydet(oturum, k.odevKontrolId,
           [UygulamaSonucGirdisi(1, u, OdevKontrolDurumu.yapti)]);
+        await DersUygulamaKontrolGecisi.uygula(db);
       } else {
         await db.update('OdevKontrol', {'Aciklama': 'While Döngüsü • 1–5 Örnek', 'KontrolTarihi': '2026-11-28'},
           where: 'OdevKontrolId = ?', whereArgs: [k.odevKontrolId]);
@@ -509,8 +511,8 @@ void main() {
       expect(find.text('Öğrenciler (12)'), findsOneWidget);
       await foto(t, uygulama ? 'referans-uygulama-12' : 'referans-normal-12');
       if (uygulama) {
-        await tikla(t, find.byTooltip('Uygulama işlemleri'));
-        await tikla(t, find.text('Puanlama'));
+        await tikla(t, find.byTooltip('Uygulama ve kontrol işlemleri'));
+        await tikla(t, find.text('Örnek Sayısı'));
         expect(find.byTooltip('Adeti artır'), findsOneWidget);
         await tikla(t, find.byTooltip('Adeti artır'));
         expect((await DersUygulamaIslemleri.uygulamalar(oturum, id)).single.adet, 3);
@@ -521,8 +523,8 @@ void main() {
         await foto(t, 'kontroller-acik');
         expect(find.text('While Döngüsü • 1–5 Örnek'), findsNWidgets(2));
         await tikla(t, find.byKey(ValueKey('kontrol-sec-${k.odevKontrolId}')));
-        await tikla(t, find.byTooltip('Ödev işlemleri'));
-        for (final label in ['Ödev Ekle', 'Düzenle', 'Tüm Ödevler', 'Puanlama']) {
+        await tikla(t, find.byTooltip('Ödev ve kontrol işlemleri'));
+        for (final label in ['Ödev Ekle', 'Yeni kontrol', 'Tüm Ödevler', 'Kontrol açıklaması']) {
           expect(find.text(label), findsOneWidget);
         }
         await foto(t, 'referans-normal-menu');

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:elpi_okul_yonetim/database/local_database.dart';
+import 'package:elpi_okul_yonetim/database/ders_uygulama_kontrol_gecisi.dart';
 import 'package:elpi_okul_yonetim/models/odev_kontrol.dart';
 import 'package:elpi_okul_yonetim/models/ders_uygulama.dart';
 import 'package:elpi_okul_yonetim/services/bireysel_odev_kontrol_service.dart';
@@ -144,6 +145,7 @@ void main() {
     Widget? home,
     bool detaylar = true,
   }) async {
+    await DersUygulamaKontrolGecisi.uygula(db);
     t.view.physicalSize = Size(width, height);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
@@ -217,7 +219,7 @@ void main() {
         expect(t.getTopLeft(menu).dx, greaterThan(t.getTopLeft(secim).dx));
         await foto(t, 'sade-sayfa-$width-$scale');
         await tikla(t, menu);
-        for (final ad in ['Uygulama Ekle', 'Uygulamayı düzenle', 'Örnek Sayısı']) {
+        for (final ad in ['Uygulama Ekle', 'Uygulamayı Yeniden Adlandır', 'Örnek Sayısı']) {
           expect(find.text(ad), findsOneWidget);
         }
         for (final ad in [
@@ -235,17 +237,180 @@ void main() {
     }
   }
 
+  testWidgets('uygulamaya özel kontroller ayrılır, boş kontrol eski notu taşımaz', (t) async {
+    await DersUygulamaKontrolGecisi.uygula(db);
+    final a = await DersUygulamaIslemleri.kontrolOlustur(o,gid,uygulamalar[0],
+      kontrolTarihi:DateTime(2026,12,1),aciklama:'Değişkenler kontrolü');
+    final b = await DersUygulamaIslemleri.kontrolOlustur(o,gid,uygulamalar[1],
+      kontrolTarihi:DateTime(2026,12,1),aciklama:'Veri girişi kontrolü');
+    await DersUygulamaIslemleri.uygulamaSonuclariniKaydet(o,gid,uygulamalar[1],b,
+      [UygulamaSonucGirdisi(1,uygulamalar[1],OdevKontrolDurumu.yapmadi)]);
+    await ac(t);
+    expect(find.text('Değişkenler kontrolü'),findsOneWidget);
+    await tikla(t,find.byTooltip('Kontrol seç'));
+    expect(find.text('Veri girişi kontrolü'),findsNothing);
+    await foto(t,'uygulamaya-ozel-kontroller');
+    await tikla(t,find.byKey(ValueKey('kontrol-sec-$a')));
+    await tikla(t,find.byTooltip('Merve Akyüz: yapılan artır'));
+    await yukari(t);
+    await tikla(t,find.widgetWithText(FilledButton, 'Kaydet').last);
+    expect((await DersUygulamaIslemleri.uygulamaGecmisi(o,gid,uygulamaId:uygulamalar[0],kontrolId:a)).single.yapilan,1);
+    await tikla(t,find.byType(DropdownButtonFormField<int>));
+    await tikla(t,find.text('2. Veri Girişi').last);
+    expect(find.text('Veri girişi kontrolü'),findsOneWidget);
+    await tikla(t,find.byTooltip('Kontrol seç'));
+    expect(find.text('Değişkenler kontrolü'),findsNothing);
+    await foto(t,'ikinci-uygulama-kontrolleri');
+    await tikla(t,find.byKey(ValueKey('kontrol-sec-$b')));
+    final bos = await DersUygulamaIslemleri.kontrolOlustur(o,gid,uygulamalar[1],
+      kontrolTarihi:DateTime(2026,12,2),aciklama:'Boş yeni kontrol');
+    await ac(t,home:DersUygulamaScreen(key:UniqueKey(),oturum:o,odevId:gid));
+    await tikla(t,find.byType(DropdownButtonFormField<int>));
+    await tikla(t,find.text('2. Veri Girişi').last);
+    expect(find.text('Boş yeni kontrol'),findsOneWidget);
+    expect(await DersUygulamaIslemleri.uygulamaGecmisi(o,gid,uygulamaId:uygulamalar[1],kontrolId:bos),isEmpty);
+    expect(t.takeException(),isNull);
+  });
+
+  testWidgets('yeniden adlandırma menüleri kayıtları ve taslağı korur', (t) async {
+    await ac(t,width:320,scale:2);
+    await tikla(t,find.byTooltip('Uygulama ve kontrol işlemleri'));
+    await tikla(t,find.text('Uygulamayı Yeniden Adlandır'));
+    await t.enterText(find.byKey(const ValueKey('uygulama-adi')),'Yeni uygulama adı');
+    await tikla(t,find.descendant(of:find.byType(AlertDialog),matching:find.widgetWithText(FilledButton,'Kaydet')));
+    expect((await DersUygulamaIslemleri.uygulamalar(o,gid)).first.ad,'Yeni uygulama adı');
+    await tikla(t,find.byTooltip('İbrahim Alperen Öztürk: yapılan artır'));
+    await yukari(t);
+    await tikla(t,find.byTooltip('Uygulama ve kontrol işlemleri'));
+    await tikla(t,find.text('Kontrolü Yeniden Adlandır'));
+    final kaydet = find.descendant(of:find.byType(AlertDialog),matching:find.widgetWithText(FilledButton,'Kaydet'));
+    await tikla(t,kaydet);
+    expect(find.text('Kontrol adı girin.'),findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('kontrol-yeni-adi')),'Değişkenler örnekleri');
+    await tikla(t,kaydet);
+    await yukari(t);
+    await foto(t,'yeniden-adlandirma-kontrol');
+    expect((await DersUygulamaIslemleri.kontroller(o,gid,uygulamalar.first)).single.aciklama,'Değişkenler örnekleri');
+    expect(find.byTooltip('Değişkenler örnekleri'),findsOneWidget);
+    expect(t.widget<FilledButton>(find.widgetWithText(FilledButton,'Kaydet').last).onPressed,isNotNull);
+    expect((await DersUygulamaIslemleri.kontroller(o,gid,uygulamalar.first)).single.aciklama,'Değişkenler örnekleri');
+    await foto(t,'yeniden-adlandirma');
+    expect(t.takeException(),isNull);
+  });
+
+  testWidgets('basılı tutma tik kutularını açar, tümünü seç ve temizle veri değiştirmez', (t) async {
+    await ac(t,width:320,scale:2);
+    final once = await db.query('OdevUygulamaKontrolSonuc');
+    final satir = find.byKey(const ValueKey('uygulama-satir-1'));
+    await t.ensureVisible(satir); await t.pumpAndSettle();
+    await t.longPress(satir); await t.pumpAndSettle();
+    bool secili(int id) => t.widget<Checkbox>(find.byKey(ValueKey('uygulama-ogrenci-sec-$id'))).value!;
+    expect(secili(1),isTrue);
+    await yukari(t);
+    final tumu = find.byKey(const ValueKey('uygulama-tumunu-sec'));
+    await tikla(t,tumu);
+    expect(find.text('3 öğrenci seçili'),findsOneWidget);
+    await foto(t,'ogrenci-secimi');
+    await tikla(t,tumu);
+    expect(find.text('0 öğrenci seçili'),findsOneWidget);
+    await tikla(t,find.byKey(const ValueKey('uygulama-ogrenci-sec-1')));
+    expect(secili(1),isTrue);
+    await yukari(t);
+    await tikla(t,find.text('Seçimi temizle'));
+    expect(find.text('0 öğrenci seçili'),findsOneWidget);
+    await tikla(t,find.byTooltip('Seçimi kapat'));
+    expect(find.byKey(const ValueKey('uygulama-tumunu-sec')),findsNothing);
+    expect(await db.query('OdevUygulamaKontrolSonuc'),once);
+    expect(t.takeException(),isNull);
+  });
+
+  testWidgets('aramada tümünü seç yalnız görüneni ekler, toplu kayıt yalnız seçiliye uygulanır', (t) async {
+    await ac(t);
+    final once = await db.query('OdevUygulamaKontrolSonuc');
+    final satir = find.byTooltip('İbrahim Alperen Öztürk');
+    await t.ensureVisible(satir); await t.pumpAndSettle();
+    await t.longPress(satir); await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('uygulama-ogrenci-sec-3')),findsOneWidget);
+    await yukari(t);
+    await t.enterText(find.byKey(const ValueKey('uygulama-arama')),'Merve');
+    await t.pumpAndSettle();
+    await tikla(t,find.byKey(const ValueKey('uygulama-tumunu-sec')));
+    expect(find.text('2 öğrenci seçili'),findsOneWidget);
+    await tikla(t,find.widgetWithText(TextButton,'Toplu İşlem'));
+    for (final id in [1,2,3]) {
+      expect(t.widget<CheckboxListTile>(find.byKey(ValueKey('odev-ogrenci-sec-$id'))).value,id!=2);
+    }
+    await tikla(t,find.text('2 öğrenciye uygula'));
+    expect(find.byKey(const ValueKey('uygulama-tumunu-sec')),findsNothing);
+    await tikla(t,find.widgetWithText(FilledButton,'Kaydet').last);
+    final sonra = await db.query('OdevUygulamaKontrolSonuc');
+    expect(sonra.where((r)=>r['OgrenciId']==2).toList(),once.where((r)=>r['OgrenciId']==2).toList());
+    final kayitlar = await DersUygulamaIslemleri.uygulamaGecmisi(o,gid,uygulamaId:uygulamalar.first,guncel:true);
+    expect(kayitlar.singleWhere((r)=>r.ogrenciId==3).durum,OdevKontrolDurumu.yapti);
+    expect(t.takeException(),isNull);
+  });
+
+  testWidgets('seçimden öğrenci çıkar iptalinde korur, onayda yalnız aktif katılımı kaldırır', (t) async {
+    await ac(t,width:320,scale:2);
+    final sonuclar = await db.query('OdevUygulamaKontrolSonuc');
+    final eskiSonuclar = await db.query('OdevUygulamaSonuc');
+    final ogrenciler = await db.query('Ogrenci');
+    final satir = find.byKey(const ValueKey('uygulama-satir-1'));
+    await t.ensureVisible(satir); await t.pumpAndSettle();
+    await t.longPress(satir); await t.pumpAndSettle();
+    await yukari(t);
+    await tikla(t,find.text('Öğrenci Çıkar'));
+    expect(find.text('Öğrencileri ödevden çıkar'),findsOneWidget);
+    expect(find.textContaining('Merve Akyüz'),findsOneWidget);
+    await tikla(t,find.text('İptal'));
+    expect((await BireyselOdevKontrolService.katilimcilar(o,gid)).where((k)=>k.aktif),hasLength(3));
+    await tikla(t,find.text('Öğrenci Çıkar'));
+    await tikla(t,find.widgetWithText(FilledButton,'Çıkar'));
+    final katilim = await BireyselOdevKontrolService.katilimcilar(o,gid);
+    expect(katilim.singleWhere((k)=>k.ogrenciId==1).aktif,isFalse);
+    expect(katilim.where((k)=>k.aktif).map((k)=>k.ogrenciId),unorderedEquals([2,3]));
+    expect(await db.query('OdevUygulamaKontrolSonuc'),sonuclar);
+    expect(await db.query('OdevUygulamaSonuc'),eskiSonuclar);
+    expect(await db.query('Ogrenci'),ogrenciler);
+    expect(find.text('Öğrenciler (2)'),findsOneWidget);
+    expect(t.takeException(),isNull);
+  });
+
+  testWidgets('uygulama değişiminde vazgeçme seçimi ve notu korur', (t) async {
+    await DersUygulamaKontrolGecisi.uygula(db);
+    await DersUygulamaIslemleri.kontrolOlustur(o,gid,uygulamalar.first,
+      kontrolTarihi:DateTime(2026,12,1),aciklama:'Taslak kontrol');
+    await ac(t,width:320,scale:2);
+    await tikla(t,find.byTooltip('Merve Akyüz: yapılan artır'));
+    await yukari(t);
+    await tikla(t,find.byType(DropdownButtonFormField<int>));
+    await tikla(t,find.text('2. Veri Girişi').last);
+    await tikla(t,find.text('Düzenlemeye devam et'));
+    expect(t.widget<DropdownButtonFormField<int>>(find.byType(DropdownButtonFormField<int>)).initialValue,uygulamalar.first);
+    expect(find.text('Taslak kontrol'),findsOneWidget);
+    expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Kaydet').last).onPressed,isNotNull);
+    await tikla(t,find.byType(DropdownButtonFormField<int>));
+    await tikla(t,find.text('2. Veri Girişi').last);
+    await tikla(t,find.text('Değişiklikleri bırak'));
+    expect(t.widget<DropdownButtonFormField<int>>(find.byType(DropdownButtonFormField<int>)).initialValue,uygulamalar[1]);
+    expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Kaydet').last).onPressed,isNull);
+    expect(t.takeException(),isNull);
+  });
+
   testWidgets('seçili kontrolü silme iptali ve onayı kapsamı korur', (t) async {
+    await DersUygulamaKontrolGecisi.uygula(db);
+    final ilk = (await DersUygulamaIslemleri.kontroller(o,gid,uygulamalar.first)).single.odevKontrolId;
     final tarih = DateTime(2026, 11, 12);
-    final silinecek = await BireyselOdevKontrolService.kontrolOlustur(
+    final silinecek = await DersUygulamaIslemleri.kontrolOlustur(
       o,
       gid,
+      uygulamalar.first,
       kontrolTarihi: tarih,
     );
-    await DersUygulamaIslemleri.sonuclariKaydet(o, silinecek, [
+    await DersUygulamaIslemleri.uygulamaSonuclariniKaydet(o, gid, uygulamalar.first, silinecek, [
       UygulamaSonucGirdisi(1, uygulamalar.first, OdevKontrolDurumu.yapmadi),
     ]);
-    final once = await db.query('OdevUygulamaSonuc');
+    final once = await db.query('OdevUygulamaKontrolSonuc');
     final uygulamaTanimlari = await db.query('OdevUygulama');
     await ac(t, width: 320, scale: 2);
 
@@ -258,21 +423,21 @@ void main() {
     await onayiAc();
     await tikla(t, find.widgetWithText(TextButton, 'Vazgeç'));
     expect(
-      (await BireyselOdevKontrolService.kontroller(o, gid))
+      (await DersUygulamaIslemleri.kontroller(o, gid, uygulamalar.first))
           .map((k) => k.odevKontrolId),
-      unorderedEquals([kid, silinecek]),
+      unorderedEquals([ilk, silinecek]),
     );
-    expect(await db.query('OdevUygulamaSonuc'), once);
+    expect(await db.query('OdevUygulamaKontrolSonuc'), once);
 
     await onayiAc();
     await tikla(t, find.widgetWithText(FilledButton, 'Kontrolü sil'));
     expect(
-      (await BireyselOdevKontrolService.kontroller(o, gid)).single.odevKontrolId,
-      kid,
+      (await DersUygulamaIslemleri.kontroller(o, gid, uygulamalar.first)).single.odevKontrolId,
+      ilk,
     );
     expect(
-      await db.query('OdevUygulamaSonuc'),
-      once.where((r) => r['OdevKontrolId'] != silinecek).toList(),
+      await db.query('OdevUygulamaKontrolSonuc'),
+      once.where((r) => r['UygulamaKontrolId'] != silinecek).toList(),
     );
     expect(await db.query('OdevUygulama'), uygulamaTanimlari);
     expect(t.takeException(), isNull);
@@ -495,7 +660,7 @@ void main() {
       await tikla(t, find.text('Yarı'));
       expect(find.text('6 / 7'), findsOneWidget);
       expect(find.text('85,7'), findsOneWidget);
-      await tikla(t, find.byKey(const ValueKey('uygulama-kaydet')));
+      await tikla(t, find.widgetWithText(FilledButton, 'Kaydet').last);
       final sonuc = (await DersUygulamaIslemleri.gecmis(
         o,
         gid,
@@ -535,7 +700,7 @@ void main() {
       t.view.viewInsets = const FakeViewPadding(bottom: 200);
       addTearDown(t.view.resetViewInsets);
       await t.pumpAndSettle();
-      await tikla(t, find.byKey(const ValueKey('uygulama-kaydet')));
+      await tikla(t, find.widgetWithText(FilledButton, 'Kaydet').last);
       expect(t.takeException(), isNull);
     });
   }
@@ -744,7 +909,7 @@ void main() {
     expect(await DersUygulamaIslemleri.uygulamalar(o, gid), hasLength(6));
     await yukari(t);
     await tikla(t, find.byTooltip('Uygulama ve kontrol işlemleri'));
-    await tikla(t, find.text('Uygulamayı düzenle'));
+    await tikla(t, find.text('Uygulamayı Yeniden Adlandır'));
     await t.enterText(
       find.byKey(const ValueKey('uygulama-adi')),
       'Veri Girişi',

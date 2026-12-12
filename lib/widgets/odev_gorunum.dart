@@ -424,9 +424,10 @@ class OdevDegerlendirmeKarti extends StatelessWidget {
 
 /// Ödev türleri aynı tablo yüzeyini kullanır; hücrelerin davranışı ekrana aittir.
 class OdevTabloSatiri extends StatelessWidget {
-  const OdevTabloSatiri({super.key, required this.child, this.baslik = false});
+  const OdevTabloSatiri({super.key, required this.child, this.baslik = false, this.secili = false});
   final Widget child;
   final bool baslik;
+  final bool secili;
 
   @override
   Widget build(BuildContext context) {
@@ -434,7 +435,7 @@ class OdevTabloSatiri extends StatelessWidget {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 8, vertical: baslik ? 5 : 2),
       decoration: BoxDecoration(
-        color: baslik ? renk.surfaceContainer : renk.surfaceContainerLowest,
+        color: secili ? renk.primaryContainer : baslik ? renk.surfaceContainer : renk.surfaceContainerLowest,
         border: baslik
             ? Border.all(color: renk.primary.withValues(alpha: .25), width: .7)
             : Border(

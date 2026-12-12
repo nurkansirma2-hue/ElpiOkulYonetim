@@ -163,7 +163,9 @@ void main() {
     await gorev('Üst sınıf ödevi', sinif: 3);
     await gorev('D şubesi ödevi', sinif: 2);
     await gorev('C şubesi ödevi', aciklama: 'Kayıtlı ödev açıklaması');
+    await db.update('Ders', {'DersAdi': 'Bilgisayarlı Tasarım Uygulamaları'});
     await ac(t, 390);
+    expect(find.byTooltip('Bilgisayarlı Tasarım Uygulamaları'),findsNWidgets(3));
 
     double konum(String sinif) => t.getTopLeft(find.text(sinif)).dy;
 
@@ -173,6 +175,7 @@ void main() {
 
     await t.tap(find.text('Kart'));
     await t.pumpAndSettle();
+    expect(find.byTooltip('Bilgisayarlı Tasarım Uygulamaları'),findsNWidgets(3));
     expect(konum('9-C'), lessThan(konum('9-D')));
     expect(konum('9-D'), lessThan(konum('10-D')));
     expect(find.text('Kayıtlı ödev açıklaması'), findsOneWidget);

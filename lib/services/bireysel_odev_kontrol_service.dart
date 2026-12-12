@@ -151,6 +151,16 @@ class BireyselOdevKontrolService {
     }).join();
   }
 
+  static Future<Map<int, String>> gorevDersAdlari(BireyselListeOturumu oturum) =>
+      _islem('Ödev ders adları okunamadı.', oturum, (txn) async {
+    final rows = await txn.rawQuery('''
+      SELECT DISTINCT d.DersId,d.DersAdi FROM OdevTanim g
+      JOIN Ders d ON d.DersId=g.DersId
+      WHERE g.OgretmenProfilId=? AND g.EgitimOgretimYili=?
+    ''', [oturum.ogretmenId,oturum.yil]);
+    return {for (final r in rows) r['DersId'] as int: r['DersAdi'] as String};
+  });
+
   static Future<List<OdevTanim>> gorevler(
     BireyselListeOturumu oturum, {
     int? sinifSubeId,
@@ -770,6 +780,8 @@ class BireyselOdevKontrolService {
       whereArgs: [id, id],
     );
     for (final tablo in [
+      'OdevUygulamaKontrolSonuc',
+      'OdevUygulamaKontrol',
       'OdevUygulamaSonuc',
       'OdevUygulama',
       'OdevDegerlendirmeOlcutu',
@@ -1465,11 +1477,15 @@ class BireyselOdevKontrolService {
     }
     final uygulamaRows = await db.rawQuery('''
       SELECT g.OdevId,u.UygulamaId,a.OgrenciId,
-        (SELECT s.Durum FROM OdevUygulamaSonuc s
-          JOIN OdevKontrol k ON k.OdevKontrolId=s.OdevKontrolId
-          WHERE s.OdevId=g.OdevId AND s.UygulamaId=u.UygulamaId
+        (SELECT s.Durum FROM OdevUygulamaKontrolSonuc s
+          JOIN OdevUygulamaKontrol k ON k.UygulamaKontrolId=s.UygulamaKontrolId AND k.OdevId=s.OdevId
+          WHERE s.OdevId=g.OdevId AND k.UygulamaId=u.UygulamaId
             AND s.OgrenciId=a.OgrenciId AND k.Aktif=1
-          ORDER BY k.KontrolTarihi DESC,k.SiraNo DESC,k.OdevKontrolId DESC LIMIT 1) AS Durum
+            AND k.UygulamaKontrolId=(SELECT son.UygulamaKontrolId
+              FROM OdevUygulamaKontrol son WHERE son.UygulamaId=u.UygulamaId
+                AND son.OdevId=g.OdevId AND son.Aktif=1
+              ORDER BY son.KontrolTarihi DESC,son.SiraNo DESC,son.UygulamaKontrolId DESC LIMIT 1)
+          ORDER BY k.KontrolTarihi DESC,k.SiraNo DESC,k.UygulamaKontrolId DESC LIMIT 1) AS Durum
       FROM OdevTanim g JOIN OdevOgrenci a ON a.OdevId=g.OdevId AND a.Aktif=1
       LEFT JOIN OdevUygulama u ON u.OdevId=g.OdevId AND u.Aktif=1
       WHERE g.DersUygulamalari=1 AND g.OgretmenProfilId=? AND g.EgitimOgretimYili=?

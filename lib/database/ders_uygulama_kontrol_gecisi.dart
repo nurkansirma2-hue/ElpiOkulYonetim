@@ -1,10 +1,36 @@
 import 'package:sqflite/sqflite.dart';
 
 /// Eski kayıtları değiştirmeden uygulamaya özel kontrol tablolarını hazırlar.
-/// Normal veritabanı açılışında çağrılmaz.
+/// V32 geçişi; kaynak tablolar arşiv olarak korunur.
 class DersUygulamaKontrolGecisi {
+  /// SQLite tutarlı bir kopya üretir; doğrulanamayan yedekte yükseltme başlamaz.
+  static Future<void> yedekle(Database kaynak, String hedef,
+      {Future<Database> Function(String)? yedegiAc}) async {
+    await kaynak.execute('VACUUM INTO ?', [hedef]);
+    final yedek = await (yedegiAc?.call(hedef) ??
+        openDatabase(hedef, readOnly: true, singleInstance: false));
+    try {
+      if ((await yedek.rawQuery('PRAGMA integrity_check')).single.values.single != 'ok' ||
+          (await yedek.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
+        throw StateError('V32 geri dönüş yedeği doğrulanamadı.');
+      }
+      final tablolar = await kaynak.rawQuery("SELECT name FROM sqlite_master WHERE type='table'");
+      for (final tablo in tablolar) {
+        final ad = (tablo['name'] as String).replaceAll('"', '""');
+        if (Sqflite.firstIntValue(await kaynak.rawQuery('SELECT COUNT(*) FROM "$ad"')) !=
+            Sqflite.firstIntValue(await yedek.rawQuery('SELECT COUNT(*) FROM "$ad"'))) {
+          throw StateError('V32 yedek kayıt sayıları eşleşmiyor.');
+        }
+      }
+    } finally { await yedek.close(); }
+  }
+
+  static const tablolar = ['OdevUygulamaKontrol', 'OdevUygulamaKontrolSonuc'];
   static Future<({int kontroller, int sonuclar, int eslesmeyenKontroller})>
-  uygula(Database db) => db.transaction((txn) async {
+  uygula(Database db) => db.transaction(hazirla, exclusive: true);
+
+  static Future<({int kontroller, int sonuclar, int eslesmeyenKontroller})>
+  hazirla(DatabaseExecutor txn) async {
     if (Sqflite.firstIntValue(await txn.rawQuery('PRAGMA foreign_keys')) != 1) {
       throw StateError('Yabancı anahtar denetimi açık olmalıdır.');
     }
@@ -48,6 +74,18 @@ class DersUygulamaKontrolGecisi {
           REFERENCES OdevOgrenci(OdevId,OgrenciId) ON DELETE RESTRICT
       )
     ''');
+    await txn.execute('''CREATE INDEX IF NOT EXISTS IX_UygulamaKontrol_Sonuc
+      ON OdevUygulamaKontrolSonuc(OdevId,OgrenciId,UygulamaKontrolId)''');
+    await txn.execute('''CREATE TRIGGER IF NOT EXISTS TR_UygulamaKontrol_Sahibi
+      BEFORE UPDATE OF UygulamaId,OdevId,UygulamaKontrolId ON OdevUygulamaKontrol
+      WHEN NEW.UygulamaId<>OLD.UygulamaId OR NEW.OdevId<>OLD.OdevId
+        OR NEW.UygulamaKontrolId<>OLD.UygulamaKontrolId
+      BEGIN SELECT RAISE(ABORT,'Kontrolun uygulama iliskisi degistirilemez'); END''');
+    await txn.execute('''CREATE TRIGGER IF NOT EXISTS TR_UygulamaSonuc_Sahibi
+      BEFORE UPDATE OF UygulamaKontrolId,OdevId,OgrenciId ON OdevUygulamaKontrolSonuc
+      WHEN NEW.UygulamaKontrolId<>OLD.UygulamaKontrolId OR NEW.OdevId<>OLD.OdevId
+        OR NEW.OgrenciId<>OLD.OgrenciId
+      BEGIN SELECT RAISE(ABORT,'Sonucun kontrol ve ogrenci iliskisi degistirilemez'); END''');
 
     // Sonucu bulunmayan eski kontrolden uygulama kimliği çıkarılamaz.
     // Bu kontroller eski tabloda kalır.
@@ -136,5 +174,5 @@ class DersUygulamaKontrolGecisi {
       sonuclar: sayilar['sonuclar'] as int,
       eslesmeyenKontroller: sayilar['eslesmeyen'] as int,
     );
-  }, exclusive: true);
+  }
 }

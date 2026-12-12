@@ -149,9 +149,10 @@ odevTopluIslemPaneli(
   List<DersUygulamasi> uygulamalar = const [],
   int? uygulamaId,
   bool ozelPuan = false,
+  Set<int> baslangicSecimi = const {},
 }) {
   FocusManager.instance.primaryFocus?.unfocus();
-  final secili = <int>{};
+  final secili = baslangicSecimi.where(ogrenciler.containsKey).toSet();
   var seciliUygulama = uygulamaId;
   OdevKontrolDurumu? durum = OdevKontrolDurumu.yapti;
   int? puan;

@@ -92,6 +92,157 @@ void main() {
   });
   tearDown(LocalDatabase.instance.close);
 
+  test('kontrol yeniden adlandırma yalnız açıklamayı değiştirir ve kapsamı korur', () async {
+    final kid = await DersUygulamaIslemleri.kontrolOlustur(o,gid,u1,
+      kontrolTarihi:DateTime(2026,9,2),aciklama:'Eski ad');
+    await DersUygulamaIslemleri.uygulamaSonuclariniKaydet(o,gid,u1,kid,
+      [UygulamaSonucGirdisi(1,u1,OdevKontrolDurumu.yapti)]);
+    final once = await db.query('OdevUygulamaKontrolSonuc');
+    await expectLater(DersUygulamaIslemleri.kontrolYenidenAdlandir(o,gid,u2,kid,'Yanlış'),throwsException);
+    await expectLater(DersUygulamaIslemleri.kontrolYenidenAdlandir(o,gid,u1,kid,'   '),throwsException);
+    final yeni = await DersUygulamaIslemleri.kontrolYenidenAdlandir(o,gid,u1,kid,'  Yeni ad  ');
+    expect(yeni.aciklama,'Yeni ad');
+    expect(yeni.odevKontrolId,kid);
+    expect(yeni.kontrolTarihi,DateTime(2026,9,2));
+    expect(await db.query('OdevUygulamaKontrolSonuc'),once);
+    await DersUygulamaIslemleri.uygulamaAktifligi(o,gid,u1,false);
+    await expectLater(DersUygulamaIslemleri.kontrolYenidenAdlandir(o,gid,u1,kid,'Pasif'),throwsException);
+  });
+
+  for (final bozuk in [false,true]) {
+    test('gerçek dosyada v31 açılış ve geri dönüş yedeği, bozuk=$bozuk', () async {
+      await DersUygulamaIslemleri.sonuclariKaydet(o,k1,
+        [UygulamaSonucGirdisi(1,u1,OdevKontrolDurumu.yapti)]);
+      final once = await db.query('OdevUygulamaSonuc');
+      // Yalnız testteki boş V32 tablolarını kaldırıp gerçek V31 dosyası üretir.
+      await db.execute('DROP TABLE OdevUygulamaKontrolSonuc');
+      await db.execute('DROP TABLE OdevUygulamaKontrol');
+      await db.execute('PRAGMA user_version=31');
+      if (bozuk) {
+        await db.execute('PRAGMA foreign_keys=OFF');
+        await db.update('OdevUygulamaSonuc',{'UygulamaId':999});
+        await db.execute('PRAGMA foreign_keys=ON');
+      }
+      final alan = await Directory.systemTemp.createTemp('v31_acilis_');
+      addTearDown(() async {
+        await LocalDatabase.instance.close();
+        await alan.delete(recursive:true);
+      });
+      final hedef = '${alan.path}/okul_yonetim_bireysel.db';
+      await db.execute('VACUUM INTO ?', [hedef]);
+      await LocalDatabase.instance.close();
+      databaseFactory = _GecisDosyaFactory(alan.path);
+      if (bozuk) {
+        await expectLater(LocalDatabase.instance.database,throwsException);
+        final korunmus = WindowsMemoryDatabase(dosyaYolu:hedef);
+        try {
+          expect(await korunmus.getVersion(),31);
+          expect(await korunmus.query('OdevUygulamaSonuc'),hasLength(1));
+        } finally { await korunmus.close(); }
+      } else {
+        db = await LocalDatabase.instance.database;
+        expect(Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version')),32);
+        expect(await db.query('OdevUygulamaSonuc'),once);
+        expect((await DersUygulamaIslemleri.kontroller(o,gid,u1)),hasLength(1));
+        expect((await DersUygulamaIslemleri.uygulamaGecmisi(o,gid)).single.puan,10);
+        expect(await db.rawQuery('PRAGMA foreign_key_check'),isEmpty);
+        final yedekDosya = alan.listSync().whereType<File>().singleWhere((f)=>f.path.contains('v32-oncesi'));
+        final yedek = WindowsMemoryDatabase(dosyaYolu:yedekDosya.path);
+        try {
+          expect(await yedek.getVersion(),31);
+          expect(await yedek.query('OdevUygulamaSonuc'),once);
+        } finally { await yedek.close(); }
+      }
+    });
+  }
+
+  test('yükseltme yedeği ayrı dosyada açılır ve kaynak kayıtlar değişmez', () async {
+    final alan = await Directory.systemTemp.createTemp('v32_yedek_');
+    addTearDown(() => alan.delete(recursive:true));
+    final once = await db.query('OdevKontrol');
+    final hedef = '${alan.path}/geri-donus.db';
+    await DersUygulamaKontrolGecisi.yedekle(db,hedef,
+      yedegiAc:(p) async => WindowsMemoryDatabase(dosyaYolu:p));
+    await DersUygulamaKontrolGecisi.uygula(db);
+    final yedek = WindowsMemoryDatabase(dosyaYolu:hedef);
+    try {
+      expect(await yedek.query('OdevKontrol'),once);
+      expect(await db.query('OdevKontrol'),once);
+      expect(await yedek.rawQuery('PRAGMA foreign_key_check'),isEmpty);
+      expect((await yedek.rawQuery('PRAGMA integrity_check')).single.values.single,'ok');
+    } finally { await yedek.close(); }
+    await expectLater(DersUygulamaKontrolGecisi.yedekle(db,hedef,
+      yedegiAc:(p) async => WindowsMemoryDatabase(dosyaYolu:p)),throwsStateError);
+    expect(await db.query('OdevKontrol'),once);
+  });
+
+  test('uygulama kontrolü başka uygulama, öğrenci ve ödeve bağlanamaz', () async {
+    final kid = await DersUygulamaIslemleri.kontrolOlustur(o, gid, u1,
+      kontrolTarihi: DateTime(2026,9,2), aciklama: 'Yalnız değişkenler');
+    await expectLater(DersUygulamaIslemleri.uygulamaSonuclariniKaydet(o, gid, u2, kid,
+      [UygulamaSonucGirdisi(1,u2,OdevKontrolDurumu.yapti)]), throwsException);
+    await expectLater(DersUygulamaIslemleri.uygulamaSonuclariniKaydet(o, gid, u1, kid,
+      [UygulamaSonucGirdisi(1,u2,OdevKontrolDurumu.yapti)]), throwsException);
+    await expectLater(db.insert('OdevUygulamaKontrolSonuc', {
+      'UygulamaKontrolId':kid, 'OdevId':gid, 'OgrenciId':999,
+      'Durum':'Yapti','GuncellemeTarihi':'test'}), throwsStateError);
+    await expectLater(db.update('OdevUygulamaKontrol', {'UygulamaId':u2},
+      where:'UygulamaKontrolId=?',whereArgs:[kid]), throwsStateError);
+    final diger = await BireyselOdevKontrolService.gorevOlustur(o,
+      sinifSubeId:1,dersId:1,gorevTuru:OdevGorevTuru.rutinKontrol,
+      dersUygulamalari:true,baslik:'Başka ödev',baslangicTarihi:DateTime(2026,9,1),
+      ogrenciIdleri:[1],kontrolBaslat:false);
+    await expectLater(db.insert('OdevUygulamaKontrol', {
+      'UygulamaId':u1,'OdevId':diger,'KontrolTarihi':'2026-09-02',
+      'SiraNo':1,'OlusturmaTarihi':'test'}), throwsStateError);
+    await expectLater(db.insert('OdevUygulamaKontrolSonuc', {
+      'UygulamaKontrolId':kid,'OdevId':diger,'OgrenciId':1,
+      'Durum':'Yapti','GuncellemeTarihi':'test'}), throwsStateError);
+    expect(await db.query('OdevUygulamaKontrolSonuc'),isEmpty);
+    expect(await db.rawQuery('PRAGMA foreign_key_check'),isEmpty);
+  });
+
+  test('uygulama başına sıra, tam kontrol sonucu ve silme kapsamı ayrıdır', () async {
+    final a = await DersUygulamaIslemleri.kontrolOlustur(o,gid,u1,
+      kontrolTarihi:DateTime(2026,9,2),aciklama:'A');
+    final b = await DersUygulamaIslemleri.kontrolOlustur(o,gid,u2,
+      kontrolTarihi:DateTime(2026,9,2),aciklama:'B');
+    final c = await DersUygulamaIslemleri.kontrolOlustur(o,gid,u1,
+      kontrolTarihi:DateTime(2026,9,3),aciklama:'C');
+    expect((await DersUygulamaIslemleri.kontroller(o,gid,u1)).map((k)=>k.aciklama),['C','A']);
+    expect((await DersUygulamaIslemleri.kontroller(o,gid,u2)).single.siraNo,1);
+    await DersUygulamaIslemleri.uygulamaSonuclariniKaydet(o,gid,u1,a,
+      [UygulamaSonucGirdisi(1,u1,OdevKontrolDurumu.manuel,notDegeri:7,yapilan:2.5,adet:5)]);
+    await DersUygulamaIslemleri.uygulamaSonuclariniKaydet(o,gid,u2,b,
+      [UygulamaSonucGirdisi(1,u2,OdevKontrolDurumu.gelmedi)]);
+    expect(await DersUygulamaIslemleri.uygulamaGecmisi(o,gid,uygulamaId:u1,kontrolId:c),isEmpty);
+    expect((await DersUygulamaIslemleri.uygulamaGecmisi(o,gid,guncel:true))
+      .where((s)=>s.uygulamaId==u1),isEmpty);
+    expect((await DersUygulamaIslemleri.uygulamaGecmisi(o,gid,uygulamaId:u1,kontrolId:a)).single.yapilan,2.5);
+    await expectLater(db.update('OdevUygulamaKontrolSonuc',{'UygulamaKontrolId':b},
+      where:'UygulamaKontrolId=?',whereArgs:[a]),throwsStateError);
+    await expectLater(DersUygulamaIslemleri.kontrolSil(o,gid,u2,a),throwsException);
+    await expectLater(db.delete('OdevUygulama',where:'UygulamaId=?',whereArgs:[u1]),throwsStateError);
+    await DersUygulamaIslemleri.kontrolSil(o,gid,u1,a);
+    expect((await DersUygulamaIslemleri.uygulamaGecmisi(o,gid)).single.uygulamaId,u2);
+    expect(await db.rawQuery('PRAGMA foreign_key_check'),isEmpty);
+  });
+
+  test('yeni kontrol yetki, pasiflik ve atomik kayıt doğrulaması', () async {
+    final k = await DersUygulamaIslemleri.kontrolOlustur(o,gid,u1,kontrolTarihi:DateTime(2026,9,2));
+    await expectLater(DersUygulamaIslemleri.uygulamaSonuclariniKaydet(o,gid,u1,k,[
+      UygulamaSonucGirdisi(1,u1,OdevKontrolDurumu.yapti),
+      UygulamaSonucGirdisi(2,u2,OdevKontrolDurumu.yapti),
+    ]),throwsException);
+    expect(await db.query('OdevUygulamaKontrolSonuc'),isEmpty);
+    await DersUygulamaIslemleri.uygulamaAktifligi(o,gid,u1,false);
+    await expectLater(DersUygulamaIslemleri.uygulamaSonuclariniKaydet(o,gid,u1,k,
+      [UygulamaSonucGirdisi(1,u1,OdevKontrolDurumu.yapti)]),throwsException);
+    await DersUygulamaIslemleri.uygulamaAktifligi(o,gid,u1,true);
+    SharedPreferences.setMockInitialValues({'calisma_modu':'kurumsal'});
+    await expectLater(DersUygulamaIslemleri.kontroller(o,gid,u1),throwsException);
+  });
+
   test('geçiş ortak kontrolü ayırır ve eski kayıtları aynen korur', () async {
     final k2 = await BireyselOdevKontrolService.kontrolOlustur(
       o,
@@ -555,7 +706,7 @@ void main() {
       );
     },
   );
-  for (final tur in ['guncel', 'v29', 'v30', 'v30-eski-durum']) {
+  for (final tur in ['guncel', 'v29', 'v30', 'v30-eski-durum', 'v31']) {
     final eski = tur == 'v29';
     test('yedek geri yükleme: $tur', () async {
       final alan = await Directory.systemTemp.createTemp('uygulama_test_');
@@ -568,9 +719,15 @@ void main() {
       await DersUygulamaIslemleri.sonuclariKaydet(o, k1, [
         UygulamaSonucGirdisi(1, u1, OdevKontrolDurumu.yapti),
       ]);
+      await DersUygulamaKontrolGecisi.uygula(db);
+      if (tur == 'guncel') {
+        final k = (await DersUygulamaIslemleri.kontroller(o,gid,u1)).single;
+        await DersUygulamaIslemleri.uygulamaSonuclariniKaydet(o,gid,u1,k.odevKontrolId,
+          [UygulamaSonucGirdisi(1,u1,OdevKontrolDurumu.manuel,notDegeri:7)]);
+      }
       final y = await bakim.yedekle();
       var dosya = y.dosya;
-      if (eski || tur.startsWith('v30')) {
+      if (eski || tur.startsWith('v30') || tur == 'v31') {
         final archive = ZipDecoder().decodeBytes(await dosya.readAsBytes());
         final m =
             jsonDecode(
@@ -579,8 +736,12 @@ void main() {
                   ),
                 )
                 as Map;
-        if (tur.startsWith('v30')) {
-          m['sema'] = 30;
+        for (final t in DersUygulamaKontrolGecisi.tablolar) {
+          (m['tablolar'] as Map).remove(t);
+          (m['kolonlar'] as Map).remove(t);
+        }
+        if (!eski) {
+          m['sema'] = tur == 'v31' ? 31 : 30;
           if (tur == 'v30-eski-durum') {
             for (final r in m['tablolar']['OdevUygulamaSonuc'] as List) {
               r['Durum'] = 'Geldi'; r['NotDegeri'] = -1;
@@ -637,6 +798,38 @@ void main() {
         expect((await ilerleme(1)).ortalama, 10);
       }
       expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      if (tur == 'guncel') {
+        expect((await DersUygulamaIslemleri.uygulamaGecmisi(o,gid)).single.notDegeri,7);
+      }
+      if (tur == 'v31') {
+        expect((await DersUygulamaIslemleri.uygulamaGecmisi(o,gid)).single.puan,10);
+      }
     });
+  }
+}
+
+
+// Yalnız testin geçici klasöründeki SQLite dosyalarıyla gerçek açılış çağrıları.
+class _GecisDosyaFactory extends WindowsMemoryFactory {
+  _GecisDosyaFactory(this.klasor);
+  final String klasor;
+  @override
+  Future<String> getDatabasesPath() async => klasor;
+  @override
+  Future<Database> openDatabase(String path, {OpenDatabaseOptions? options}) async {
+    final database = WindowsMemoryDatabase(dosyaYolu:path);
+    try {
+      await options?.onConfigure?.call(database);
+      final eski = await database.getVersion(), yeni = options?.version;
+      if (yeni != null && eski < yeni) {
+        await database.transaction((tx) async {
+          if (eski == 0) { await options?.onCreate?.call(database,yeni); }
+          else { await options?.onUpgrade?.call(database,eski,yeni); }
+          await database.execute('PRAGMA user_version=$yeni');
+        });
+      }
+      await options?.onOpen?.call(database);
+      return database;
+    } catch (_) { await database.close(); rethrow; }
   }
 }

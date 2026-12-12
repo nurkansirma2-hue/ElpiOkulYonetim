@@ -5,6 +5,12 @@ import 'package:elpi_okul_yonetim/database/rehberlik_semasi.dart';
 // Testte yeni manifestten, eski sürümün gerçekten taşıdığı alanları ayırır.
 void eskiYedekAlanlariniAyir(Map m, int surum) {
   final tablolar = m['tablolar'] as Map, kolonlar = m['kolonlar'] as Map;
+  if (surum < 32) {
+    for (final t in ['OdevUygulamaKontrol', 'OdevUygulamaKontrolSonuc']) {
+      tablolar.remove(t);
+      kolonlar.remove(t);
+    }
+  }
   if (surum < 30) {
     for (final t in ['OdevUygulama', 'OdevUygulamaSonuc']) {
       tablolar.remove(t);

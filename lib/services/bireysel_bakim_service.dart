@@ -13,6 +13,7 @@ import '../core/calisma_modu.dart';
 import '../database/local_database.dart';
 import '../database/odev_not_semasi.dart';
 import '../database/ders_uygulama_semasi.dart';
+import '../database/ders_uygulama_kontrol_gecisi.dart';
 import '../database/odev_durum_temizligi.dart';
 import '../database/mesajlasma_semasi.dart';
 import '../database/rehberlik_semasi.dart';
@@ -208,7 +209,7 @@ class BireyselBakimService {
         m = {
           'bicim': 'OkulYonetimBireyselYedek',
           'surum': 1,
-          'sema': 31,
+          'sema': 32,
           'tarih': DateTime.now().toIso8601String(),
           'kolonlar': columns,
           'tablolar': tables,
@@ -406,6 +407,7 @@ class BireyselBakimService {
                 29,
                 30,
                 31,
+                32,
               }.contains(m['sema']) ||
               DateTime.tryParse(m['tarih'].toString()) == null) {
             throw const FormatException(
@@ -440,6 +442,7 @@ class BireyselBakimService {
         }
       });
   Future<void> _dogrula(Database db, Map<String, Object?> m) async {
+    final uygulamaGecisiGerekli = (m['sema'] as int) < 32;
     await db.transaction(DersUygulamaSemasi.hazirla);
     // Android bu sistem tablosunu her veritabanında kendisi oluşturur.
     // Eski Android yedeklerinde de uygulama verisi olarak geri yüklenmez.
@@ -514,6 +517,12 @@ class BireyselBakimService {
       final order = await _siraGetir(db, names.toList());
       await temp.transaction((tx) async {
         await _ekle(tx, tables, order);
+        if (uygulamaGecisiGerekli) {
+          await DersUygulamaKontrolGecisi.hazirla(tx);
+          for (final t in DersUygulamaKontrolGecisi.tablolar) {
+            tables[t] = (await tx.query(t)).map((r) => r.map((k,v) => MapEntry(k, _kodla(v)))).toList();
+          }
+        }
         if ((await tx.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
           throw const FormatException('Yedekte kopuk veri ilişkileri var.');
         }
@@ -820,7 +829,16 @@ class BireyselBakimService {
       }
     }
     if (eskiSurum < 31) OdevDurumTemizligi.yedegiUyarla(tablolar);
-    m['sema'] = 31;
+    if (eskiSurum < 32) {
+      for (final t in DersUygulamaKontrolGecisi.tablolar) {
+        if (tablolar.containsKey(t) || kolonlar.containsKey(t)) {
+          throw const FormatException('Eski yedekte beklenmeyen uygulama kontrol tablosu var.');
+        }
+        tablolar[t] = <Object?>[];
+        kolonlar[t] = (await db.rawQuery('PRAGMA table_info("$t")')).map((r) => r['name']).toList();
+      }
+    }
+    m['sema'] = 32;
   }
 
   Future<void> _mesajlasmaYedeginiUyarla(
