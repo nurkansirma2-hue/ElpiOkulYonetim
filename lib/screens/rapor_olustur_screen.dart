@@ -871,9 +871,72 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
             onLongPress: () => _detayAc(o['OgrenciId'] as int),
             cells: [DataCell(Text('${o['OkulNo']}')), DataCell(Text('${o['Ad']} ${o['Soyad']}')),
               DataCell(Text('${o['SinifKodu']}'))])])) )
+      else if (_gorunum == 1 && widget.sekmeIcinde)
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          sliver: SliverLayoutBuilder(builder: (context, constraints) {
+            final width = (constraints.crossAxisExtent - 12) / 3;
+            final textHeight = MediaQuery.textScalerOf(context).scale(13) * 4;
+            return SliverGrid.builder(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3, crossAxisSpacing: 6, mainAxisSpacing: 6,
+                mainAxisExtent: width + textHeight + 18,
+              ),
+              itemCount: gorunenler.length,
+              itemBuilder: (_, i) => _ogrenciFotoKarti(gorunenler[i]),
+            );
+          }),
+        )
       else SliverList.builder(itemCount: gorunenler.length, itemBuilder: (_, i) => _ogrenciSatiri(gorunenler[i])),
       const SliverToBoxAdapter(child: SizedBox(height: 12)),
     ]);
+  }
+
+  Widget _ogrenciFotoKarti(Map<String, Object?> o) {
+    final secili = o['OgrenciId'] == _seciliOgrenciId;
+    final tema = Theme.of(context);
+    final ad = '${o['Ad']} ${o['Soyad']}';
+    return Card(
+      margin: EdgeInsets.zero,
+      color: secili ? tema.colorScheme.primaryContainer : tema.colorScheme.surface,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onLongPress: () => setState(() {
+          _silmeSecimModu = true;
+          _seciliOgrenciId = secili ? null : o['OgrenciId'] as int;
+        }),
+        onTap: () {
+          if (_silmeSecimModu) {
+            setState(() {
+              _seciliOgrenciId = secili ? null : o['OgrenciId'] as int;
+              if (_seciliOgrenciId == null) _silmeSecimModu = false;
+            });
+          } else {
+            _detayAc(o['OgrenciId'] as int);
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(5),
+          child: Column(children: [
+            LayoutBuilder(builder: (context, limits) => OgrenciFotoWidget(
+              fotoYolu: o['DosyaYolu'] as String?,
+              fotoVerisi: o['FotoVerisi'] as Uint8List?,
+              yerel: true, daire: false, radius: 8,
+              width: limits.maxWidth, height: limits.maxWidth,
+            )),
+            const SizedBox(height: 4),
+            Tooltip(message: ad, child: OrtakBaslik(ad,
+              maxLines: 2, textAlign: TextAlign.center,
+              style: tema.textTheme.titleSmall?.copyWith(
+                fontSize: 12, height: 1.1, fontWeight: FontWeight.w800, letterSpacing: 0),
+            )),
+            Text('No: ${o['OkulNo']}', maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tema.textTheme.bodySmall?.copyWith(fontSize: 12, letterSpacing: 0)),
+          ]),
+        ),
+      ),
+    );
   }
 
   Widget _ogrenciSatiri(Map<String, Object?> o) {
