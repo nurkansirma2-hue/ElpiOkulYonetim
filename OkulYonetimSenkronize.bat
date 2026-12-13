@@ -1,16 +1,13 @@
 @echo off
 setlocal EnableExtensions
 chcp 65001 >nul
-title ElpiOkulYonetim - Guvenli GitHub Senkronizasyon V27
-rem SYNC_VERSION: 27
-rem V27: KLONLA dosya kilidi duzeltildi: BAT gecici dizinde ayrica calisir; AL/TAMAMLA/YAZ korunur.
-rem Ana OkulYonetimSenkronize.bat dosyasi da acik YAZ onayiyla guncellenebilir.
-rem Otomatik reset, stash, rebase, force-push veya remote degisikligi YAPMAZ.
-rem KLONLA proje klasorunu yedek dizinine tasirken calisan cmd.exe/BAT
-rem kaynagi kilitlemesin diye tum menu gecici konumdan baslatilir.
+title ElpiOkulYonetim - Guvenli GitHub Senkronizasyon V29
+rem SYNC_VERSION: 29
+rem V29: Klasoru tasimadan SHA256 dogrulanmis kopya yedegi ve guvenli AL.
+rem BAT ve mevcut dosyalar yerinde kalir; reset/clean/force-push yok.
 if /I "%~1"=="/WORKER" goto WORKER
-set "SYNC_REPO_DIR=%~dp0"
-set "SYNC_EXTERNAL_BAT=%TEMP%\ElpiOkulYonetim_Launch_V27_%RANDOM%_%RANDOM%.bat"
+set "SYNC_REPO_DIR=C:\OkulYonetim"
+set "SYNC_EXTERNAL_BAT=%TEMP%\ElpiOkulYonetim_Launch_V29_%RANDOM%_%RANDOM%.bat"
 copy /b /y "%~f0" "%SYNC_EXTERNAL_BAT%" >nul
 if errorlevel 1 (
   echo [HATA] BAT gecici konuma kopyalanamadi. Projeye dokunulmadi.
@@ -27,7 +24,7 @@ rem BAT'i baslatan orijinal cmd penceresi kapanir; hedef dizin serbest kalir.
 exit /b 0
 :WORKER
 set "SYNC_BAT=%~f0"
-set "SYNC_PS=%TEMP%\ElpiOkulYonetim_Sync_V27_%RANDOM%_%RANDOM%.ps1"
+set "SYNC_PS=%TEMP%\ElpiOkulYonetim_Sync_V29_%RANDOM%_%RANDOM%.ps1"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $s=[IO.File]::ReadAllText($env:SYNC_BAT); $m=[regex]::Match($s,'(?m)^#===POWERSHELL_BASLANGIC===\r?$'); if(!$m.Success){throw 'Gomulu betik bulunamadi'}; [IO.File]::WriteAllText($env:SYNC_PS,$s.Substring($m.Index+$m.Length),[Text.UTF8Encoding]::new($true))"
 if errorlevel 1 goto FAIL
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SYNC_PS%"
@@ -128,88 +125,57 @@ function Forbidden([string]$path) {
         ($p -match '(?i)^OkulYonetimSenkronize_Guvenli_V[0-9]+\.bat$')
 }
 function CloneLatestSafely {
-    $step = 'KLONLA - dogrulama'
+    $script:step = 'Yedekli AL - dogrulama'
     $target = 'C:\OkulYonetim'
-    if ($repo -ine $target) { throw 'KLONLA yalniz C:\OkulYonetim konumundan baslatilir.' }
+    if ($repo -ine $target) { throw 'Bu islem yalniz C:\OkulYonetim konumunda calisir.' }
     $root = Get-Item -LiteralPath $target -Force -ErrorAction Stop
     if (-not $root.PSIsContainer -or ($root.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-        throw 'Hedef klasor normal bir dizin degil; islem guvenlik nedeniyle durduruldu.'
+        throw 'Hedef normal proje dizini degil. Dosyalar korunuyor.'
     }
-    $step = 'GitHub master kontrolu'
-    Note 'KLONLA - GitHub master dalinin son commit kimligi kontrol ediliyor.'
-    $remoteLines = @(RunGit -GitArgs @('ls-remote','--heads',$expectedRemote,'refs/heads/master'))
-    if ($remoteLines.Count -ne 1) { throw 'GitHub master dalina erisilemiyor; yerel dosyalar korundu.' }
-    $remoteSha = (($remoteLines[0] -split '\s+')[0]).Trim()
-    if ($remoteSha -notmatch '^[a-fA-F0-9]{40}$') { throw 'GitHub commit kimligi gecersiz.' }
-    Note ('GitHub son commit: ' + $remoteSha)
-
-    $step = 'Yerel inceleme'
-    $items = @(Get-ChildItem -LiteralPath $target -Force -ErrorAction Stop)
-    Note ('Mevcut klasor: ' + $target)
-    Note ('Ust duzey oge sayisi: ' + $items.Count)
-    foreach ($item in ($items | Select-Object -First 40)) { Note ('  ' + $item.Name) }
-    if ($items.Count -gt 40) { Note '  ... diger dosyalar da yedekte saklanacak.' }
-    Note 'UYARI: Git tarafindan izlenmeyen dosyalar, yerel commitler ve varsa veritabani dosyalari yeni klona aktarilmayacak.'
-    Note 'Tum mevcut proje, C: surucusunde AYRI BIR YEDEK KLASORUNE tasinip korunacak.'
-    $backupRoot = 'C:\OkulYonetim_Klon_Yedekleri'
-    $backupPath = Join-Path $backupRoot ('OkulYonetim_' + (Get-Date -Format 'yyyyMMdd_HHmmss_fffffff'))
-    Note ('Yedek hedefi: ' + $backupPath)
-    $step = 'Silme/yer degistirme onayi'
-    $confirm = (Read-Host 'Eski klasoru yedege tasiyip yeniden klonlamak icin KLONLA ONAY yazin').Trim()
-    if ($confirm -cne 'KLONLA ONAY') { Note 'IPTAL: Eski klasore dokunulmadi.'; return }
-
-    $step = 'Yedek olusturma'
-    if (-not (Test-Path -LiteralPath $backupRoot -PathType Container)) {
-        New-Item -Path $backupRoot -ItemType Directory -Force | Out-Null
-    }
-    if (Test-Path -LiteralPath $backupPath) { throw 'Yedek yolu zaten var; islem durduruldu.' }
-    # BAT gecici konumdan calistigi icin kendisi hedef klasoru kilitlemez.
-    # Diger programlar kilitliyse tasima durur, dosyalar korunur.
-    Set-Location -LiteralPath 'C:\'
-    try {
-        Move-Item -LiteralPath $target -Destination $backupPath -ErrorAction Stop
-    } catch {
-        throw ('Klasor baska bir program tarafindan kullanimda olabilir. Android Studio, VS Code, Explorer ve C:\OkulYonetim konumundaki terminalleri kapatip yeniden deneyin. Ayrinti: ' + $_.Exception.Message)
-    }
-    if ((Test-Path -LiteralPath $target) -or -not (Test-Path -LiteralPath $backupPath -PathType Container)) {
-        throw 'Yedek tasima dogrulanamadi; klonlama yapilmadi.'
-    }
-    $backupItems = @(Get-ChildItem -LiteralPath $backupPath -Force -ErrorAction Stop)
-    if ((($items.Name | Sort-Object) -join "`n") -cne (($backupItems.Name | Sort-Object) -join "`n")) {
-        throw 'Yedek icerigi tutarsiz; klonlama baslatilmadi. Yedek korundu.'
-    }
-    Note ('YEDEK OLUSTURULDU: ' + $backupPath)
-
-    $step = 'GitHub master klonlama'
-    Note 'Klonlama basladi. Git yuzdeleri konsolda gorunecektir.'
-    try {
-        RunGitProgress -GitArgs @('clone','--progress','--branch','master','--single-branch',$expectedRemote,$target)
-    } catch {
-        Note ('KLONLAMA BASARISIZ. ESKI PROJE YEDEKTE: ' + $backupPath)
-        throw
-    }
-
-    $step = 'Klonlama sonrasi dogrulama'
-    if (-not (Test-Path -LiteralPath (Join-Path $target '.git') -PathType Container)) {
-        throw ('Klonun .git klasoru bulunamadi. Eski proje yedegi: ' + $backupPath)
-    }
-    $localSha = GitText -GitArgs @('-C',$target,'rev-parse','HEAD')
-    $branch = GitText -GitArgs @('-C',$target,'branch','--show-current')
     $origin = GitText -GitArgs @('-C',$target,'remote','get-url','origin')
-    $currentRemote = @(RunGit -GitArgs @('ls-remote','--heads',$expectedRemote,'refs/heads/master'))
-    if ($currentRemote.Count -ne 1) { throw 'GitHub son commit yeniden okunamadi. Yedek korundu.' }
-    $currentSha = (($currentRemote[0] -split '\s+')[0]).Trim()
-    Note ('Yerel commit: ' + $localSha)
-    Note ('GitHub commit: ' + $currentSha)
-    if ($branch -cne 'master' -or $origin -cne $expectedRemote -or $localSha -cne $currentSha) {
-        throw ('GitHub master ile birebir eslesme dogrulanamadi. Eski proje yedegi: ' + $backupPath)
+    if ($origin -notin $allowedRemotes) { throw 'Git baglantisi eksik veya yanlis. Klasor tasinmadi; onarim gerekir.' }
+    Note 'V29: K yerine yedekli guvenli AL uygulanir. Proje klasoru TASINMAZ/SILINMEZ.'
+    Note 'BAT, yerel dosyalar ve veritabanlari yerinde kalir. Cakisma varsa guncelleme durur.'
+    if ((Read-Host 'Kopya yedek alip GitHub guncellemesini almak icin O yazin').Trim().ToUpperInvariant() -cne 'O') {
+        throw 'Iptal edildi; proje dosyalari degistirilmedi.'
     }
-    Note 'BASARILI: C:\OkulYonetim, GitHub master son commit ile esitlendi.'
-    Note ('ESKI PROJE YEDEGI: ' + $backupPath)
-    Note 'Eski yerel dosyalar ve veritabani yeni klona otomatik aktarilmadi.'
-    Note 'GitHub deposundaki BAT eskiyse, klon sonrasi oradaki BAT surumu kullanilir.'
-    Note 'V27 dosyasini tekrar kullanmak icin indirdiginiz kopyasini saklayin.'
+    $script:step = 'Dogrulanmis kopya yedegi'
+    $backupRoot = 'C:\OkulYonetim_Klon_Yedekleri'
+    $backupPath = Join-Path $backupRoot ('OkulYonetim_V29_' + (Get-Date -Format 'yyyyMMdd_HHmmss_fffffff'))
+    [IO.Directory]::CreateDirectory($backupPath) | Out-Null
+    $files = @(Get-ChildItem -LiteralPath $target -File -Recurse -Force -ErrorAction Stop)
+    $manifest = [Collections.Generic.List[object]]::new()
+    foreach ($file in $files) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Baglanti dosyasi var; yedek durduruldu, kaynak korundu.' }
+        $relative = $file.FullName.Substring($target.Length + 1)
+        $dest = Join-Path $backupPath $relative
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest)) | Out-Null
+        # Yazilan/kilitli dosya varsa kopyalamaya baslamadan dur; kaynak hic tasinmaz.
+        $inputStream = [IO.File]::Open($file.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+        try {
+            $outputStream = [IO.File]::Open($dest,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+            try { $inputStream.CopyTo($outputStream); $outputStream.Flush() } finally { $outputStream.Dispose() }
+            $inputStream.Position = 0
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try { $hash = [BitConverter]::ToString($sha.ComputeHash($inputStream)).Replace('-','') } finally { $sha.Dispose() }
+            if ((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -cne $hash) { throw ('Yedek dogrulanamadi: ' + $relative) }
+            $manifest.Add([pscustomobject]@{ Dosya=$relative; SHA256=$hash })
+        } finally { $inputStream.Dispose() }
+    }
+    $manifest | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $backupPath 'V29_yedek_dogrulama.json') -Encoding UTF8
+    $after = @(Get-ChildItem -LiteralPath $target -File -Recurse -Force -ErrorAction Stop)
+    if ((($after.FullName | Sort-Object) -join "`n") -cne (($files.FullName | Sort-Object) -join "`n")) {
+        throw 'Yedekleme sirasinda dosya listesi degisti. AL baslatilmadi; kaynak yerinde.'
+    }
+    foreach ($item in $manifest) {
+        if ((Get-FileHash -LiteralPath (Join-Path $target $item.Dosya) -Algorithm SHA256).Hash -cne $item.SHA256) {
+            throw ('Yedekleme sirasinda dosya degisti. AL baslatilmadi: ' + $item.Dosya)
+        }
+    }
+    Note ('KOPYA YEDEK DOGRULANDI: ' + $backupPath)
+    Note 'Proje ve BAT yerinde. Simdi cakisma kontrollu AL uygulanacak.'
 }
+
 
 function RemoteHead([string]$branch) {
     $results = @(RunGit -GitArgs @('ls-remote','--heads','origin',('refs/heads/' + $branch)))
@@ -221,11 +187,10 @@ try {
     if ($repo -ine 'C:\OkulYonetim') {
         throw ('Guvenlik: Bu BAT yalniz C:\OkulYonetim proje yolunda calisir. Bulunan: ' + $repo)
     }
-    $mode = (Read-Host 'GitHub son commitini yerele almak icin AL / yedek alip yeniden klonlamak icin KLONLA / normal menu icin Enter').Trim()
-    if ($mode -ceq 'KLONLA') {
+    $mode = (Read-Host 'GitHub son commitini yerele almak icin AL / yedekli guvenli guncelleme icin K / normal menu icin Enter').Trim().ToUpperInvariant()
+    if ($mode -ceq 'K') {
         CloneLatestSafely
-        $exitCode = 0
-        return
+        $mode = 'AL'
     }
     if ($mode -cne '' -and $mode -cne 'AL') { throw 'Gecersiz secim. Yerel dosyalara dokunulmadi.' }
     $initialAction = if ($mode -ceq 'AL') { 'AL' } else { $null }
@@ -452,7 +417,7 @@ try {
     }
 } catch {
     Note ('DURDURULDU (' + $step + '): ' + $_.Exception.Message)
-    Note 'Reset/stash/force push yapilmadi. KLONLA onaylandiysa eski proje yedek dizininde korunur.'
+    Note 'Islem durdu. Proje klasoru ve BAT tasinmadi/silinmedi; kopya yedek varsa korunur.'
 } finally {
     try {
         New-Item -ItemType Directory -Force -Path $reportDir | Out-Null
