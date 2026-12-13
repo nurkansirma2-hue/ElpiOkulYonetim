@@ -613,8 +613,8 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
                 dense: true, leading: Icon(Icons.refresh),
                 title: Text('Yenile'))),
             const PopupMenuItem(value: 'sirala', child: ListTile(
-                dense: true, leading: Icon(Icons.sort_by_alpha),
-                title: Text('Sıralamayı Değiştir'))),
+                dense: true, leading: Icon(Icons.sort),
+                title: Text('Okul No Sıralamasını Değiştir'))),
             const PopupMenuDivider(),
             const PopupMenuItem(value: 'detay', child: ListTile(
                 dense: true, leading: Icon(Icons.info_outline),
@@ -838,9 +838,16 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
     final filtre = _ogrenciArama.trim().toLowerCase();
     final gorunenler = _ogrenciler.where((o) => filtre.isEmpty ||
       '${o['Ad']} ${o['Soyad']} ${o['OkulNo']}'.toLowerCase().contains(filtre)).toList();
-    if (widget.sekmeIcinde) gorunenler.sort((a, b) {
-      final n = '${a['Ad']} ${a['Soyad']}'.compareTo('${b['Ad']} ${b['Soyad']}');
-      return _artan ? n : -n;
+    gorunenler.sort((a, b) {
+      final an = int.tryParse('${a['OkulNo'] ?? ''}'.trim());
+      final bn = int.tryParse('${b['OkulNo'] ?? ''}'.trim());
+      if (an == null && bn != null) return 1;
+      if (an != null && bn == null) return -1;
+      final n = an != null && bn != null
+          ? an.compareTo(bn)
+          : '${a['OkulNo'] ?? ''}'.compareTo('${b['OkulNo'] ?? ''}');
+      if (n != 0) return _artan ? n : -n;
+      return '${a['Ad']} ${a['Soyad']}'.compareTo('${b['Ad']} ${b['Soyad']}');
     });
     return CustomScrollView(slivers: [
       SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(8, 8, 8, widget.sekmeIcinde ? 2 : 8), child: Column(
