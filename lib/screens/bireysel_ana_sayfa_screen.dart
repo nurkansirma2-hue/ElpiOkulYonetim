@@ -247,7 +247,7 @@ class _BireyselAnaSayfaScreenState extends State<BireyselAnaSayfaScreen>
             WHERE dp.SinifSubeId = s.SinifSubeId AND dp.OgretmenProfilId = ?
               AND dp.EgitimOgretimYili = ? AND dp.Aktif = 1
           )
-        ORDER BY o.Ad, o.Soyad
+        ORDER BY CAST(o.OkulNo AS INTEGER), o.OkulNo, o.Ad, o.Soyad, o.OgrenciId
         ''',
         [yil, yil, profil['OgretmenProfilId'], yil],
       );
