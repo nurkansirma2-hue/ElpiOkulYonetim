@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:elpi_okul_yonetim/models/mesajlasma.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -586,7 +589,7 @@ void main() {
         ),
       );
       await bekle(tester);
-      expect(find.text('Öğretmen listesi (1/1 seçili)'), findsOneWidget);
+      expect(find.text('1 öğretmen seçili'), findsOneWidget);
       expect(find.textContaining('Ders öğretmeni 2'), findsNothing);
       final metin = find.byKey(const ValueKey('ogretmen-gorus-mesaj'));
       await tester.scrollUntilVisible(
@@ -691,6 +694,10 @@ void main() {
       ),
     );
     await bekle(tester);
+    await tester.ensureVisible(find.text('Alıcı öğretmenler'));
+    await tester.tap(find.text('Alıcı öğretmenler'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Öğretmen listesi (1/1 seçili)'));
     await tester.tap(find.text('Öğretmen listesi (1/1 seçili)'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Seçimi kaldır'));
@@ -830,6 +837,127 @@ void main() {
       expect(ids, {'1', '2'});
     },
   );
+
+  for (final genislik in [390.0, 320.0]) {
+    testWidgets('yeni görünüm seçim modu ve rapor geçişi $genislik', (
+      tester,
+    ) async {
+      await tester.runAsync(kaydet);
+      await tester.runAsync(
+        () => s.ogretmenGorusYonet(
+          b,
+          1,
+          toplanti,
+          requestId: 'a' * 32,
+          formId: 'form_1',
+          yanitlar: [
+            {
+              'responseId': 'r1',
+              'ogretmen': 'Ayşe Yılmaz',
+              'ders': 'Matematik',
+              'sinifGorusu':
+                  'Sınıfın derse katılımı iyi. Problem çözme çalışmaları desteklenmeli.',
+              'ogrenciler': {
+                '1':
+                    'Ödevlerini düzenli yapıyor; işlem hataları üzerinde çalışmalı.',
+              },
+            },
+            {
+              'responseId': 'r2',
+              'ogretmen': 'Mehmet Kaya',
+              'ders': 'Türk Dili ve Edebiyatı',
+              'sinifGorusu': 'Okuma etkinliklerine ilgi yüksek.',
+              'ogrenciler': {'1': 'Sözlü anlatımı güçlü.'},
+            },
+          ],
+        ),
+      );
+      await tester.binding.setSurfaceSize(Size(genislik, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      if (const bool.fromEnvironment('GORUS_GORSEL')) {
+        await tester.runAsync(() async {
+          for (final family in ['NotoSans', 'Roboto']) {
+            await (FontLoader(family)..addFont(
+                  rootBundle.load('assets/fonts/NotoSans-Regular.ttf'),
+                ))
+                .load();
+          }
+          await (FontLoader('MaterialIcons')..addFont(
+                File(
+                  'C:/src/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+                ).readAsBytes().then((v) => ByteData.sublistView(v)),
+              ))
+              .load();
+        });
+      }
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(colorSchemeSeed: const Color(0xff1565c0)),
+          builder: (c, w) => MediaQuery(
+            data: MediaQuery.of(c).copyWith(
+              textScaler: TextScaler.linear(genislik == 320 ? 1.8 : 1),
+            ),
+            child: w!,
+          ),
+          home: RepaintBoundary(
+            key: const ValueKey('gorus-foto'),
+            child: OgretmenGorusFormScreen(
+              service: s,
+              baglam: b,
+              atamaId: 1,
+              toplantiId: toplanti,
+              mesajService: ms,
+            ),
+          ),
+        ),
+      );
+      await bekle(tester);
+      Future<void> foto(String ad) async {
+        if (!const bool.fromEnvironment('GORUS_GORSEL')) return;
+        await tester.pumpAndSettle();
+        final render = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(const ValueKey('gorus-foto')),
+        );
+        await tester.runAsync(() async {
+          final img = await render.toImage(pixelRatio: 2);
+          final data = await img.toByteData(format: ui.ImageByteFormat.png);
+          await Directory('build/gorus-tasarim').create(recursive: true);
+          await File(
+            'build/gorus-tasarim/$ad-$genislik.png',
+          ).writeAsBytes(data!.buffer.asUint8List());
+          img.dispose();
+        });
+      }
+
+      await foto('ozet');
+      await tester.tap(find.widgetWithText(Tab, 'Yanıtlar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Checkbox), findsNothing);
+      expect(find.text('Rapor'), findsOneWidget);
+      await foto('yanitlar');
+      await tester.tap(find.text('Seç'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Checkbox), findsNWidgets(2));
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pump();
+      expect(find.text('Sil (1)'), findsOneWidget);
+      await tester.tap(find.text('Seçimi bitir'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Checkbox), findsNothing);
+      await tester.ensureVisible(find.widgetWithText(Tab, 'Değerlendirme'));
+      await tester.tap(find.widgetWithText(Tab, 'Değerlendirme'));
+      await tester.pumpAndSettle();
+      await foto('degerlendirme');
+      expect(find.text('1 • Öğrenci1 Test'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      final kayit =
+          (await tester.runAsync(
+                () => s.ogretmenGorusDurumu(b, 1, toplanti),
+              ))!['form']
+              as Map;
+      expect((kayit['yanitlar'] as List).length, 2);
+    });
+  }
 
   for (final senaryo in ['tum-yanit', 'okuma-hatasi', 'bir-yanit']) {
     testWidgets('Hatırlat yalnız güncel yanıtsızlara gider: $senaryo', (

@@ -317,6 +317,7 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
           baglam: widget.baglam,
           atamaId: _id,
           tur: tur,
+          kayit: kayit,
           ogrenciler: _ogrenciler,
           hassasOnay: _hassas,
         ),
@@ -573,6 +574,14 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
               FilledButton(
                 onPressed: _islem ? null : () => _duzenle('Toplanti'),
                 child: const Text('Toplantı oluştur'),
+              ),
+            if (_bolum == 1)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  '${rows.length} toplantı',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
             if (_bolum == 1 && rows.isEmpty)
               const Padding(

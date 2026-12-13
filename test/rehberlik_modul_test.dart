@@ -1075,6 +1075,137 @@ void main() {
     },
   );
 
+  testWidgets(
+    'birden fazla toplantı oluşturulur, düzenleme aynı kaydı ve formu korur',
+    (tester) async {
+      final ilk = await tester.runAsync(
+        () => s.kayitKaydet(
+          b,
+          1,
+          tur: 'Toplanti',
+          baslik: '1. dönem 1. toplantı',
+          tarih: '2026-12-01',
+          icerik: {
+            'yer': 'Öğretmenler odası',
+            'saat': '14:00',
+            'gundem': 'İlk gündem',
+            'toplantiTuru': 'SOK',
+          },
+        ),
+      );
+      await tester.runAsync(
+        () => s.ogretmenGorusIstegiKaydet(
+          b,
+          1,
+          ilk!,
+          hesap: 'test@okul.com',
+          istek: {
+            'requestId': 'a' * 32,
+            'kapsam': s.ogretmenGorusKapsamAnahtari(b, 1, ilk),
+            'sinif': '9/1',
+            'yil': b.egitimOgretimYili,
+            'baslik': '1. dönem 1. toplantı',
+            'ogrenciler': [
+              {'id': 1, 'no': '1', 'ad': 'Öğrenci1 Test'},
+            ],
+          },
+        ),
+      );
+      final formOnce = await db.query('UygulamaAyarlari', orderBy: 'Anahtar');
+      final atama = (await s.atamalariGetir(
+        b,
+      )).firstWhere((a) => a['RehberlikAtamaId'] == 1);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BireyselRehberlikDosyasiScreen(
+            service: s,
+            baglam: b,
+            atama: atama,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Toplantılar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Toplantı oluştur'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<RehberlikKayitEditor>(find.byType(RehberlikKayitEditor))
+            .kayit,
+        isNull,
+      );
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        '1. dönem 2. toplantı',
+      );
+      Future<void> kaydetEditor() async {
+        await tester.scrollUntilVisible(
+          find.text('Kaydet'),
+          300,
+          scrollable: find
+              .descendant(
+                of: find.byType(ListView).last,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.runAsync(() async {
+          final dynamic action = tester
+              .widget<FilledButton>(find.widgetWithText(FilledButton, 'Kaydet'))
+              .onPressed;
+          await action();
+        });
+        await tester.pumpAndSettle();
+      }
+
+      await kaydetEditor();
+      final once = await db.query(
+        'RehberlikKayit',
+        where: 'AtamaId=1',
+        orderBy: 'Id',
+      );
+      expect(once, hasLength(2));
+      expect(find.text('2 toplantı'), findsOneWidget);
+      final ikinci = once.singleWhere((k) => k['Id'] != ilk);
+      final duzenle = find.byKey(ValueKey('toplanti-duzenle-$ilk'));
+      await tester.ensureVisible(duzenle);
+      await tester.tap(duzenle);
+      await tester.pumpAndSettle();
+      final editor = tester.widget<RehberlikKayitEditor>(
+        find.byType(RehberlikKayitEditor),
+      );
+      expect(editor.kayit?['Id'], ilk);
+      expect(find.text('Öğretmenler odası'), findsOneWidget);
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        '1. toplantı güncellendi',
+      );
+      await tester.enterText(find.byType(TextFormField).at(1), '2026-12-20');
+      await kaydetEditor();
+      final sonra = await db.query(
+        'RehberlikKayit',
+        where: 'AtamaId=1',
+        orderBy: 'Id',
+      );
+      expect(sonra, hasLength(2));
+      expect(
+        sonra.singleWhere((k) => k['Id'] == ilk)['Baslik'],
+        '1. toplantı güncellendi',
+      );
+      expect(sonra.singleWhere((k) => k['Id'] == ilk)['Tarih'], '2026-12-20');
+      expect(
+        jsonDecode(
+          sonra.singleWhere((k) => k['Id'] == ilk)['Icerik'] as String,
+        )['gundem'],
+        'İlk gündem',
+      );
+      expect(sonra.singleWhere((k) => k['Id'] == ikinci['Id']), ikinci);
+      expect(await db.query('UygulamaAyarlari', orderBy: 'Anahtar'), formOnce);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('Hassas toplantı üç adımlı görünümde güvenle düzenlenir', (
     tester,
   ) async {

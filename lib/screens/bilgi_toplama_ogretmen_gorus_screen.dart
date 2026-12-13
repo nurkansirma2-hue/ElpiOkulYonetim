@@ -15,6 +15,8 @@ import '../widgets/modul_ust_bar.dart';
 import '../widgets/ortak_ui.dart';
 import 'mesajlasma_screen.dart';
 import 'import_merkezi_screen.dart';
+import 'ogretmen_gorus_rapor_screen.dart';
+import '../services/ogretmen_gorus_rapor_service.dart';
 import '../widgets/mesaj_alici_secim_sliver.dart';
 
 class BilgiToplamaOgretmenGorusScreen extends StatefulWidget {
@@ -73,6 +75,8 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
   bool _busy = false, _yanitOkundu = false, _gizli = false;
   String? _hata, _bilgi;
   int _sekme = 0;
+  bool _secimModu = false;
+  final _ogrenciArama = TextEditingController();
   late final _tablar = TabController(length: 3, vsync: this);
   final _arama = TextEditingController();
   final _mesajMetni = TextEditingController();
@@ -119,6 +123,7 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
   void dispose() {
     _tablar.dispose();
     _arama.dispose();
+    _ogrenciArama.dispose();
     _mesajMetni.dispose();
     _ipucuZamani?.cancel();
     WidgetsBinding.instance.removeObserver(this);
@@ -701,6 +706,48 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
     ],
   );
 
+  Widget _kart(Widget child) => Card(
+    margin: const EdgeInsets.only(bottom: 10),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+    ),
+    child: Padding(padding: const EdgeInsets.all(12), child: child),
+  );
+
+  Widget _ikon(IconData icon) => Container(
+    padding: const EdgeInsets.all(8),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.primaryContainer,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Icon(icon, color: Theme.of(context).colorScheme.primary),
+  );
+
+  Future<void> _raporAc() => _is(() async {
+    await _kapsam();
+    if (!mounted || _gizli || _durum == null) return;
+    final rapor = OgretmenGorusRaporu(
+      okul: widget.baglam.okulAdi,
+      sinif: '${_durum!['SinifKodu']}',
+      yil: widget.baglam.egitimOgretimYili,
+      toplanti: '${_durum!['Baslik']}',
+      yanitlar: _yanitlar,
+      ogrenciler: _ogrenciler,
+    );
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => OgretmenGorusRaporScreen(
+          rapor: rapor,
+          yetkiKontrol: () async {
+            await _kapsam();
+          },
+        ),
+      ),
+    );
+    if (mounted && !_gizli) await _yukle();
+  });
+
   Widget _yanitListesi() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -708,78 +755,183 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
         controller: _arama,
         onChanged: (_) => setState(() {}),
         decoration: const InputDecoration(
-          labelText: 'Öğretmen, ders veya öğrenci ara',
+          hintText: 'Öğretmen, ders veya öğrenci ara',
           prefixIcon: Icon(Icons.search),
+          border: OutlineInputBorder(),
         ),
+      ),
+      Row(
+        children: [
+          Expanded(child: Text('${_gorunenYanitlar.length} yanıt')),
+          if (!widget.saltOkunur)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _secimModu = !_secimModu;
+                      _silSecili.clear();
+                    }),
+              child: Text(_secimModu ? 'Seçimi bitir' : 'Seç'),
+            ),
+        ],
       ),
       if (!_yanitOkundu) const Text('Henüz yanıtlar alınmadı.'),
       if (_yanitOkundu && _yanitlar.isEmpty) const Text('Henüz yanıt gelmedi.'),
       for (final y in _gorunenYanitlar)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: widget.saltOkunur
-                      ? null
-                      : Checkbox(
-                          value: _silSecili.contains(y['responseId']),
-                          onChanged: _busy
-                              ? null
-                              : (v) => setState(() {
-                                  if (v == true) {
-                                    _silSecili.add('${y['responseId']}');
-                                  } else {
-                                    _silSecili.remove(y['responseId']);
-                                  }
-                                }),
+        _kart(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_secimModu && !widget.saltOkunur)
+                    Checkbox(
+                      value: _silSecili.contains(y['responseId']),
+                      onChanged: _busy
+                          ? null
+                          : (v) => setState(() {
+                              if (v == true) {
+                                _silSecili.add('${y['responseId']}');
+                              } else {
+                                _silSecili.remove(y['responseId']);
+                              }
+                            }),
+                    )
+                  else
+                    _ikon(Icons.person_outline),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${y['ogretmen'] ?? ''}',
+                          style: Theme.of(context).textTheme.titleSmall,
                         ),
-                  title: Text('${y['ogretmen']} • ${y['ders']}'),
-                ),
-                Text('Sınıf görüşü: ${y['sinifGorusu'] ?? ''}'),
-                for (final o in _ogrenciler)
-                  if ((y['ogrenciler'] as Map)['${o['id']}'] != null)
-                    Text(
-                      '${o['ad']}: ${(y['ogrenciler'] as Map)['${o['id']}']}',
+                        Text(
+                          '${y['ders'] ?? ''}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ),
-              ],
-            ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Sınıf görüşü',
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+              Text(
+                OgretmenGorusRaporu.metin(y['sinifGorusu']),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              ExpansionTile(
+                shape: const Border(),
+                collapsedShape: const Border(),
+                dense: true,
+                tilePadding: EdgeInsets.zero,
+                title: Text(
+                  'Öğrenci görüşleri (${_ogrenciler.where((o) => OgretmenGorusRaporu.metin(OgretmenGorusRaporu.gorusler(y)['${o['id']}']).isNotEmpty).length})',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(OgretmenGorusRaporu.metin(y['sinifGorusu'])),
+                  ),
+                  for (final o in _ogrenciler)
+                    if (OgretmenGorusRaporu.metin(
+                      OgretmenGorusRaporu.gorusler(y)['${o['id']}'],
+                    ).isNotEmpty)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('${o['no']} • ${o['ad']}'),
+                        subtitle: Text(
+                          OgretmenGorusRaporu.metin(
+                            OgretmenGorusRaporu.gorusler(y)['${o['id']}'],
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ],
           ),
         ),
     ],
   );
 
-  Widget _degerlendirme() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final o in _ogrenciler)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _degerlendirme() {
+    final rows = _ogrenciler
+        .where(
+          (o) =>
+              '${o['no']} ${o['ad']}'.toLowerCase().contains(
+                _ogrenciArama.text.trim().toLowerCase(),
+              ) &&
+              _yanitlar.any(
+                (y) => OgretmenGorusRaporu.metin(
+                  OgretmenGorusRaporu.gorusler(y)['${o['id']}'],
+                ).isNotEmpty,
+              ),
+        )
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _ogrenciArama,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            hintText: 'Öğrenci ara',
+            prefixIcon: Icon(Icons.search),
+            border: OutlineInputBorder(),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text('Görüş girilen ${rows.length} öğrenci'),
+        ),
+        for (final o in rows)
+          _kart(
+            ExpansionTile(
+              shape: const Border(),
+              collapsedShape: const Border(),
+              initiallyExpanded: true,
+              tilePadding: EdgeInsets.zero,
+              leading: _ikon(Icons.person_outline),
+              title: Text('${o['no']} • ${o['ad']}'),
+              subtitle: Text(
+                '${_yanitlar.where((y) => OgretmenGorusRaporu.metin(OgretmenGorusRaporu.gorusler(y)['${o['id']}']).isNotEmpty).length} öğretmen görüşü',
+              ),
               children: [
-                Text(
-                  '${o['no']} • ${o['ad']}',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
                 for (final y in _yanitlar)
-                  if ((y['ogrenciler'] as Map)['${o['id']}'] != null)
-                    Text(
-                      '${y['ogretmen']} (${y['ders']}): ${(y['ogrenciler'] as Map)['${o['id']}']}',
+                  if (OgretmenGorusRaporu.metin(
+                    OgretmenGorusRaporu.gorusler(y)['${o['id']}'],
+                  ).isNotEmpty)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        OgretmenGorusRaporu.ogretmenDers(y),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      subtitle: Text(
+                        OgretmenGorusRaporu.metin(
+                          OgretmenGorusRaporu.gorusler(y)['${o['id']}'],
+                        ),
+                      ),
                     ),
               ],
             ),
           ),
+        if (rows.isEmpty) const Text('Öğrenciye özel görüş bulunmuyor.'),
+        const Text(
+          'Görüşler öğrenci kimlik ve iletişim bilgilerini değiştirmez.',
         ),
-      const Text(
-        'Görüşler öğrenci kimlik ve iletişim bilgilerini değiştirmez.',
-      ),
-    ],
-  );
+      ],
+    );
+  }
 
   void _tumYanitlariSec() => setState(() {
     final hepsi =
@@ -794,28 +946,102 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
     }
   });
 
+  Widget _islemlerMenusu() {
+    final hazir = _sonuc != null;
+    final yazabilir = !widget.saltOkunur && _durum != null;
+    return PopupMenuButton<String>(
+      tooltip: 'Form işlemleri',
+      enabled: !_busy && !_gizli,
+      icon: const Icon(Icons.tune),
+      onSelected: (v) {
+        switch (v) {
+          case 'form':
+            _formAc();
+          case 'onizle':
+            _onizlemeAc();
+          case 'rapor':
+            _raporAc();
+          case 'gorus':
+            _yanitOku();
+          case 'hatirlat':
+            _mesajlasmayaGit(hatirlat: true);
+          case 'import':
+            _programAktar();
+          case 'yenile':
+            _is(_yukle);
+          default:
+            _durumAyarla(v);
+        }
+      },
+      itemBuilder: (_) => [
+        if (hazir) ...[
+          const PopupMenuItem(
+            value: 'form',
+            child: Text('Google Formu görüntüle'),
+          ),
+          const PopupMenuItem(value: 'onizle', child: Text('Form ön izlemesi')),
+          const PopupMenuItem(value: 'gorus', child: Text('Gelen görüşler')),
+        ],
+        if (_yanitlar.isNotEmpty)
+          const PopupMenuItem(
+            value: 'rapor',
+            child: Text('Öğretmen Görüşleri Raporu'),
+          ),
+        if (yazabilir && hazir) ...[
+          const PopupMenuItem(
+            value: 'hatirlat',
+            child: Text('Seçililere hatırlat'),
+          ),
+          const PopupMenuItem(
+            value: 'Kapat',
+            child: Text('Yanıt alımını kapat'),
+          ),
+          const PopupMenuItem(value: 'Aç', child: Text('Yanıt alımını aç')),
+          const PopupMenuItem(
+            value: 'Tamamla',
+            child: Text('Tamamlandı olarak işaretle'),
+          ),
+          PopupMenuItem(
+            value: (_kayit?['yonetim'] as Map?)?['arsiv'] == true
+                ? 'Arşivden çıkar'
+                : 'Arşivle',
+            child: Text(
+              (_kayit?['yonetim'] as Map?)?['arsiv'] == true
+                  ? 'Arşivden çıkar'
+                  : 'Arşivle',
+            ),
+          ),
+        ],
+        if (yazabilir && _ogretmenler.isEmpty)
+          const PopupMenuItem(
+            value: 'import',
+            child: Text('Öğretmen ders programını aktar'),
+          ),
+        const PopupMenuItem(value: 'yenile', child: Text('Yeniden dene')),
+      ],
+    );
+  }
+
   Widget _altIslemler() {
     final hazir = _sonuc != null;
-    final tumuSecili =
-        _gorunenYanitlar.isNotEmpty &&
-        _gorunenYanitlar.every((y) => _silSecili.contains(y['responseId']));
     final yazabilir = !widget.saltOkunur && _durum != null;
     Widget eylem(
       String text,
       IconData icon,
       VoidCallback? action, {
-      String? hint,
       Key? key,
     }) => Expanded(
-      child: Tooltip(
-        message: hint ?? text,
-        child: TextButton(
-          key: key,
-          onPressed: _busy ? null : action,
-          style: TextButton.styleFrom(
-            minimumSize: const Size(0, 56),
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
-          ),
+      child: TextButton(
+        key: key,
+        onPressed: _busy ? null : action,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 60),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+        ),
+        child: Tooltip(
+          key: key == const ValueKey('gorus-form-onizleme') ? _ipucu : null,
+          message: text,
+          showDuration: const Duration(seconds: 4),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -835,188 +1061,179 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
     return Row(
       key: const ValueKey('gorus-alt-islemler'),
       children: [
-        if (_durum == null)
-          eylem(
-            'Yenile',
-            Icons.refresh,
-            () => _is(_yukle),
-            hint: 'Yeniden dene',
-          )
-        else if (_sekme == 0 && yazabilir)
+        if (_sekme == 0 && yazabilir)
           eylem('Mesaj at', Icons.send_outlined, _mesajlasmayaGit)
         else
-          eylem(
-            'Yenile',
-            Icons.sync,
-            hazir ? _yanitOku : null,
-            hint: 'Yanıtları yenile',
-          ),
-        Expanded(
-          child: Tooltip(
-            key: _ipucu,
-            message: 'Ön izleme',
-            showDuration: const Duration(seconds: 4),
-            child: TextButton(
-              key: const ValueKey('gorus-form-onizleme'),
-              onPressed: _busy || !hazir ? null : _onizlemeAc,
-              style: TextButton.styleFrom(
-                minimumSize: const Size(0, 56),
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
-              ),
-              child: const Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.preview_outlined, size: 22),
-                  SizedBox(height: 4),
-                  Text(
-                    'Ön izle',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          eylem('Yenile', Icons.sync, hazir ? _yanitOku : () => _is(_yukle)),
+        eylem(
+          'Form ön izle',
+          Icons.preview_outlined,
+          hazir ? _onizlemeAc : null,
+          key: const ValueKey('gorus-form-onizleme'),
         ),
         if (_sekme == 0 && yazabilir) ...[
           eylem(
             'Hatırlat',
             Icons.notifications_active_outlined,
             hazir ? () => _mesajlasmayaGit(hatirlat: true) : null,
-            hint: 'Seçililere hatırlat',
           ),
+          eylem('Yanıtları getir', Icons.sync, hazir ? _yanitOku : null),
+        ] else if (_sekme == 1 && _secimModu && yazabilir) ...[
           eylem(
-            'Yanıtlar',
-            Icons.sync,
-            hazir ? _yanitOku : null,
-            hint: 'Gelen görüşler',
-          ),
-        ] else if (_sekme == 1 && yazabilir) ...[
-          eylem(
-            tumuSecili ? 'Kaldır' : 'Tümünü seç',
+            'Tümünü seç',
             Icons.select_all,
             _gorunenYanitlar.isEmpty ? null : _tumYanitlariSec,
-            hint: 'Görünen yanıtların seçimini değiştir',
           ),
           eylem(
             'Sil (${_silSecili.length})',
             Icons.delete_outline,
             _silSecili.isEmpty ? null : () => _yanitSil(),
-            hint: 'Seçilen ${_silSecili.length} yanıtı sil',
           ),
-        ] else if (_sekme == 2 && yazabilir)
-          eylem('Mesaj at', Icons.send_outlined, _mesajlasmayaGit),
-        Expanded(
-          child: PopupMenuButton<String>(
-            tooltip: 'Form işlemleri',
-            enabled: !_busy,
-            onSelected: (v) {
-              switch (v) {
-                case 'form':
-                  _formAc();
-                case 'gorus':
-                  _yanitOku();
-                case 'hatirlat':
-                  _mesajlasmayaGit(hatirlat: true);
-                case 'import':
-                  _programAktar();
-                case 'yenile':
-                  _is(_yukle);
-                default:
-                  _durumAyarla(v);
-              }
-            },
-            itemBuilder: (_) => [
-              if (hazir)
-                const PopupMenuItem(
-                  value: 'form',
-                  child: Text('Google Formu görüntüle'),
+        ] else ...[
+          eylem(
+            'Rapor',
+            Icons.description_outlined,
+            _yanitlar.isEmpty ? null : _raporAc,
+          ),
+          if (_sekme == 2 && yazabilir)
+            eylem('Mesaj at', Icons.send_outlined, _mesajlasmayaGit),
+        ],
+      ],
+    );
+  }
+
+  Widget _ozet() {
+    final acik = (_kayit?['yonetim'] as Map?)?['acik'] == false
+        ? false
+        : _sonuc?['acceptingResponses'];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _kart(
+          ExpansionTile(
+            shape: const Border(),
+            collapsedShape: const Border(),
+            initiallyExpanded: true,
+            tilePadding: EdgeInsets.zero,
+            leading: _ikon(Icons.assignment_outlined),
+            title: const Text('Toplantı özeti'),
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    Chip(label: Text('${_ogretmenler.length} öğretmen')),
+                    Chip(label: Text('${_yanitlar.length} yanıt')),
+                    Chip(label: Text('${_ogrenciler.length} öğrenci')),
+                    Chip(
+                      label: Text(
+                        acik == true
+                            ? 'Yanıt alımı açık'
+                            : acik == false
+                            ? 'Yanıt alımı kapalı'
+                            : 'Yanıt alımı doğrulanmadı',
+                      ),
+                    ),
+                  ],
                 ),
-              if (hazir)
-                const PopupMenuItem(
-                  value: 'gorus',
-                  child: Text('Gelen görüşler'),
-                ),
-              if (yazabilir && hazir) ...[
-                const PopupMenuItem(
-                  value: 'hatirlat',
-                  child: Text('Seçililere hatırlat'),
-                ),
-                const PopupMenuItem(
-                  value: 'Kapat',
-                  child: Text('Yanıt alımını kapat'),
-                ),
-                const PopupMenuItem(
-                  value: 'Aç',
-                  child: Text('Yanıt alımını aç'),
-                ),
-                const PopupMenuItem(
-                  value: 'Tamamla',
-                  child: Text('Tamamlandı olarak işaretle'),
-                ),
-                PopupMenuItem(
-                  value: (_kayit?['yonetim'] as Map?)?['arsiv'] == true
-                      ? 'Arşivden çıkar'
-                      : 'Arşivle',
-                  child: Text(
-                    (_kayit?['yonetim'] as Map?)?['arsiv'] == true
-                        ? 'Arşivden çıkar'
-                        : 'Arşivle',
-                  ),
-                ),
-              ],
-              if (yazabilir && _ogretmenler.isEmpty)
-                const PopupMenuItem(
-                  value: 'import',
-                  child: Text('Öğretmen ders programını aktar'),
-                ),
-              const PopupMenuItem(value: 'yenile', child: Text('Yeniden dene')),
-            ],
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.more_vert, size: 22),
-                  SizedBox(height: 4),
-                  Text('Diğer', style: TextStyle(fontSize: 11)),
-                ],
               ),
-            ),
+              if (widget.saltOkunur) const Text('Geçmiş toplantı salt okunur.'),
+            ],
           ),
         ),
+        if (!widget.saltOkunur)
+          _kart(
+            ExpansionTile(
+              shape: const Border(),
+              collapsedShape: const Border(),
+              tilePadding: EdgeInsets.zero,
+              leading: _ikon(Icons.groups_outlined),
+              title: const Text('Alıcı öğretmenler'),
+              subtitle: Text('${_seciliOgretmenler.length} öğretmen seçili'),
+              children: [_aliciSecimi()],
+            ),
+          ),
+        if (!widget.saltOkunur)
+          _kart(
+            ExpansionTile(
+              shape: const Border(),
+              collapsedShape: const Border(),
+              initiallyExpanded: true,
+              tilePadding: EdgeInsets.zero,
+              leading: _ikon(Icons.chat_bubble_outline),
+              title: const Text('Mesajınız'),
+              children: [
+                TextField(
+                  key: const ValueKey('ogretmen-gorus-mesaj'),
+                  controller: _mesajMetni,
+                  enabled: !_busy,
+                  minLines: 3,
+                  maxLines: 4,
+                  maxLength: 4000,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    helperText:
+                        'Form bağlantısı hazırlandığında mesaja eklenir.',
+                    helperMaxLines: 2,
+                  ),
+                  onChanged: (_) => _mesajDuzenlendi = true,
+                ),
+              ],
+            ),
+          ),
+        if (_sonuc != null)
+          _kart(
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: _ikon(Icons.article_outlined),
+              title: const Text('Form hazır'),
+              subtitle: const Text('Google Formu görüntüle'),
+              trailing: const Icon(Icons.open_in_new),
+              onTap: _busy ? null : _formAc,
+            ),
+          ),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) => OrtakSayfa(
-    appBar: const ModulUstBar(title: Text('Öğretmen görüş formu')),
+    appBar: const ModulUstBar(kompakt: true, title: Text('Öğretmen görüşleri')),
+    ustIslemler: [_islemlerMenusu()],
     bottomNavigationBar: _gizli ? null : _altIslemler(),
     body: _gizli
         ? const Center(child: Text('Görüşler gizlendi.'))
         : ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             children: [
               if (_busy) ...[
                 const LinearProgressIndicator(),
                 Text(_asama, key: const ValueKey('gorus-islem-asamasi')),
               ],
-              if (_hata != null) ...[
+              if (_hata != null)
                 Text(
                   _hata!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
-              ],
               if (_bilgi != null) Text(_bilgi!),
               if (_durum != null) ...[
-                Text(
-                  '${_durum!['SinifKodu']} • ${_durum!['Baslik']}',
-                  style: Theme.of(context).textTheme.titleLarge,
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${_durum!['SinifKodu']} • ${_durum!['Baslik']}',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
                 ),
                 TabBar(
                   controller: _tablar,
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
                   onTap: (i) => setState(() => _sekme = i),
                   tabs: const [
                     Tab(text: 'Özet'),
@@ -1024,59 +1241,8 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
                     Tab(text: 'Değerlendirme'),
                   ],
                 ),
-                if (_sekme == 0) ...[
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${_ogrenciler.length} öğrenci • ${_ogretmenler.length} ders öğretmeni',
-                          ),
-                          Text(
-                            'Yanıt alımı: ${(_kayit?['yonetim'] as Map?)?['acik'] == false
-                                ? 'Kapalı'
-                                : _sonuc?['acceptingResponses'] == true
-                                ? 'Açık'
-                                : 'Henüz doğrulanmadı'}',
-                          ),
-                          Text(
-                            '${_yanitlar.length} yanıt • ${BilgiToplamaOgretmenGorusService.yanitlayanOgretmenIdleri(_ogretmenler, _yanitlar).length} öğretmen yanıtladı',
-                          ),
-                          if (widget.saltOkunur)
-                            const Text('Geçmiş toplantı salt okunur.'),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (!widget.saltOkunur) _aliciSecimi(),
-                  if (!widget.saltOkunur)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: TextField(
-                        key: const ValueKey('ogretmen-gorus-mesaj'),
-                        controller: _mesajMetni,
-                        enabled: !_busy,
-                        minLines: 5,
-                        maxLines: 10,
-                        maxLength: 4000,
-                        decoration: const InputDecoration(
-                          labelText: 'Mesajınız',
-                          border: OutlineInputBorder(),
-                          helperText:
-                              'Form bağlantısı hazırlandığında mesaja eklenir.',
-                          helperMaxLines: 2,
-                        ),
-                        onChanged: (_) => _mesajDuzenlendi = true,
-                      ),
-                    ),
-                  if (!widget.saltOkunur && _sonuc != null) ...[
-                    const Text(
-                      'Hatırlat, güncel form yanıtlarını kontrol ederek yalnızca yanıtlamayan öğretmenleri seçer.',
-                    ),
-                  ],
-                ],
+                const SizedBox(height: 10),
+                if (_sekme == 0) _ozet(),
                 if (_sekme == 1) _yanitListesi(),
                 if (_sekme == 2) _degerlendirme(),
               ],
