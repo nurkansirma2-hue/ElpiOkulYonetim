@@ -10,15 +10,29 @@ class OgrenciGorusGecmisiScreen extends StatefulWidget {
     super.key,
     required this.ogrenciler,
     required this.okul,
-    required this.getir,
+    required Future<List<OgrenciGorusu>> Function(int) this.getir,
     required this.hassasOnay,
     this.ogrenciId,
     this.toplantiId,
-  });
+  }) : sinifGetir = null,
+       sinif = null;
+
+  const OgrenciGorusGecmisiScreen.sinif({
+    super.key,
+    required this.okul,
+    required String this.sinif,
+    required Future<List<OgrenciGorusu>> Function() this.sinifGetir,
+    required this.hassasOnay,
+    required this.toplantiId,
+  }) : ogrenciler = const [],
+       ogrenciId = null,
+       getir = null;
 
   final List<Map<String, Object?>> ogrenciler;
   final String okul;
-  final Future<List<OgrenciGorusu>> Function(int) getir;
+  final Future<List<OgrenciGorusu>> Function(int)? getir;
+  final Future<List<OgrenciGorusu>> Function()? sinifGetir;
+  final String? sinif;
   final bool hassasOnay;
   final int? ogrenciId, toplantiId;
 
@@ -29,6 +43,11 @@ class OgrenciGorusGecmisiScreen extends StatefulWidget {
 class _GecmisState extends State<OgrenciGorusGecmisiScreen>
     with WidgetsBindingObserver {
   int? _id;
+  bool get _sinif => widget.sinifGetir != null;
+  String get _baslik =>
+      _sinif ? 'Sınıf görüş geçmişi' : 'Öğrenci görüş geçmişi';
+  Future<List<OgrenciGorusu>> _getir(int? id) =>
+      _sinif ? widget.sinifGetir!() : widget.getir!(id!);
   Future<List<OgrenciGorusu>>? _sonuc;
   bool _kilitli = false;
   bool _aktariliyor = false;
@@ -40,7 +59,7 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _id = widget.ogrenciId;
-    if (_id != null) _sonuc = widget.getir(_id!);
+    if (_sinif || _id != null) _sonuc = _getir(_id);
   }
 
   @override
@@ -65,12 +84,12 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
   }
 
   void _sec(int? id) {
-    if (id == null) return;
+    if (!_sinif && id == null) return;
     setState(() {
       _filtreler.clear();
       _aralik = null;
       _id = id;
-      _sonuc = widget.getir(id);
+      _sonuc = _getir(id);
     });
   }
 
@@ -104,8 +123,10 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
   }
 
   Future<void> _pdf(List<OgrenciGorusu> liste) async {
-    final id = _id!;
-    final o = widget.ogrenciler.firstWhere((v) => v['OgrenciId'] == id);
+    final id = _id;
+    final o = _sinif
+        ? null
+        : widget.ogrenciler.firstWhere((v) => v['OgrenciId'] == id);
     setState(() => _aktariliyor = true);
     try {
       final rapor = OgretmenGorusRaporu(
@@ -114,9 +135,10 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
         yil: liste.first.yil,
         toplanti: liste.first.toplantiId == liste.last.toplantiId
             ? liste.first.baslik
-            : 'Öğrenci görüş geçmişi',
+            : _baslik,
         ogrenciler: [
-          {'id': id, 'no': o['OkulNo'], 'ad': "${o['Ad']} ${o['Soyad']}"},
+          if (o != null)
+            {'id': id, 'no': o['OkulNo'], 'ad': "${o['Ad']} ${o['Soyad']}"},
         ],
         yanitlar: [
           for (final (i, g) in liste.indexed)
@@ -130,18 +152,21 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
                 ].join(' • '),
               'ogretmen': g.ogretmen,
               'ders': g.ders,
-              'ogrenciler': {'$id': g.gorus},
+              if (_sinif)
+                'sinifGorusu': g.gorus
+              else
+                'ogrenciler': {'$id': g.gorus},
             },
         ],
       );
       final bytes = await rapor.pdf(
         secilenler: liste.asMap().keys.toSet(),
-        sinifGorusleri: false,
-        ogrenciGorusleri: true,
-        ogrenciId: '$id',
+        sinifGorusleri: _sinif,
+        ogrenciGorusleri: !_sinif,
+        ogrenciId: id?.toString(),
         gecmis: true,
       );
-      final guncel = (await widget.getir(id)).where(_uygun).toList();
+      final guncel = (await _getir(id)).where(_uygun).toList();
       if (!mounted || _kilitli || id != _id) return;
       if (guncel.length != liste.length ||
           liste.indexed.any((e) => e.$2 != guncel[e.$1])) {
@@ -150,7 +175,7 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
       }
       final path = await FilePicker.platform.saveFile(
         dialogTitle: 'Görüş geçmişini kaydet',
-        fileName: 'Gorus_Gecmisi_$id.pdf',
+        fileName: _sinif ? 'Sinif_Gorus_Gecmisi.pdf' : 'Gorus_Gecmisi_$id.pdf',
         type: FileType.custom,
         allowedExtensions: ['pdf'],
         bytes: bytes,
@@ -273,39 +298,42 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
         o['OgrenciId'] as int: "${o['OkulNo']} • ${o['Ad']} ${o['Soyad']}",
     };
     return Scaffold(
-      appBar: const ModulUstBar(
-        kompakt: true,
-        title: Text('Öğrenci görüş geçmişi'),
-      ),
+      appBar: ModulUstBar(kompakt: true, title: Text(_baslik)),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              DropdownButtonFormField<int>(
-                initialValue: _id,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Öğrenci',
-                  border: OutlineInputBorder(),
+              if (_sinif)
+                Text(
+                  widget.sinif!,
+                  style: Theme.of(context).textTheme.titleMedium,
+                )
+              else
+                DropdownButtonFormField<int>(
+                  initialValue: _id,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Öğrenci',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    for (final o in ogrenciler.entries)
+                      DropdownMenuItem(
+                        value: o.key,
+                        child: Text(o.value, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: _aktariliyor ? null : _sec,
                 ),
-                items: [
-                  for (final o in ogrenciler.entries)
-                    DropdownMenuItem(
-                      value: o.key,
-                      child: Text(o.value, overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: _aktariliyor ? null : _sec,
-              ),
               if (!widget.hassasOnay)
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
                   child: Text('Hassas toplantılar gizli.'),
                 ),
               Expanded(
-                child: _id == null
+                child: !_sinif && _id == null
                     ? Center(
                         child: Text(
                           ogrenciler.isEmpty
@@ -335,8 +363,12 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
                           }
                           final tum = snapshot.requireData;
                           if (tum.isEmpty) {
-                            return const Center(
-                              child: Text('Kayıtlı öğrenci görüşü bulunamadı.'),
+                            return Center(
+                              child: Text(
+                                _sinif
+                                    ? 'Kayıtlı sınıf görüşü bulunamadı.'
+                                    : 'Kayıtlı öğrenci görüşü bulunamadı.',
+                              ),
                             );
                           }
                           final liste = tum.where(_uygun).toList();

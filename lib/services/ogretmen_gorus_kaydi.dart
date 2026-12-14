@@ -56,7 +56,7 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
   Future<Map<String, Map>> _gecmisFormlari(
     DatabaseExecutor tx,
     List<String> keys,
-    int ogrenciId,
+    int? ogrenciId,
   ) async {
     final formlar = <String, Map>{};
     if (keys.isEmpty) return formlar;
@@ -68,10 +68,10 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
           SELECT Anahtar, json_extract(Deger, '\$.yanitlar') AS Yanitlar
           FROM UygulamaAyarlari WHERE Anahtar IN (${List.filled(grup.length, '?').join(',')})
             AND json_extract(Deger, '\$.istek.kapsam')=Anahtar
-            AND EXISTS (SELECT 1 FROM json_each(Deger,'\$.istek.ogrenciler') o
-              WHERE json_extract(o.value,'\$.id')=?)
+            AND (? IS NULL OR EXISTS (SELECT 1 FROM json_each(Deger,'\$.istek.ogrenciler') o
+              WHERE json_extract(o.value,'\$.id')=?))
         ''',
-          [...grup, ogrenciId],
+          [...grup, ogrenciId, ogrenciId],
         );
         for (final row in rows) {
           formlar[row['Anahtar'] as String] = {
@@ -97,7 +97,10 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
         final form = jsonDecode(rows.single['Deger'] as String) as Map;
         final istek = form['istek'] as Map;
         if (istek['kapsam'] == key &&
-            (istek['ogrenciler'] as List).any((o) => o['id'] == ogrenciId)) {
+            (ogrenciId == null ||
+                (istek['ogrenciler'] as List).any(
+                  (o) => o['id'] == ogrenciId,
+                ))) {
           formlar[key] = {'yanitlar': form['yanitlar']};
         }
       }
@@ -110,11 +113,30 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
     int atama,
     int ogrenciId, {
     bool hassasOnay = false,
-  }) async {
+  }) => _gorusGecmisi(b, atama, ogrenciId, hassasOnay);
+
+  Future<List<OgrenciGorusu>> sinifGorusGecmisi(
+    BireyselRehberlikBaglami b,
+    int atama, {
+    bool hassasOnay = false,
+  }) => _gorusGecmisi(b, atama, null, hassasOnay);
+
+  Future<List<OgrenciGorusu>> _gorusGecmisi(
+    BireyselRehberlikBaglami b,
+    int atama,
+    int? ogrenciId,
+    bool hassasOnay,
+  ) async {
     final db = await _db();
     return db.transaction((tx) async {
       final a = await _atama(tx, b, atama);
-      await _ogrenciKontrol(tx, a, ogrenciId);
+      if (ogrenciId != null) await _ogrenciKontrol(tx, a, ogrenciId);
+      // Aynı adlı başka bir şubenin veya başka bir yılın görüşlerini karıştırma.
+      final kapsam = ogrenciId == null
+          ? 'a.SinifSubeId=? AND a.EgitimOgretimYili=?'
+          : '''EXISTS (SELECT 1 FROM OgrenciSinifKayit o
+            WHERE o.OgrenciId=? AND o.SinifSubeId=a.SinifSubeId
+              AND o.EgitimOgretimYili=a.EgitimOgretimYili)''';
       final toplantilar = await tx.rawQuery(
         '''
         SELECT k.Id,k.AtamaId,k.Baslik,k.Tarih,a.EgitimOgretimYili,s.SinifKodu
@@ -124,12 +146,19 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
           AND s.EgitimOgretimYili=a.EgitimOgretimYili
         WHERE k.Tur='Toplanti' AND a.OkulId=? AND a.OgretmenProfilId=?
           AND (k.Hassas=0 OR ?=1)
-          AND EXISTS (SELECT 1 FROM OgrenciSinifKayit o
-            WHERE o.OgrenciId=? AND o.SinifSubeId=a.SinifSubeId
-              AND o.EgitimOgretimYili=a.EgitimOgretimYili)
+          AND $kapsam
         ORDER BY a.EgitimOgretimYili DESC,k.Tarih DESC,k.Id DESC
       ''',
-        [b.okulId, b.ogretmenProfilId, hassasOnay ? 1 : 0, ogrenciId],
+        [
+          b.okulId,
+          b.ogretmenProfilId,
+          hassasOnay ? 1 : 0,
+          if (ogrenciId == null) ...[
+            a['SinifSubeId'],
+            a['EgitimOgretimYili'],
+          ] else
+            ogrenciId,
+        ],
       );
       final sonuc = <OgrenciGorusu>[];
       final keys = {
@@ -156,7 +185,9 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
             if (y['responseId'] is String) y['responseId'] as String: y,
         };
         for (final y in yanitlar.values) {
-          final metin = (y['ogrenciler'] as Map?)?['$ogrenciId'];
+          final metin = ogrenciId == null
+              ? y['sinifGorusu']
+              : (y['ogrenciler'] as Map?)?['$ogrenciId'];
           if (metin is! String || metin.trim().isEmpty) continue;
           sonuc.add((
             toplantiId: id,

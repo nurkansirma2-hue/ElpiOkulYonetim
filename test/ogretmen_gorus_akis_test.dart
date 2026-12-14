@@ -319,6 +319,109 @@ void main() {
     },
   );
 
+  test(
+    'sınıf geçmişi yalnız yetkili toplantıların genel görüşlerini içerir',
+    () async {
+      final ilk = toplanti;
+      for (var i = 1; i <= 2; i++) {
+        if (i == 2) {
+          toplanti = await s.kayitKaydet(
+            b,
+            1,
+            tur: 'Toplanti',
+            baslik: 'İkinci kurul',
+            icerik: {},
+          );
+        }
+        final rid = '$i' * 32;
+        await s.ogretmenGorusIstegiKaydet(
+          b,
+          1,
+          toplanti,
+          hesap: 'test@okul.com',
+          istek: {...istek(), 'requestId': rid},
+        );
+        await s.ogretmenGorusSonucKaydet(
+          b,
+          1,
+          toplanti,
+          hesap: 'test@okul.com',
+          requestId: rid,
+          sonuc: {...sonuc(rid), 'formId': 'form_$i'},
+        );
+        await s.ogretmenGorusYonet(
+          b,
+          1,
+          toplanti,
+          requestId: rid,
+          formId: 'form_$i',
+          yanitlar: [
+            {
+              'responseId': 'a',
+              'ogretmen': 'Ali',
+              'ders': 'Matematik',
+              'sinifGorusu': 'Genel $i',
+              'ogrenciler': {'1': 'Özel'},
+            },
+            {
+              'responseId': 'b',
+              'sinifGorusu': '  ',
+              'ogrenciler': {'1': 'Bireysel'},
+            },
+          ],
+        );
+      }
+      expect((await s.sinifGorusGecmisi(b, 1)).map((g) => g.gorus), [
+        'Genel 2',
+        'Genel 1',
+      ]);
+      expect(await s.sinifGorusGecmisi(b, 2), isEmpty);
+      await db.update(
+        'RehberlikKayit',
+        {'Hassas': 1},
+        where: 'Id=?',
+        whereArgs: [ilk],
+      );
+      expect((await s.sinifGorusGecmisi(b, 1)).single.gorus, 'Genel 2');
+      expect(await s.sinifGorusGecmisi(b, 1, hassasOnay: true), hasLength(2));
+      await expectLater(s.sinifGorusGecmisi(b, 999), throwsStateError);
+    },
+  );
+
+  testWidgets('dar ekranda sınıf geçmişi öğrenci seçmeden açılır', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OgrenciGorusGecmisiScreen.sinif(
+          okul: 'Okul',
+          sinif: '9-A • 2026-2027',
+          toplantiId: 1,
+          hassasOnay: false,
+          sinifGetir: () async => [
+            (
+              toplantiId: 1,
+              baslik: 'Kurul',
+              tarih: '',
+              yil: '2026-2027',
+              sinif: '9-A',
+              ogretmen: 'Ali',
+              ders: 'Matematik',
+              gorus: 'Sınıf katılımı iyi',
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButton<int>), findsNothing);
+    expect(find.text('Sınıf katılımı iyi'), findsOneWidget);
+    expect(find.textContaining('Bu toplantı'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('öğrenci değişince önceki görüş ekrandan kalkar', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

@@ -29,6 +29,31 @@ class _KaydetSecici extends FilePicker {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FilePicker.platform = _KaydetSecici(''));
+  test('sınıf geçmişi PDF öğrenci listesine ihtiyaç duymaz', () async {
+    final rapor = OgretmenGorusRaporu(
+      okul: 'Okul',
+      sinif: '9-A',
+      yil: '2026-2027',
+      toplanti: 'Sınıf görüş geçmişi',
+      ogrenciler: [],
+      yanitlar: [
+        for (final i in [2, 1])
+          {
+            'toplanti': 'Kurul $i',
+            'ogretmen': 'Ali',
+            'ders': 'Matematik',
+            'sinifGorusu': 'Genel $i',
+          },
+      ],
+    );
+    final bytes = await rapor.pdf(
+      secilenler: {0, 1},
+      sinifGorusleri: true,
+      ogrenciGorusleri: false,
+      gecmis: true,
+    );
+    expect(ascii.decode(bytes.take(4).toList()), '%PDF');
+  });
   test('geçmiş PDF yalnız seçilen öğrenci ve toplantılarla üretilir', () async {
     final r = OgretmenGorusRaporu(
       okul: 'Okul',

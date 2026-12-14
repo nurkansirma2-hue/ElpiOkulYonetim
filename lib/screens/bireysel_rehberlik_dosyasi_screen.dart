@@ -461,6 +461,25 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
               icon: const Icon(Icons.history),
               label: const Text('Öğrenci görüş geçmişi'),
             ),
+            TextButton.icon(
+              onPressed: _islem || gizli
+                  ? null
+                  : () => _ac(
+                      OgrenciGorusGecmisiScreen.sinif(
+                        okul: widget.baglam.okulAdi,
+                        sinif: '$_sinif • ${widget.atama['EgitimOgretimYili']}',
+                        toplantiId: k['Id'] as int,
+                        hassasOnay: _hassas,
+                        sinifGetir: () => widget.service.sinifGorusGecmisi(
+                          widget.baglam,
+                          _id,
+                          hassasOnay: _hassas,
+                        ),
+                      ),
+                    ),
+              icon: const Icon(Icons.groups_outlined),
+              label: const Text('Sınıf görüş geçmişi'),
+            ),
           ],
         ),
       ),

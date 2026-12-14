@@ -277,7 +277,17 @@ class OgretmenGorusRaporu {
         // Başlık içerikte bir kez yer alır; sonraki sayfalarda tekrarlanmaz.
         build: (_) => [
           raporBaslik(),
-          if (ogretmenDuzeni)
+          if (gecmis && ogretmenDuzeni && sinifGorusleri && !ogrenciGorusleri)
+            for (final y in rows) ...[
+              if (metin(y['toplanti']).isNotEmpty) baslik(metin(y['toplanti'])),
+              pw.Text(
+                ogretmenDers(y),
+                style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+              ),
+              ...paragraflar(metin(y['sinifGorusu'])),
+              pw.SizedBox(height: 8),
+            ]
+          else if (ogretmenDuzeni)
             for (final grup in gruplar.values) ...[
               baslik(metin(grup.first['ogretmen'])),
               for (final y in grup) ...[
