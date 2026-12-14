@@ -41,6 +41,23 @@ class OgretmenGorusRaporu {
 
   static String _turkce(String s) =>
       s.trim().replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase();
+  // Yalnız rapor başlığını biçimlendir; saklanan metni değiştirme.
+  static String _baslikMetni(String value) {
+    final kelimeler = value.trim().split(RegExp(r'\s+'));
+    return kelimeler.asMap().entries.map((entry) {
+      final kelime = entry.value;
+      // 9-C, 9C ve yıl gibi kod ve sayıları olduğu gibi koru.
+      if (kelime.isEmpty || RegExp(r'\d').hasMatch(kelime)) return kelime;
+      final kucuk = _turkce(kelime);
+      if (entry.key > 0 &&
+          const {'ve', 'ile', 'veya', 'ya', 'da', 'de'}.contains(kucuk)) {
+        return kucuk;
+      }
+      final ilk = kucuk[0] == 'i' ? 'İ' : kucuk[0].toUpperCase();
+      return '$ilk${kucuk.substring(1)}';
+    }).join(' ');
+  }
+
   static int _karsilastir(String a, String b) {
     const alfabe = 'abcçdefgğhıijklmnoöprsştuüvyz';
     final x = _turkce(a).runes.toList(), y = _turkce(b).runes.toList();
@@ -123,15 +140,38 @@ class OgretmenGorusRaporu {
       await rootBundle.load('assets/fonts/NotoSans-Bold.ttf'),
     );
     final belge = pw.Document();
-    const mavi = PdfColor.fromInt(0xff17477a);
+    const siyah = PdfColors.black;
+    final raporBaslikStili = pw.TextStyle(
+      fontSize: 11,
+      color: siyah,
+      fontWeight: pw.FontWeight.bold,
+    );
+    pw.Widget raporBaslik() => pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        for (final satir in [
+          _baslikMetni(okul),
+          'Öğretmen Görüşleri Raporu',
+          '$sinif • $yil • ${_baslikMetni(toplanti)}',
+        ])
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 3),
+            child: pw.Text(
+              satir,
+              textAlign: pw.TextAlign.center,
+              style: raporBaslikStili,
+            ),
+          ),
+        pw.Divider(color: siyah),
+      ],
+    );
     pw.Widget baslik(String s) => pw.Container(
       width: double.infinity,
       margin: const pw.EdgeInsets.only(top: 12, bottom: 8),
       padding: const pw.EdgeInsets.all(7),
-      color: const PdfColor.fromInt(0xffe5eef8),
       child: pw.Text(
         s,
-        style: pw.TextStyle(color: mavi, fontWeight: pw.FontWeight.bold),
+        style: pw.TextStyle(color: siyah, fontWeight: pw.FontWeight.bold),
       ),
     );
     // Her paragraf bağımsız bir sayfa öğesi; uzun tek yanıt sayfayı aşamaz.
@@ -190,7 +230,7 @@ class OgretmenGorusRaporu {
       ),
     );
     pw.Widget tablo(Map y) => pw.Table(
-      border: pw.TableBorder.all(color: PdfColors.blueGrey200, width: .5),
+      border: pw.TableBorder.all(color: siyah, width: .5),
       columnWidths: {
         0: const pw.FlexColumnWidth(1),
         1: const pw.FlexColumnWidth(2.3),
@@ -198,9 +238,6 @@ class OgretmenGorusRaporu {
       children: [
         pw.TableRow(
           repeat: true,
-          decoration: const pw.BoxDecoration(
-            color: PdfColor.fromInt(0xffe5eef8),
-          ),
           children: [
             hucre('Öğrenci', kalin: true),
             hucre('Görüş', kalin: true),
@@ -234,47 +271,9 @@ class OgretmenGorusRaporu {
         margin: const pw.EdgeInsets.all(36),
         maxPages: 500,
         theme: pw.ThemeData.withFont(base: normal, bold: kalin),
-        header: (_) => pw.Column(
-          children: [
-            pw.Text(
-              'ÖĞRETMEN GÖRÜŞLERİ RAPORU',
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(
-                fontSize: 17,
-                color: mavi,
-                fontWeight: pw.FontWeight.bold,
-              ),
-            ),
-            pw.Text(
-              '$sinif • $yil • $toplanti',
-              textAlign: pw.TextAlign.center,
-              style: const pw.TextStyle(fontSize: 10),
-            ),
-            pw.SizedBox(height: 6),
-            pw.Divider(color: mavi),
-          ],
-        ),
-        footer: (c) => pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            pw.Text(
-              'Gizli • Rehberlik amacıyla kullanım',
-              style: const pw.TextStyle(fontSize: 8),
-            ),
-            pw.Text(
-              'Sayfa ${c.pageNumber} / ${c.pagesCount}',
-              style: const pw.TextStyle(fontSize: 8),
-            ),
-          ],
-        ),
+        // Başlık içerikte bir kez yer alır; sonraki sayfalarda tekrarlanmaz.
         build: (_) => [
-          pw.Text(okul, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-          pw.Text(
-            ogretmenDuzeni
-                ? 'Öğretmene göre • ${gruplar.length} öğretmen'
-                : 'Öğrenciye göre görüş raporu',
-            style: const pw.TextStyle(fontSize: 9),
-          ),
+          raporBaslik(),
           if (ogretmenDuzeni)
             for (final grup in gruplar.values) ...[
               baslik(metin(grup.first['ogretmen'])),
@@ -290,7 +289,7 @@ class OgretmenGorusRaporu {
                 if (sinifGorusleri && metin(y['sinifGorusu']).isNotEmpty) ...[
                   pw.Text(
                     'Sınıf görüşü',
-                    style: const pw.TextStyle(fontSize: 9, color: mavi),
+                    style: const pw.TextStyle(fontSize: 9, color: siyah),
                   ),
                   ...paragraflar(metin(y['sinifGorusu'])),
                 ],
