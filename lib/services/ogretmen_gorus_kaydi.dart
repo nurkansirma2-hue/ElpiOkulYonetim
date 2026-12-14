@@ -51,8 +51,60 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
     };
   }
 
-  // Tek kaynak formun son eşitlenen yanıtlarıdır. Fotoğraflı formları
-  // bellekte biriktirmeden her toplantıdan yalnız ilgili görüşleri al.
+  // Desteklenen SQLite sürümlerinde fotoğrafları Dart'a taşımadan oku.
+  // JSON işlevleri olmayan eski cihazlarda aynı anahtarları tek tek oku.
+  Future<Map<String, Map>> _gecmisFormlari(
+    DatabaseExecutor tx,
+    List<String> keys,
+    int ogrenciId,
+  ) async {
+    final formlar = <String, Map>{};
+    if (keys.isEmpty) return formlar;
+    try {
+      for (var i = 0; i < keys.length; i += 200) {
+        final grup = keys.sublist(i, min(i + 200, keys.length));
+        final rows = await tx.rawQuery(
+          '''
+          SELECT Anahtar, json_extract(Deger, '\$.yanitlar') AS Yanitlar
+          FROM UygulamaAyarlari WHERE Anahtar IN (${List.filled(grup.length, '?').join(',')})
+            AND json_extract(Deger, '\$.istek.kapsam')=Anahtar
+            AND EXISTS (SELECT 1 FROM json_each(Deger,'\$.istek.ogrenciler') o
+              WHERE json_extract(o.value,'\$.id')=?)
+        ''',
+          [...grup, ogrenciId],
+        );
+        for (final row in rows) {
+          formlar[row['Anahtar'] as String] = {
+            'yanitlar': jsonDecode(row['Yanitlar'] as String? ?? '[]'),
+          };
+        }
+      }
+    } on DatabaseException catch (e) {
+      if (!RegExp(
+        r'no such (function|table): json_',
+        caseSensitive: false,
+      ).hasMatch(e.toString())) {
+        rethrow;
+      }
+      for (final key in keys) {
+        final rows = await tx.query(
+          'UygulamaAyarlari',
+          columns: ['Deger'],
+          where: 'Anahtar=?',
+          whereArgs: [key],
+        );
+        if (rows.isEmpty) continue;
+        final form = jsonDecode(rows.single['Deger'] as String) as Map;
+        final istek = form['istek'] as Map;
+        if (istek['kapsam'] == key &&
+            (istek['ogrenciler'] as List).any((o) => o['id'] == ogrenciId)) {
+          formlar[key] = {'yanitlar': form['yanitlar']};
+        }
+      }
+    }
+    return formlar;
+  }
+
   Future<List<OgrenciGorusu>> ogrenciGorusGecmisi(
     BireyselRehberlikBaglami b,
     int atama,
@@ -80,23 +132,25 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
         [b.okulId, b.ogretmenProfilId, hassasOnay ? 1 : 0, ogrenciId],
       );
       final sonuc = <OgrenciGorusu>[];
+      final keys = {
+        for (final k in toplantilar)
+          k['Id']: _gorusAnahtari(
+            b,
+            k['AtamaId'] as int,
+            k['Id'] as int,
+            yil: k['EgitimOgretimYili'] as String,
+          ),
+      };
+      final formlar = await _gecmisFormlari(
+        tx,
+        keys.values.toList(),
+        ogrenciId,
+      );
       for (final k in toplantilar) {
         final id = k['Id'] as int;
         final yil = k['EgitimOgretimYili'] as String;
-        final key = _gorusAnahtari(b, k['AtamaId'] as int, id, yil: yil);
-        final rows = await tx.query(
-          'UygulamaAyarlari',
-          columns: ['Deger'],
-          where: 'Anahtar=?',
-          whereArgs: [key],
-        );
-        if (rows.isEmpty) continue;
-        final form = jsonDecode(rows.single['Deger'] as String) as Map;
-        final istek = form['istek'] as Map;
-        if (istek['kapsam'] != key ||
-            !(istek['ogrenciler'] as List).any((o) => o['id'] == ogrenciId)) {
-          continue;
-        }
+        final form = formlar[keys[id]];
+        if (form == null) continue;
         final yanitlar = <String, Map>{
           for (final y in (form['yanitlar'] as List? ?? []).whereType<Map>())
             if (y['responseId'] is String) y['responseId'] as String: y,
@@ -371,22 +425,28 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
             .cast<String>()
             .toSet();
         if (silinenId != null) silinen.add(silinenId);
-        final gelen =
-            yanitlar ??
-            (v['yanitlar'] as List? ?? [])
-                .cast<Map>()
-                .map((y) => Map<String, dynamic>.from(y))
-                .toList();
-        if (gelen.any((y) => y['responseId'] is! String) ||
-            jsonEncode(gelen).length > 8000000) {
-          throw StateError('Yanıt verisi geçersiz veya çok büyük.');
+        if (yanitlar != null || silinenId != null) {
+          final birlesik = gorusleriBirlestir(
+            onceki: (v['yanitlar'] as List? ?? []).cast<Map>(),
+            gelen: yanitlar ?? const [],
+            silinen: silinen,
+            ogrenciler: {
+              for (final o in v['istek']['ogrenciler'] as List) '${o['id']}',
+            },
+          );
+          if (jsonEncode(birlesik).length > 8000000) {
+            throw StateError('Yanıt verisi çok büyük.');
+          }
+          v['yanitlar'] = birlesik;
+          if (silinenId != null) v['silinenYanitlar'] = silinen.toList();
         }
-        v['yanitlar'] = gelen
-            .where((y) => !silinen.contains(y['responseId']))
-            .toList();
-        v['silinenYanitlar'] = silinen.toList();
+        final simdi = DateTime.now().toIso8601String();
+        final ayni =
+            yanitlar != null &&
+            islem == null &&
+            jsonEncode(v) == rows.single['Deger'];
         if (yanitlar != null) {
-          v['sonEsitleme'] = DateTime.now().toIso8601String();
+          v['sonEsitleme'] = simdi;
         }
         final m = Map<String, dynamic>.from(v['yonetim'] as Map? ?? {});
         if (islem != null) {
@@ -413,13 +473,10 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
               throw ArgumentError('Durum işlemi geçersiz.');
           }
         }
-        v['yonetim'] = m;
+        if (islem != null) v['yonetim'] = m;
         await tx.update(
           'UygulamaAyarlari',
-          {
-            'Deger': jsonEncode(v),
-            'GuncellemeTarihi': DateTime.now().toIso8601String(),
-          },
+          {'Deger': jsonEncode(v), if (!ayni) 'GuncellemeTarihi': simdi},
           where: 'Anahtar=?',
           whereArgs: [key],
         );

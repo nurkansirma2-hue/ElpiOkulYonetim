@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import '../services/ogretmen_gorus_rapor_service.dart';
 import '../services/bireysel_rehberlik_service.dart';
 import '../widgets/modul_ust_bar.dart';
 
@@ -6,6 +9,7 @@ class OgrenciGorusGecmisiScreen extends StatefulWidget {
   const OgrenciGorusGecmisiScreen({
     super.key,
     required this.ogrenciler,
+    required this.okul,
     required this.getir,
     required this.hassasOnay,
     this.ogrenciId,
@@ -13,6 +17,7 @@ class OgrenciGorusGecmisiScreen extends StatefulWidget {
   });
 
   final List<Map<String, Object?>> ogrenciler;
+  final String okul;
   final Future<List<OgrenciGorusu>> Function(int) getir;
   final bool hassasOnay;
   final int? ogrenciId, toplantiId;
@@ -26,6 +31,9 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
   int? _id;
   Future<List<OgrenciGorusu>>? _sonuc;
   bool _kilitli = false;
+  bool _aktariliyor = false;
+  final _filtreler = <String, String>{};
+  DateTimeRange? _aralik;
 
   @override
   void initState() {
@@ -59,10 +67,203 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
   void _sec(int? id) {
     if (id == null) return;
     setState(() {
+      _filtreler.clear();
+      _aralik = null;
       _id = id;
       _sonuc = widget.getir(id);
     });
   }
+
+  String _donem(OgrenciGorusu g) {
+    final m = RegExp(
+      r'\b([12])\s*\.?\s*dönem',
+      caseSensitive: false,
+    ).firstMatch(g.baslik);
+    return m == null ? 'Belirtilmemiş' : '${m[1]}. Dönem';
+  }
+
+  final _alanlar = <String, String Function(OgrenciGorusu)>{
+    'Yıl': (g) => g.yil,
+    'Toplantı': (g) => '#${g.toplantiId} • ${g.baslik}',
+    'Ders': (g) => g.ders,
+    'Öğretmen': (g) => g.ogretmen,
+  };
+
+  bool _uygun(OgrenciGorusu g) {
+    for (final f in _filtreler.entries) {
+      if ((f.key == 'Dönem' ? _donem(g) : _alanlar[f.key]!(g)) != f.value) {
+        return false;
+      }
+    }
+    final aralik = _aralik;
+    if (aralik == null) return true;
+    final tarih = DateTime.tryParse(g.tarih);
+    return tarih != null &&
+        !tarih.isBefore(aralik.start) &&
+        !tarih.isAfter(aralik.end);
+  }
+
+  Future<void> _pdf(List<OgrenciGorusu> liste) async {
+    final id = _id!;
+    final o = widget.ogrenciler.firstWhere((v) => v['OgrenciId'] == id);
+    setState(() => _aktariliyor = true);
+    try {
+      final rapor = OgretmenGorusRaporu(
+        okul: widget.okul,
+        sinif: liste.first.sinif,
+        yil: liste.first.yil,
+        toplanti: liste.first.toplantiId == liste.last.toplantiId
+            ? liste.first.baslik
+            : 'Öğrenci görüş geçmişi',
+        ogrenciler: [
+          {'id': id, 'no': o['OkulNo'], 'ad': "${o['Ad']} ${o['Soyad']}"},
+        ],
+        yanitlar: [
+          for (final (i, g) in liste.indexed)
+            {
+              if (i == 0 || liste[i - 1].toplantiId != g.toplantiId)
+                'toplanti': [
+                  g.baslik,
+                  g.yil,
+                  g.sinif,
+                  if (g.tarih.isNotEmpty) g.tarih,
+                ].join(' • '),
+              'ogretmen': g.ogretmen,
+              'ders': g.ders,
+              'ogrenciler': {'$id': g.gorus},
+            },
+        ],
+      );
+      final bytes = await rapor.pdf(
+        secilenler: liste.asMap().keys.toSet(),
+        sinifGorusleri: false,
+        ogrenciGorusleri: true,
+        ogrenciId: '$id',
+        gecmis: true,
+      );
+      final guncel = (await widget.getir(id)).where(_uygun).toList();
+      if (!mounted || _kilitli || id != _id) return;
+      if (guncel.length != liste.length ||
+          liste.indexed.any((e) => e.$2 != guncel[e.$1])) {
+        _sec(id);
+        throw StateError('Görüşler değişti.');
+      }
+      final path = await FilePicker.platform.saveFile(
+        dialogTitle: 'Görüş geçmişini kaydet',
+        fileName: 'Gorus_Gecmisi_$id.pdf',
+        type: FileType.custom,
+        allowedExtensions: ['pdf'],
+        bytes: bytes,
+      );
+      if (path != null &&
+          (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+        if (!mounted || _kilitli) return;
+        await File(path).writeAsBytes(bytes, flush: true);
+      }
+      if (path != null && mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('PDF kaydedildi.')));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'PDF kaydedilemedi. Görüşleri kontrol edip yeniden deneyin.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _aktariliyor = false);
+    }
+  }
+
+  Widget _araclar(List<OgrenciGorusu> tum, List<OgrenciGorusu> liste) => Row(
+    children: [
+      Expanded(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final alan in {..._alanlar, 'Dönem': _donem}.entries)
+                PopupMenuButton<String>(
+                  enabled: !_aktariliyor,
+                  tooltip: alan.key,
+                  onSelected: (v) => setState(() {
+                    if (v.isEmpty) {
+                      _filtreler.remove(alan.key);
+                    } else {
+                      _filtreler[alan.key] = v;
+                    }
+                  }),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: '', child: Text('Tümü')),
+                    for (final v
+                        in tum
+                            .map(alan.value)
+                            .where((v) => v.isNotEmpty)
+                            .toSet())
+                      PopupMenuItem(value: v, child: Text(v)),
+                  ],
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Chip(
+                      label: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 170),
+                        child: Text(
+                          _filtreler[alan.key] ?? alan.key,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      avatar: const Icon(Icons.arrow_drop_down),
+                    ),
+                  ),
+                ),
+              TextButton.icon(
+                icon: const Icon(Icons.date_range),
+                label: Text(
+                  _aralik == null
+                      ? 'Tarih aralığı'
+                      : '${MaterialLocalizations.of(context).formatCompactDate(_aralik!.start)} – ${MaterialLocalizations.of(context).formatCompactDate(_aralik!.end)}',
+                ),
+                onPressed: _aktariliyor
+                    ? null
+                    : () async {
+                        final secim = await showDateRangePicker(
+                          context: context,
+                          firstDate: DateTime(1900),
+                          lastDate: DateTime(2200),
+                          initialDateRange: _aralik,
+                        );
+                        if (mounted && secim != null) {
+                          setState(() => _aralik = secim);
+                        }
+                      },
+              ),
+            ],
+          ),
+        ),
+      ),
+      if (_filtreler.isNotEmpty || _aralik != null)
+        IconButton(
+          tooltip: 'Filtreleri temizle',
+          onPressed: _aktariliyor
+              ? null
+              : () => setState(() {
+                  _filtreler.clear();
+                  _aralik = null;
+                }),
+          icon: const Icon(Icons.filter_alt_off),
+        ),
+      IconButton(
+        tooltip: 'Filtrelenen görüşleri PDF kaydet',
+        onPressed: _aktariliyor || liste.isEmpty ? null : () => _pdf(liste),
+        icon: const Icon(Icons.picture_as_pdf_outlined),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -96,7 +297,7 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
                       child: Text(o.value, overflow: TextOverflow.ellipsis),
                     ),
                 ],
-                onChanged: _sec,
+                onChanged: _aktariliyor ? null : _sec,
               ),
               if (!widget.hassasOnay)
                 const Padding(
@@ -132,67 +333,96 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
                               child: CircularProgressIndicator(),
                             );
                           }
-                          final liste = snapshot.requireData;
-                          if (liste.isEmpty) {
+                          final tum = snapshot.requireData;
+                          if (tum.isEmpty) {
                             return const Center(
                               child: Text('Kayıtlı öğrenci görüşü bulunamadı.'),
                             );
                           }
-                          return ListView.builder(
-                            key: ValueKey(_id),
-                            itemCount: liste.length,
-                            itemBuilder: (context, i) {
-                              final g = liste[i];
-                              final tema = Theme.of(context);
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (i == 0 ||
-                                      liste[i - 1].toplantiId !=
-                                          g.toplantiId) ...[
-                                    const SizedBox(height: 20),
-                                    Text(
-                                      g.baslik,
-                                      style: tema.textTheme.titleMedium,
-                                    ),
-                                    Text(
-                                      [
-                                        if (g.toplantiId == widget.toplantiId)
-                                          'Bu toplantı',
-                                        g.yil,
-                                        g.sinif,
-                                        if (g.tarih.isNotEmpty) g.tarih,
-                                      ].join(' • '),
-                                      style: tema.textTheme.bodySmall,
-                                    ),
-                                    const SizedBox(height: 6),
-                                  ],
-                                  Card(
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(14),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            [g.ders, g.ogretmen]
-                                                .where((v) => v.isNotEmpty)
-                                                .join(' • '),
-                                            style: tema.textTheme.titleSmall
-                                                ?.copyWith(
-                                                  color:
-                                                      tema.colorScheme.primary,
+                          final liste = tum.where(_uygun).toList();
+                          return Column(
+                            children: [
+                              _araclar(tum, liste),
+                              Expanded(
+                                child: liste.isEmpty
+                                    ? const Center(
+                                        child: Text(
+                                          'Filtrelere uygun görüş yok.',
+                                        ),
+                                      )
+                                    : ListView.builder(
+                                        key: ValueKey(_id),
+                                        itemCount: liste.length,
+                                        itemBuilder: (context, i) {
+                                          final g = liste[i];
+                                          final tema = Theme.of(context);
+                                          return Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              if (i == 0 ||
+                                                  liste[i - 1].toplantiId !=
+                                                      g.toplantiId) ...[
+                                                const SizedBox(height: 20),
+                                                Text(
+                                                  g.baslik,
+                                                  style: tema
+                                                      .textTheme
+                                                      .titleMedium,
                                                 ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(g.gorus),
-                                        ],
+                                                Text(
+                                                  [
+                                                    if (g.toplantiId ==
+                                                        widget.toplantiId)
+                                                      'Bu toplantı',
+                                                    g.yil,
+                                                    g.sinif,
+                                                    if (g.tarih.isNotEmpty)
+                                                      g.tarih,
+                                                  ].join(' • '),
+                                                  style:
+                                                      tema.textTheme.bodySmall,
+                                                ),
+                                                const SizedBox(height: 6),
+                                              ],
+                                              Card(
+                                                child: Padding(
+                                                  padding: const EdgeInsets.all(
+                                                    14,
+                                                  ),
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        [g.ders, g.ogretmen]
+                                                            .where(
+                                                              (v) =>
+                                                                  v.isNotEmpty,
+                                                            )
+                                                            .join(' • '),
+                                                        style: tema
+                                                            .textTheme
+                                                            .titleSmall
+                                                            ?.copyWith(
+                                                              color: tema
+                                                                  .colorScheme
+                                                                  .primary,
+                                                            ),
+                                                      ),
+                                                      const SizedBox(height: 6),
+                                                      Text(g.gorus),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          );
+                                        },
                                       ),
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
+                              ),
+                            ],
                           );
                         },
                       ),

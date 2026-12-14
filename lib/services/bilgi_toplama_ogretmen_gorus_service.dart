@@ -1,6 +1,7 @@
 import 'bireysel_bilgi_toplama_service.dart';
 import 'bireysel_rehberlik_service.dart';
 import 'ogretmen_gorus_google_service.dart';
+import 'ogretmen_gorus_esitleme.dart';
 import '../models/mesajlasma.dart';
 
 /// Ortak form modülünün fotoğraflı öğretmen görüşü şablonunu yürütür.
@@ -46,6 +47,9 @@ class BilgiToplamaOgretmenGorusService {
   final int atamaId, toplantiId;
   final bool hassasOnay;
   final OgretmenGorusGoogleService google;
+  static final _aktif = <String>{};
+  GorusSayilari? sayilar;
+  String? sonEsitleme;
 
   Future<void> _kontrol({bool yazma = false}) async {
     final b = await formlar.hazirla();
@@ -110,7 +114,7 @@ class BilgiToplamaOgretmenGorusService {
     );
   }
 
-  Future<void> _kaydiDogrula(
+  Future<Map> _kaydiDogrula(
     String requestId,
     String formId, {
     String? hesap,
@@ -130,6 +134,7 @@ class BilgiToplamaOgretmenGorusService {
         'Form, toplantı veya Google hesabı eşleşmiyor. İşlem durduruldu.',
       );
     }
+    return kayit;
   }
 
   Future<Map<String, dynamic>> yayinaHazirla(
@@ -167,8 +172,23 @@ class BilgiToplamaOgretmenGorusService {
     String requestId,
     String formId,
   ) async {
+    if (!_aktif.add(formId)) {
+      throw StateError('Bu formun yanıtları zaten güncelleniyor.');
+    }
+    try {
+      return await _esitle(token, requestId, formId);
+    } finally {
+      _aktif.remove(formId);
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _esitle(
+    String token,
+    String requestId,
+    String formId,
+  ) async {
     await _kontrol();
-    await _kaydiDogrula(requestId, formId);
+    final onceki = await _kaydiDogrula(requestId, formId);
     final yanitlar = await google.yanitlar(token, requestId, formId);
     await _kontrol();
     await kaynak.ogretmenGorusYonet(
@@ -188,6 +208,11 @@ class BilgiToplamaOgretmenGorusService {
               hassasOnay: hassasOnay,
             ))['form']
             as Map;
+    sayilar = gorusSayilari(
+      (onceki['yanitlar'] as List? ?? []).cast<Map>(),
+      (kayit['yanitlar'] as List).cast<Map>(),
+    );
+    sonEsitleme = kayit['sonEsitleme'] as String?;
     return (kayit['yanitlar'] as List)
         .map((y) => Map<String, dynamic>.from(y as Map))
         .toList();
@@ -201,6 +226,9 @@ class BilgiToplamaOgretmenGorusService {
   ) async {
     await _kontrol(yazma: true);
     await _kaydiDogrula(requestId, formId);
+    if (islem == 'Tamamla' || islem == 'Arşivle') {
+      await yanitlar(token, requestId, formId);
+    }
     if (islem == 'Aç' || islem == 'Kapat') {
       await google.yanitAliminiAyarla(token, formId, islem == 'Aç');
     }
@@ -214,6 +242,16 @@ class BilgiToplamaOgretmenGorusService {
       hassasOnay: hassasOnay,
       islem: islem,
     );
+    if (islem == 'Kapat') {
+      // Son yanıtları alırken hata olsa da Google'daki kapalı durum korunur.
+      try {
+        await yanitlar(token, requestId, formId);
+      } catch (_) {
+        throw StateError(
+          'Form kapatıldı. Son yanıtlar alınamadı. Yenile ile tekrar deneyin.',
+        );
+      }
+    }
   }
 
   Future<List<String>> yanitlariSil(

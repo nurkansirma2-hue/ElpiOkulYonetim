@@ -29,6 +29,36 @@ class _KaydetSecici extends FilePicker {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FilePicker.platform = _KaydetSecici(''));
+  test('geçmiş PDF yalnız seçilen öğrenci ve toplantılarla üretilir', () async {
+    final r = OgretmenGorusRaporu(
+      okul: 'Okul',
+      sinif: '9-A',
+      yil: '2026-2027',
+      toplanti: 'Öğrenci görüş geçmişi',
+      ogrenciler: [
+        {'id': 1, 'no': 1, 'ad': 'Deniz'},
+        {'id': 2, 'no': 2, 'ad': 'Deniz'},
+      ],
+      yanitlar: [
+        for (var i = 0; i < 3; i++)
+          {
+            'toplanti': 'Kurul $i',
+            'ogretmen': 'Ad',
+            'ders': 'Matematik',
+            'ogrenciler': {if (i != 1) '1': 'Öğrenci $i', '2': 'Diğer'},
+          },
+      ],
+    );
+    Future<Uint8List> pdf(Set<int> secim) => r.pdf(
+      secilenler: secim,
+      sinifGorusleri: false,
+      ogrenciGorusleri: true,
+      ogrenciId: '1',
+      gecmis: true,
+    );
+    expect(ascii.decode((await pdf({0, 2})).take(4).toList()), '%PDF');
+    await expectLater(pdf({1}), throwsStateError);
+  });
   test(
     'rapor anlık görüntüsü özgün yanıtı korur, öğrenci fotoğrafını taşımaz',
     () {

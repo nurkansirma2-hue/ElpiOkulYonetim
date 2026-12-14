@@ -7,6 +7,7 @@ import '../models/ogrenci_bilgi_formu.dart';
 import 'ortak_import_service.dart';
 import 'bireysel_yillik_plan_service.dart';
 import 'belge_analiz_service.dart';
+import 'ogretmen_gorus_esitleme.dart';
 
 import '../core/calisma_modu.dart';
 import '../database/local_database.dart';

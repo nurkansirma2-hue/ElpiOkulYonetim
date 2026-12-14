@@ -110,25 +110,30 @@ void main() {
     final s = OgretmenGorusGoogleService(
       client: MockClient((r) async {
         final body = jsonDecode(r.body) as Map;
-        expect((body['parameters'] as List).last, call == 0 ? 0 : 50);
+        expect((body['parameters'] as List).last, call);
         call++;
         return cevap({
           'protocol': 'okul-ogretmen-gorus/v1',
           'requestId': 'a' * 32,
           'formId': 'form_1',
+          'toplam': 2,
           'yanitlar': [
             {
-              'responseId': 'y1',
+              'responseId': 'y$call',
+              'tarih': '2026-01-01T10:00:00Z',
+              'ogretmen': 'Öğretmen',
+              'ders': 'Ders',
+              'sinifGorusu': '',
               'ogrenciler': {'1': call == 1 ? 'İlk' : 'Güncel'},
             },
           ],
-          'nextOffset': call == 1 ? 50 : null,
+          'nextOffset': call == 1 ? 1 : null,
         });
       }),
     );
     final r = await s.yanitlar('token', 'a' * 32, 'form_1');
-    expect(r, hasLength(1));
-    expect((r.single['ogrenciler'] as Map)['1'], 'Güncel');
+    expect(r, hasLength(2));
+    expect((r.last['ogrenciler'] as Map)['1'], 'Güncel');
   });
   test('bozuk sayfalama sonsuz döngüye girmez', () async {
     final s = OgretmenGorusGoogleService(
@@ -138,6 +143,7 @@ void main() {
           'requestId': 'a' * 32,
           'formId': 'form_1',
           'yanitlar': [],
+          'toplam': 1,
           'nextOffset': 0,
         }),
       ),

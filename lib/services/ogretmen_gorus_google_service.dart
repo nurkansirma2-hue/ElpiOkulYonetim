@@ -185,6 +185,7 @@ class OgretmenGorusGoogleService {
     String formId,
   ) async {
     final tum = <String, Map<String, dynamic>>{};
+    int? toplam;
     int? offset = 0;
     do {
       final r = await _cagir(token, 'okulOgretmenGorusYanitlari', [
@@ -197,17 +198,39 @@ class OgretmenGorusGoogleService {
           r['yanitlar'] is! List) {
         throw StateError('Görüş yanıtları beklenen form ile eşleşmiyor.');
       }
-      for (final y in r['yanitlar'] as List) {
+      final sayfa = r['yanitlar'] as List;
+      final adet = r['toplam'];
+      final next = r['nextOffset'];
+      if (adet is! int ||
+          adet < 0 ||
+          (toplam != null && toplam != adet) ||
+          !r.containsKey('nextOffset') ||
+          sayfa.length > 50 ||
+          (next != null &&
+              (next is! int ||
+                  next != offset! + sayfa.length ||
+                  next >= adet ||
+                  sayfa.isEmpty))) {
+        throw const FormatException('Eksik veya değişmiş yanıt sayfası.');
+      }
+      toplam = adet;
+      for (final y in sayfa) {
         if (y is! Map ||
             y['responseId'] is! String ||
-            y['ogrenciler'] is! Map) {
+            (y['responseId'] as String).trim().isEmpty ||
+            y['tarih'] is! String ||
+            DateTime.tryParse(y['tarih']) == null ||
+            y['ogretmen'] is! String ||
+            y['ders'] is! String ||
+            y['sinifGorusu'] is! String ||
+            y['ogrenciler'] is! Map ||
+            (y['ogrenciler'] as Map).values.any((v) => v is! String)) {
           throw const FormatException('Google görüş yanıtı geçersiz.');
         }
         tum[y['responseId'] as String] = Map<String, dynamic>.from(y);
       }
-      final next = r['nextOffset'];
-      if (next != null && (next is! int || next <= offset! || next > 10000)) {
-        throw const FormatException('Google yanıt sayfalaması geçersiz.');
+      if (next == null && tum.length != adet) {
+        throw const FormatException('Yanıt listesi eksik. Tekrar yenileyin.');
       }
       offset = next as int?;
     } while (offset != null);

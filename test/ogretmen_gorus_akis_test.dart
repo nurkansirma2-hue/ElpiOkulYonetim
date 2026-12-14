@@ -148,6 +148,10 @@ void main() {
     'editUrl': 'https://docs.google.com/forms/d/form_1/edit',
     'responderUrl': 'https://docs.google.com/forms/d/e/form_1/viewform',
   };
+  BireyselBilgiToplamaService ortakFormlar() => BireyselBilgiToplamaService(
+    databaseGetir: () async => db,
+    modGetir: () async => mod,
+  );
   Future<void> kaydet() async {
     await s.ogretmenGorusIstegiKaydet(
       b,
@@ -260,7 +264,7 @@ void main() {
         'ders': 'Matematik',
         'ogretmen': 'Ali',
         'sinifGorusu': 'Genel',
-        'ogrenciler': {'1': 'İlk', '2': 'Başka'},
+        'ogrenciler': {'1': 'İlk'},
       };
       await s.ogretmenGorusYonet(
         b,
@@ -319,6 +323,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: OgrenciGorusGecmisiScreen(
+          okul: 'Okul',
           ogrenciler: [
             for (final i in [1, 2])
               {'OgrenciId': i, 'Ad': 'Ad$i', 'Soyad': 'Test', 'OkulNo': i},
@@ -351,6 +356,219 @@ void main() {
     expect(find.text('Katılım iyi'), findsNothing);
     expect(find.text('Kayıtlı öğrenci görüşü bulunamadı.'), findsOneWidget);
   });
+
+  test(
+    '100 tekrar, eşzamanlı yenileme, eski yanıt ve işlem geri alma',
+    () async {
+      await kaydet();
+      Future<void> yaz(List<Map<String, dynamic>> liste) =>
+          s.ogretmenGorusYonet(
+            b,
+            1,
+            toplanti,
+            requestId: 'a' * 32,
+            formId: 'form_1',
+            yanitlar: liste,
+          );
+      final y = <String, dynamic>{
+        'responseId': 'a',
+        'tarih': '2026-02-01T10:00:00Z',
+        'ogrenciler': {'1': 'İlk'},
+      };
+      Future<Object?> damga() async => (await db.query(
+        'UygulamaAyarlari',
+        where: 'Anahtar=?',
+        whereArgs: [s.ogretmenGorusKapsamAnahtari(b, 1, toplanti)],
+      )).single['GuncellemeTarihi'];
+      await yaz([y]);
+      final ilk = await damga();
+      await Future.wait(List.generate(100, (_) => yaz([y])));
+      expect(await damga(), ilk);
+      expect(await s.ogrenciGorusGecmisi(b, 1, 1), hasLength(1));
+      final yeni = {
+        ...y,
+        'tarih': '2026-02-02T10:00:00Z',
+        'ogrenciler': {'1': 'Yeni'},
+      };
+      await yaz([yeni]);
+      await yaz([y]);
+      await yaz([]);
+      await expectLater(
+        yaz([
+          {...yeni, 'ogrenciler': {}},
+          {
+            ...y,
+            'responseId': 'b',
+            'ogrenciler': {'2': 'Hata'},
+          },
+        ]),
+        throwsFormatException,
+      );
+      expect((await s.ogrenciGorusGecmisi(b, 1, 1)).single.gorus, 'Yeni');
+      await yaz([
+        {...yeni, 'responseId': 'b'},
+      ]);
+      expect(await s.ogrenciGorusGecmisi(b, 1, 1), hasLength(2));
+      await yaz([
+        {...yeni, 'tarih': '2026-02-03T10:00:00Z', 'ogrenciler': {}},
+      ]);
+      expect(await s.ogrenciGorusGecmisi(b, 1, 1), hasLength(1));
+      for (final islem in ['Kapat', 'Tamamla', 'Arşivle']) {
+        await s.ogretmenGorusYonet(
+          b,
+          1,
+          toplanti,
+          requestId: 'a' * 32,
+          formId: 'form_1',
+          islem: islem,
+        );
+      }
+      expect(await s.ogrenciGorusGecmisi(b, 1, 1), hasLength(1));
+    },
+  );
+
+  test(
+    '10 toplantı, 15 öğretmen, 30 öğrenci ve fotoğrafsız geçmiş sorgusu',
+    () async {
+      for (var i = 3; i <= 31; i++) {
+        await db.insert('Ogrenci', {
+          'OkulNo': '$i',
+          'Ad': 'Aynı',
+          'Soyad': 'Ad',
+          'OlusturmaTarihi': 'test',
+        });
+        await db.insert('OgrenciSinifKayit', {
+          'OgrenciId': i,
+          'SinifSubeId': 1,
+          'EgitimOgretimYili': b.egitimOgretimYili,
+          'OlusturmaTarihi': 'test',
+        });
+      }
+      final ids = [1, for (var i = 3; i <= 31; i++) i];
+      for (var i = 0; i < 10; i++) {
+        toplanti = await s.kayitKaydet(
+          b,
+          1,
+          tur: 'Toplanti',
+          baslik: 'Toplantı $i',
+          icerik: {},
+        );
+        final r = i.toString().padLeft(32, 'a');
+        await s.ogretmenGorusIstegiKaydet(
+          b,
+          1,
+          toplanti,
+          hesap: 'test@okul.com',
+          istek: {
+            ...istek(),
+            'requestId': r,
+            'ogrenciler': [
+              for (final id in ids)
+                {'id': id, 'no': '$id', 'ad': 'Aynı Ad', 'foto': null},
+            ],
+          },
+        );
+        await s.ogretmenGorusSonucKaydet(
+          b,
+          1,
+          toplanti,
+          requestId: r,
+          hesap: 'test@okul.com',
+          sonuc: {...sonuc(r), 'formId': 'form_$i'},
+        );
+        final liste = [
+          for (var j = 0; j < 15; j++)
+            <String, dynamic>{
+              'responseId': 'r$j',
+              'ogretmen': 'Ad',
+              'ders': 'Ders',
+              'ogrenciler': {for (final id in ids) '$id': 'Görüş $id'},
+            },
+        ];
+        await s.ogretmenGorusYonet(
+          b,
+          1,
+          toplanti,
+          requestId: r,
+          formId: 'form_$i',
+          yanitlar: [...liste, ...liste],
+        );
+      }
+      for (final id in ids) {
+        final liste = await s.ogrenciGorusGecmisi(b, 1, id);
+        expect(liste, hasLength(150));
+        expect(liste.every((g) => g.gorus == 'Görüş $id'), isTrue);
+      }
+    },
+  );
+
+  test(
+    'kesik sayfa, bağlantı hatası ve silinmiş Google formu yereli değiştirmez',
+    () async {
+      await kaydet();
+      var kod = 200;
+      final google = OgretmenGorusGoogleService(
+        client: MockClient((r) async {
+          if (kod == 0) throw const SocketException('offline');
+          return http.Response(
+            jsonEncode({
+              'done': true,
+              'response': {
+                'result': {
+                  'protocol': 'okul-ogretmen-gorus/v1',
+                  'requestId': 'a' * 32,
+                  'formId': 'form_1',
+                  'toplam': 2,
+                  'nextOffset': null,
+                  'yanitlar': [
+                    {
+                      'responseId': 'r1',
+                      'tarih': '2026-12-01T10:00:00Z',
+                      'ogretmen': 'Ad',
+                      'ders': 'Ders',
+                      'sinifGorusu': '',
+                      'ogrenciler': {},
+                    },
+                  ],
+                },
+              },
+            }),
+            kod,
+          );
+        }),
+      );
+      final f = BilgiToplamaOgretmenGorusService(
+        formlar: ortakFormlar(),
+        kaynak: s,
+        baglam: b,
+        atamaId: 1,
+        toplantiId: toplanti,
+        google: google,
+      );
+      await s.ogretmenGorusYonet(
+        b,
+        1,
+        toplanti,
+        requestId: 'a' * 32,
+        formId: 'form_1',
+        yanitlar: [
+          {
+            'responseId': 'r1',
+            'ogrenciler': {'1': 'Korunmalı'},
+          },
+        ],
+      );
+      final once = await s.ogretmenGorusDurumu(b, 1, toplanti);
+      for (final status in [200, 404, 503, 0]) {
+        kod = status;
+        await expectLater(
+          f.yanitlar('test', 'a' * 32, 'form_1'),
+          throwsA(anything),
+        );
+        expect(await s.ogretmenGorusDurumu(b, 1, toplanti), once);
+      }
+    },
+  );
 
   test('hassas kayıt ve kurumsal mod erişimi denetlenir', () async {
     await db.update(
@@ -407,11 +625,6 @@ void main() {
       await t.pump(const Duration(milliseconds: 200));
     }
   }
-
-  BireyselBilgiToplamaService ortakFormlar() => BireyselBilgiToplamaService(
-    databaseGetir: () async => db,
-    modGetir: () async => mod,
-  );
 
   test(
     'ortak katalog eski toplantı formunu tek kayıtla gösterir ve kapsamı korur',
@@ -476,8 +689,25 @@ void main() {
       );
       final silinen = <String>{};
       final google = OgretmenGorusGoogleService(
+        dagitim: 'test-deployment',
         client: MockClient((r) async {
           if (r.url.host == 'script.googleapis.com') {
+            if (jsonDecode(r.body)['function'] ==
+                'okulYanitSilKurulumKontrol') {
+              return http.Response(
+                jsonEncode({
+                  'done': true,
+                  'response': {
+                    'result': {
+                      'protocol': 'okul-yanit-sil/v1',
+                      'ready': true,
+                      'implementation': 'exact-response-2026-11-19',
+                    },
+                  },
+                }),
+                200,
+              );
+            }
             final rid = (jsonDecode(r.body)['parameters'] as List)[1];
             if (rid == 'r2') return http.Response('{}', 403);
             silinen.add(rid as String);
@@ -490,6 +720,7 @@ void main() {
                     'formId': 'form_1',
                     'responseId': rid,
                     'absent': true,
+                    'deleted': true,
                   },
                 },
               }),
@@ -498,7 +729,10 @@ void main() {
           }
           if (r.url.path.contains('/responses/')) {
             return http.Response(
-              '{}',
+              jsonEncode({
+                'responseId': r.url.pathSegments.last,
+                'formId': 'form_1',
+              }),
               silinen.contains(r.url.pathSegments.last) ? 404 : 200,
             );
           }
@@ -569,7 +803,7 @@ void main() {
       MaterialApp(home: BireyselBilgiToplamaScreen(service: ortakFormlar())),
     );
     await bekle(tester);
-    await tester.tap(find.text('Yeni form'));
+    await tester.tap(find.text('Yeni Form'));
     await tester.pumpAndSettle();
     expect(find.text('Öğrenci ve veli bilgileri'), findsOneWidget);
     await tester.runAsync(
@@ -592,6 +826,9 @@ void main() {
     var yayinCagri = 0;
     final google = OgretmenGorusGoogleService(
       client: MockClient((r) async {
+        if (jsonDecode(r.body)['function'] == 'okulOgretmenGorusYanitlari') {
+          return http.Response('Çevrimdışı', 503);
+        }
         yayinCagri++;
         expect(
           (jsonDecode(r.body) as Map)['function'],
@@ -1095,6 +1332,7 @@ void main() {
               'requestId': 'a' * 32,
               'formId': 'form_1',
               'nextOffset': null,
+              'toplam': senaryo == 'tum-yanit' ? 2 : 1,
               'yanitlar': [
                 {
                   'responseId': 'r1',

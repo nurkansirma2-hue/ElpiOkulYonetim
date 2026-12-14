@@ -93,6 +93,7 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
 
   void _gecmis({int? ogrenciId, int? toplantiId}) => _ac(
     OgrenciGorusGecmisiScreen(
+      okul: widget.baglam.okulAdi,
       ogrenciler: _ogrenciler,
       ogrenciId: ogrenciId,
       toplantiId: toplantiId,

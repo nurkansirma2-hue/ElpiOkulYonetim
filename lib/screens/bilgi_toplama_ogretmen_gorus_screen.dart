@@ -116,7 +116,48 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _is(_yukle);
+    _is(_acilistaYenile);
+  }
+
+  Future<void> _acilistaYenile() async {
+    await _yukle();
+    if (!mounted ||
+        _gizli ||
+        widget.saltOkunur ||
+        _sonuc == null ||
+        (_kayit?['yonetim'] as Map?)?['arsiv'] == true) {
+      return;
+    }
+    try {
+      // Uygulama açılırken hesap seçimi veya izin penceresi gösterme.
+      String? token;
+      if (widget.hesapBagla != null) {
+        final v = await widget.hesapBagla!();
+        if (v.hesap == _kayit?['hesap']) token = v.token;
+      } else {
+        final hesap = _oturum.currentUser ?? await _oturum.signInSilently();
+        if (hesap != null && hesap.email == _kayit?['hesap']) {
+          await _formlar.baglantiyiHazirla();
+          token = (await hesap.authentication).accessToken;
+        }
+      }
+      if (!mounted || _gizli) return;
+      if (token == null) {
+        setState(
+          () => _hata =
+              'Güncellemek için Yenile ile formun Google hesabını seçin.',
+        );
+        return;
+      }
+      await _esitle(token, sekmeAc: false);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _hata =
+              'Yanıtlar güncellenemedi. Kayıtlı görüşler korunuyor. Yenile ile tekrar deneyin.',
+        );
+      }
+    }
   }
 
   @override
@@ -480,8 +521,12 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
   Future<void> _yanitOku() => _is(() async {
     await _kapsam();
     final v = await _yetki();
+    await _esitle(v.token, sekmeAc: true);
+  });
+
+  Future<void> _esitle(String token, {required bool sekmeAc}) async {
     final yanitlar = await _formlar.yanitlar(
-      v.token,
+      token,
       '${_istek!['requestId']}',
       '${_sonuc!['formId']}',
     );
@@ -490,11 +535,14 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
       setState(() {
         _yanitlar = yanitlar;
         _yanitOkundu = true;
-        _sekme = 1;
-        _tablar.index = 1;
+        _silSecili.retainAll(yanitlar.map((y) => '${y['responseId']}'));
+        if (sekmeAc) {
+          _sekme = 1;
+          _tablar.index = 1;
+        }
       });
     }
-  });
+  }
 
   Future<void> _formAc() => _is(() async {
     await _kapsam();
@@ -641,13 +689,16 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
     }
     if (!mounted || _gizli) return;
     final v = await _yetki();
-    await _formlar.durumAyarla(
-      v.token,
-      '${_istek!['requestId']}',
-      '${_sonuc!['formId']}',
-      islem,
-    );
-    await _yukle();
+    try {
+      await _formlar.durumAyarla(
+        v.token,
+        '${_istek!['requestId']}',
+        '${_sonuc!['formId']}',
+        islem,
+      );
+    } finally {
+      if (mounted && !_gizli) await _yukle();
+    }
   });
 
   Future<void> _yanitSil({String? tek}) => _is(() async {
@@ -760,9 +811,11 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
           border: OutlineInputBorder(),
         ),
       ),
-      Row(
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Expanded(child: Text('${_gorunenYanitlar.length} yanıt')),
+          Text('${_gorunenYanitlar.length} yanıt'),
           if (!widget.saltOkunur)
             TextButton(
               onPressed: _busy
@@ -968,7 +1021,11 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
           case 'import':
             _programAktar();
           case 'yenile':
-            _is(_yukle);
+            if (hazir) {
+              _yanitOku();
+            } else {
+              _is(_yukle);
+            }
           default:
             _durumAyarla(v);
         }
@@ -1017,7 +1074,10 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
             value: 'import',
             child: Text('Öğretmen ders programını aktar'),
           ),
-        const PopupMenuItem(value: 'yenile', child: Text('Yeniden dene')),
+        PopupMenuItem(
+          value: 'yenile',
+          child: Text(hazir ? 'Yanıtları yenile' : 'Yeniden dene'),
+        ),
       ],
     );
   }
@@ -1103,6 +1163,10 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
   }
 
   Widget _ozet() {
+    final tarih = DateTime.tryParse(
+      _formlar.sonEsitleme ?? '${_kayit?['sonEsitleme']}',
+    )?.toLocal();
+    final sayilar = _formlar.sayilar;
     final acik = (_kayit?['yonetim'] as Map?)?['acik'] == false
         ? false
         : _sonuc?['acceptingResponses'];
@@ -1139,6 +1203,18 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
                   ],
                 ),
               ),
+              if (tarih != null)
+                Text(
+                  'Son eşitleme ${MaterialLocalizations.of(context).formatShortDate(tarih)} ${TimeOfDay.fromDateTime(tarih).format(context)}',
+                ),
+              if (_yanitOkundu)
+                Text(
+                  'Görüş bildirilen öğrenci: ${_yanitlar.expand((y) => (y['ogrenciler'] as Map).keys).toSet().length}',
+                ),
+              if (sayilar != null)
+                Text(
+                  'Son eşitlemede ${sayilar.yeni} yeni, ${sayilar.degisen} güncellenen, ${sayilar.ayni} değişmeyen görüş',
+                ),
               if (widget.saltOkunur) const Text('Geçmiş toplantı salt okunur.'),
             ],
           ),

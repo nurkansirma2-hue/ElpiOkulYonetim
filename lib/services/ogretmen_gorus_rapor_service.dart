@@ -44,18 +44,22 @@ class OgretmenGorusRaporu {
   // Yalnız rapor başlığını biçimlendir; saklanan metni değiştirme.
   static String _baslikMetni(String value) {
     final kelimeler = value.trim().split(RegExp(r'\s+'));
-    return kelimeler.asMap().entries.map((entry) {
-      final kelime = entry.value;
-      // 9-C, 9C ve yıl gibi kod ve sayıları olduğu gibi koru.
-      if (kelime.isEmpty || RegExp(r'\d').hasMatch(kelime)) return kelime;
-      final kucuk = _turkce(kelime);
-      if (entry.key > 0 &&
-          const {'ve', 'ile', 'veya', 'ya', 'da', 'de'}.contains(kucuk)) {
-        return kucuk;
-      }
-      final ilk = kucuk[0] == 'i' ? 'İ' : kucuk[0].toUpperCase();
-      return '$ilk${kucuk.substring(1)}';
-    }).join(' ');
+    return kelimeler
+        .asMap()
+        .entries
+        .map((entry) {
+          final kelime = entry.value;
+          // 9-C, 9C ve yıl gibi kod ve sayıları olduğu gibi koru.
+          if (kelime.isEmpty || RegExp(r'\d').hasMatch(kelime)) return kelime;
+          final kucuk = _turkce(kelime);
+          if (entry.key > 0 &&
+              const {'ve', 'ile', 'veya', 'ya', 'da', 'de'}.contains(kucuk)) {
+            return kucuk;
+          }
+          final ilk = kucuk[0] == 'i' ? 'İ' : kucuk[0].toUpperCase();
+          return '$ilk${kucuk.substring(1)}';
+        })
+        .join(' ');
   }
 
   static int _karsilastir(String a, String b) {
@@ -114,8 +118,11 @@ class OgretmenGorusRaporu {
     bool imzaAlani = false,
     String? ogrenciId,
     bool ogrencilerAyriSayfada = true,
+    bool gecmis = false,
   }) async {
-    final rows = siraliYanitlar(secilenler);
+    final rows = gecmis
+        ? [for (final i in secilenler.toList()..sort()) yanitlar[i]]
+        : siraliYanitlar(secilenler);
     final tekOgrenci = ogrenciId != null;
     if (tekOgrenci && !ogrenciler.any((o) => '${o['id']}' == ogrenciId)) {
       throw StateError('Öğrenci bu raporun toplantı kapsamında bulunmuyor.');
@@ -317,6 +324,8 @@ class OgretmenGorusRaporu {
                 if (metin(
                   gorusler(y)['${ogrenciListesi[i]['id']}'],
                 ).isNotEmpty) ...[
+                  if (gecmis && metin(y['toplanti']).isNotEmpty)
+                    baslik(metin(y['toplanti'])),
                   pw.Text(
                     ogretmenDers(y),
                     style: pw.TextStyle(
