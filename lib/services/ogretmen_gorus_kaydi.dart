@@ -1,5 +1,16 @@
 part of 'bireysel_rehberlik_service.dart';
 
+typedef OgrenciGorusu = ({
+  int toplantiId,
+  String baslik,
+  String tarih,
+  String yil,
+  String sinif,
+  String ogretmen,
+  String ders,
+  String gorus,
+});
+
 /// Ayrı tablo gerektirmeyen, toplantı/okul/profil/yıl kapsamlı form kaydı.
 extension OgretmenGorusKaydi on BireyselRehberlikService {
   String _gorusAnahtari(
@@ -38,6 +49,76 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
       'SinifKodu': s.single['SinifKodu'],
       'Baslik': k.single['Baslik'],
     };
+  }
+
+  // Tek kaynak formun son eşitlenen yanıtlarıdır. Fotoğraflı formları
+  // bellekte biriktirmeden her toplantıdan yalnız ilgili görüşleri al.
+  Future<List<OgrenciGorusu>> ogrenciGorusGecmisi(
+    BireyselRehberlikBaglami b,
+    int atama,
+    int ogrenciId, {
+    bool hassasOnay = false,
+  }) async {
+    final db = await _db();
+    return db.transaction((tx) async {
+      final a = await _atama(tx, b, atama);
+      await _ogrenciKontrol(tx, a, ogrenciId);
+      final toplantilar = await tx.rawQuery(
+        '''
+        SELECT k.Id,k.AtamaId,k.Baslik,k.Tarih,a.EgitimOgretimYili,s.SinifKodu
+        FROM RehberlikKayit k
+        JOIN RehberlikAtama a ON a.RehberlikAtamaId=k.AtamaId
+        JOIN SinifSube s ON s.SinifSubeId=a.SinifSubeId
+          AND s.EgitimOgretimYili=a.EgitimOgretimYili
+        WHERE k.Tur='Toplanti' AND a.OkulId=? AND a.OgretmenProfilId=?
+          AND (k.Hassas=0 OR ?=1)
+          AND EXISTS (SELECT 1 FROM OgrenciSinifKayit o
+            WHERE o.OgrenciId=? AND o.SinifSubeId=a.SinifSubeId
+              AND o.EgitimOgretimYili=a.EgitimOgretimYili)
+        ORDER BY a.EgitimOgretimYili DESC,k.Tarih DESC,k.Id DESC
+      ''',
+        [b.okulId, b.ogretmenProfilId, hassasOnay ? 1 : 0, ogrenciId],
+      );
+      final sonuc = <OgrenciGorusu>[];
+      for (final k in toplantilar) {
+        final id = k['Id'] as int;
+        final yil = k['EgitimOgretimYili'] as String;
+        final key = _gorusAnahtari(b, k['AtamaId'] as int, id, yil: yil);
+        final rows = await tx.query(
+          'UygulamaAyarlari',
+          columns: ['Deger'],
+          where: 'Anahtar=?',
+          whereArgs: [key],
+        );
+        if (rows.isEmpty) continue;
+        final form = jsonDecode(rows.single['Deger'] as String) as Map;
+        final istek = form['istek'] as Map;
+        if (istek['kapsam'] != key ||
+            !(istek['ogrenciler'] as List).any((o) => o['id'] == ogrenciId)) {
+          continue;
+        }
+        final yanitlar = <String, Map>{
+          for (final y in (form['yanitlar'] as List? ?? []).whereType<Map>())
+            if (y['responseId'] is String) y['responseId'] as String: y,
+        };
+        for (final y in yanitlar.values) {
+          final metin = (y['ogrenciler'] as Map?)?['$ogrenciId'];
+          if (metin is! String || metin.trim().isEmpty) continue;
+          sonuc.add((
+            toplantiId: id,
+            baslik: k['Baslik'] as String,
+            tarih: k['Tarih'] as String? ?? '',
+            yil: yil,
+            sinif: k['SinifKodu'] as String,
+            ogretmen: y['ogretmen'] as String? ?? '',
+            ders: y['ders'] as String? ?? '',
+            gorus: metin.trim(),
+          ));
+        }
+      }
+      await _kontrol(tx, b);
+      return sonuc;
+    });
   }
 
   Future<Map<String, Object?>> ogretmenGorusDurumu(

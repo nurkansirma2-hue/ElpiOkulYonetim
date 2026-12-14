@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:elpi_okul_yonetim/screens/ogrenci_gorus_gecmisi_screen.dart';
 import 'dart:io';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -250,6 +251,107 @@ void main() {
       throwsStateError,
     );
   });
+  test(
+    'öğrenci geçmişi sınıf değişiminde korunur, hassasiyet ve silme uygulanır',
+    () async {
+      await kaydet();
+      final y = <String, dynamic>{
+        'responseId': 'r1',
+        'ders': 'Matematik',
+        'ogretmen': 'Ali',
+        'sinifGorusu': 'Genel',
+        'ogrenciler': {'1': 'İlk', '2': 'Başka'},
+      };
+      await s.ogretmenGorusYonet(
+        b,
+        1,
+        toplanti,
+        requestId: 'a' * 32,
+        formId: 'form_1',
+        yanitlar: [
+          y,
+          {
+            ...y,
+            'ogrenciler': {'1': 'Son'},
+          },
+          {
+            ...y,
+            'responseId': 'r2',
+            'ogrenciler': {'1': '  '},
+          },
+        ],
+      );
+      await expectLater(s.ogrenciGorusGecmisi(b, 1, 2), throwsStateError);
+      expect(await s.ogrenciGorusGecmisi(b, 2, 2), isEmpty);
+      await db.update('OgrenciSinifKayit', {'Aktif': 0}, where: 'OgrenciId=1');
+      await db.insert('OgrenciSinifKayit', {
+        'OgrenciId': 1,
+        'SinifSubeId': 2,
+        'EgitimOgretimYili': b.egitimOgretimYili,
+        'OlusturmaTarihi': 'test',
+      });
+      final g = (await s.ogrenciGorusGecmisi(b, 2, 1)).single;
+      expect(g.gorus, 'Son');
+      expect(g.sinif, '9-1');
+      expect(g.baslik, 'Sınıf toplantısı');
+      await db.update(
+        'RehberlikKayit',
+        {'Hassas': 1},
+        where: 'Id=?',
+        whereArgs: [toplanti],
+      );
+      expect(await s.ogrenciGorusGecmisi(b, 2, 1), isEmpty);
+      expect(await s.ogrenciGorusGecmisi(b, 2, 1, hassasOnay: true), [g]);
+      await s.ogretmenGorusYonet(
+        b,
+        1,
+        toplanti,
+        requestId: 'a' * 32,
+        formId: 'form_1',
+        silinenId: 'r1',
+        hassasOnay: true,
+      );
+      expect(await s.ogrenciGorusGecmisi(b, 2, 1, hassasOnay: true), isEmpty);
+    },
+  );
+
+  testWidgets('öğrenci değişince önceki görüş ekrandan kalkar', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OgrenciGorusGecmisiScreen(
+          ogrenciler: [
+            for (final i in [1, 2])
+              {'OgrenciId': i, 'Ad': 'Ad$i', 'Soyad': 'Test', 'OkulNo': i},
+          ],
+          ogrenciId: 1,
+          hassasOnay: false,
+          toplantiId: 1,
+          getir: (id) async => [
+            if (id == 1)
+              (
+                toplantiId: 1,
+                baslik: 'Kurul',
+                tarih: '',
+                yil: '2026-2027',
+                sinif: '9-A',
+                ogretmen: 'Ali',
+                ders: 'Matematik',
+                gorus: 'Katılım iyi',
+              ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Katılım iyi'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButton<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2 • Ad2 Test').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Katılım iyi'), findsNothing);
+    expect(find.text('Kayıtlı öğrenci görüşü bulunamadı.'), findsOneWidget);
+  });
+
   test('hassas kayıt ve kurumsal mod erişimi denetlenir', () async {
     await db.update(
       'RehberlikKayit',

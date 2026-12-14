@@ -11,6 +11,7 @@ import 'rehberlik_tanima_form_screen.dart';
 import 'rehberlik_kayit_editor.dart';
 import 'mesaj_form_screen.dart';
 import 'bilgi_toplama_ogretmen_gorus_screen.dart';
+import 'ogrenci_gorus_gecmisi_screen.dart';
 import 'mesajlasma_screen.dart';
 import 'rehberlik_proje_odev_screen.dart';
 
@@ -90,6 +91,21 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
     ),
   );
 
+  void _gecmis({int? ogrenciId, int? toplantiId}) => _ac(
+    OgrenciGorusGecmisiScreen(
+      ogrenciler: _ogrenciler,
+      ogrenciId: ogrenciId,
+      toplantiId: toplantiId,
+      hassasOnay: _hassas,
+      getir: (id) => widget.service.ogrenciGorusGecmisi(
+        widget.baglam,
+        _id,
+        id,
+        hassasOnay: _hassas,
+      ),
+    ),
+  );
+
   Widget _ogrenciKarti(Map<String, Object?> o) => Card(
     key: ValueKey('rehberlik-ogrenci-${o['OgrenciId']}'),
     child: InkWell(
@@ -128,6 +144,13 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
               ),
             ),
             const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Öğretmen görüş geçmişi',
+              icon: const Icon(Icons.history),
+              onPressed: _islem
+                  ? null
+                  : () => _gecmis(ogrenciId: o['OgrenciId'] as int),
+            ),
             Tooltip(
               message: 'Öğrenci tanıma formunu aç',
               child: Icon(
@@ -429,6 +452,13 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
                   onTap: !_islem && !gizli ? () => _gorusler(k) : null,
                 ),
               ],
+            ),
+            TextButton.icon(
+              onPressed: _islem || gizli
+                  ? null
+                  : () => _gecmis(toplantiId: k['Id'] as int),
+              icon: const Icon(Icons.history),
+              label: const Text('Öğrenci görüş geçmişi'),
             ),
           ],
         ),
