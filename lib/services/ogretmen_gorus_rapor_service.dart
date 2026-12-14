@@ -149,11 +149,7 @@ class OgretmenGorusRaporu {
     pw.Widget raporBaslik() => pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
-        for (final satir in [
-          _baslikMetni(okul),
-          'Öğretmen Görüşleri Raporu',
-          '$sinif • $yil • ${_baslikMetni(toplanti)}',
-        ])
+        for (final satir in [_baslikMetni(okul), _baslikMetni(toplanti)])
           pw.Padding(
             padding: const pw.EdgeInsets.only(bottom: 3),
             child: pw.Text(
