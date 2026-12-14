@@ -1,13 +1,13 @@
 @echo off
 setlocal EnableExtensions
 chcp 65001 >nul
-title ElpiOkulYonetim - Guvenli GitHub Senkronizasyon V29
-rem SYNC_VERSION: 29
-rem V29: Klasoru tasimadan SHA256 dogrulanmis kopya yedegi ve guvenli AL.
+title ElpiOkulYonetim - Guvenli GitHub Senkronizasyon V30
+rem SYNC_VERSION: 30
+rem V30: Klasoru tasimadan SHA256 dogrulanmis kopya yedegi ve guvenli AL.
 rem BAT ve mevcut dosyalar yerinde kalir; reset/clean/force-push yok.
 if /I "%~1"=="/WORKER" goto WORKER
 set "SYNC_REPO_DIR=C:\OkulYonetim"
-set "SYNC_EXTERNAL_BAT=%TEMP%\ElpiOkulYonetim_Launch_V29_%RANDOM%_%RANDOM%.bat"
+set "SYNC_EXTERNAL_BAT=%TEMP%\ElpiOkulYonetim_Launch_V30_%RANDOM%_%RANDOM%.bat"
 copy /b /y "%~f0" "%SYNC_EXTERNAL_BAT%" >nul
 if errorlevel 1 (
   echo [HATA] BAT gecici konuma kopyalanamadi. Projeye dokunulmadi.
@@ -24,7 +24,7 @@ rem BAT'i baslatan orijinal cmd penceresi kapanir; hedef dizin serbest kalir.
 exit /b 0
 :WORKER
 set "SYNC_BAT=%~f0"
-set "SYNC_PS=%TEMP%\ElpiOkulYonetim_Sync_V29_%RANDOM%_%RANDOM%.ps1"
+set "SYNC_PS=%TEMP%\ElpiOkulYonetim_Sync_V30_%RANDOM%_%RANDOM%.ps1"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $s=[IO.File]::ReadAllText($env:SYNC_BAT); $m=[regex]::Match($s,'(?m)^#===POWERSHELL_BASLANGIC===\r?$'); if(!$m.Success){throw 'Gomulu betik bulunamadi'}; [IO.File]::WriteAllText($env:SYNC_PS,$s.Substring($m.Index+$m.Length),[Text.UTF8Encoding]::new($true))"
 if errorlevel 1 goto FAIL
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SYNC_PS%"
@@ -132,16 +132,18 @@ function CloneLatestSafely {
     if (-not $root.PSIsContainer -or ($root.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw 'Hedef normal proje dizini degil. Dosyalar korunuyor.'
     }
-    $origin = GitText -GitArgs @('-C',$target,'remote','get-url','origin')
-    if ($origin -notin $allowedRemotes) { throw 'Git baglantisi eksik veya yanlis. Klasor tasinmadi; onarim gerekir.' }
-    Note 'V29: K yerine yedekli guvenli AL uygulanir. Proje klasoru TASINMAZ/SILINMEZ.'
+    if (Test-Path -LiteralPath (Join-Path $target '.git')) {
+        $origin = GitText -GitArgs @('-C',$target,'remote','get-url','origin')
+        if ($origin -notin $allowedRemotes) { throw 'Git baglantisi yanlis. Klasor tasinmadi; onarim gerekir.' }
+    } else { Note '.git yok; yedekten sonra Git baglantisi otomatik kurulacak.' }
+    Note 'V30: K yerine yedekli guvenli AL uygulanir. Proje klasoru TASINMAZ/SILINMEZ.'
     Note 'BAT, yerel dosyalar ve veritabanlari yerinde kalir. Cakisma varsa guncelleme durur.'
     if ((Read-Host 'Kopya yedek alip GitHub guncellemesini almak icin O yazin').Trim().ToUpperInvariant() -cne 'O') {
         throw 'Iptal edildi; proje dosyalari degistirilmedi.'
     }
     $script:step = 'Dogrulanmis kopya yedegi'
     $backupRoot = 'C:\OkulYonetim_Klon_Yedekleri'
-    $backupPath = Join-Path $backupRoot ('OkulYonetim_V29_' + (Get-Date -Format 'yyyyMMdd_HHmmss_fffffff'))
+    $backupPath = Join-Path $backupRoot ('OkulYonetim_V30_' + (Get-Date -Format 'yyyyMMdd_HHmmss_fffffff'))
     [IO.Directory]::CreateDirectory($backupPath) | Out-Null
     $files = @(Get-ChildItem -LiteralPath $target -File -Recurse -Force -ErrorAction Stop)
     $manifest = [Collections.Generic.List[object]]::new()
@@ -162,7 +164,7 @@ function CloneLatestSafely {
             $manifest.Add([pscustomobject]@{ Dosya=$relative; SHA256=$hash })
         } finally { $inputStream.Dispose() }
     }
-    $manifest | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $backupPath 'V29_yedek_dogrulama.json') -Encoding UTF8
+    $manifest | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $backupPath 'V30_yedek_dogrulama.json') -Encoding UTF8
     $after = @(Get-ChildItem -LiteralPath $target -File -Recurse -Force -ErrorAction Stop)
     if ((($after.FullName | Sort-Object) -join "`n") -cne (($files.FullName | Sort-Object) -join "`n")) {
         throw 'Yedekleme sirasinda dosya listesi degisti. AL baslatilmadi; kaynak yerinde.'
@@ -188,20 +190,19 @@ try {
         throw ('Guvenlik: Bu BAT yalniz C:\OkulYonetim proje yolunda calisir. Bulunan: ' + $repo)
     }
     $mode = (Read-Host 'GitHub son commitini yerele almak icin AL / yedekli guvenli guncelleme icin K / normal menu icin Enter').Trim().ToUpperInvariant()
-    if ($mode -ceq 'K') {
+    if ($mode -ceq 'K' -or ($mode -ceq 'AL' -and -not (Test-Path -LiteralPath (Join-Path $repo '.git')))) {
         CloneLatestSafely
         $mode = 'AL'
     }
     if ($mode -cne '' -and $mode -cne 'AL') { throw 'Gecersiz secim. Yerel dosyalara dokunulmadi.' }
     $initialAction = if ($mode -ceq 'AL') { 'AL' } else { $null }
     if (-not (Test-Path -LiteralPath (Join-Path $repo '.git'))) {
-        if ($initialAction -eq 'AL') { throw 'AL icin bu klasorde Git baglantisi bulunmali. Once normal menu ile KUR secenegini tamamlayin.' }
         $step = 'Tek klasorde ilk Git kurulumu'
         Note 'ZIP olarak indirilmis proje tespit edildi (.git yok).'
         Note ('Tek proje klasoru: ' + $repo)
         Note 'Mevcut hicbir proje dosyasi silinmeyecek, tasinmayacak veya uzerine yazilmayacak.'
         Note 'GitHub a commit/push YAPILMAYACAK. Yeni proje klasoru OLUSTURULMAYACAK.'
-        $install = (Read-Host 'Bu klasore sadece Git baglantisi kurmak icin KUR yazin / iptal Enter').Trim()
+        $install = if ($initialAction -eq 'AL') { 'KUR' } else { (Read-Host 'Bu klasore sadece Git baglantisi kurmak icin KUR yazin / iptal Enter').Trim() }
         if ($install -cne 'KUR') { Note 'IPTAL: Hicbir degisiklik yapilmadi.'; $exitCode = 0; return }
         $step = 'GitHub varsayilan dal tespiti'
         Set-Location -LiteralPath $repo
@@ -235,7 +236,7 @@ try {
         $difference = @(RunGit -GitArgs @('status','--short','--untracked-files=all'))
         Note ('Yerel fark sayisi: ' + $difference.Count)
         foreach ($line in $difference) { Note ('  ' + $line) }
-        Note 'Fark varsa AL/YAZ otomatik calistirilmaz. BAT dosyasini yeniden calistirin.'
+        if ($difference.Count -gt 0) { Note 'DIKKAT: GitHub ile farkli mevcut dosyalar korundu; tam esitleme yapilmadi. YAZ oncesi farklari inceleyin.' } else { Note 'GitHub kaynaklari ile yerel takip edilen dosyalar uyumlu.' }
         $exitCode = 0
         return
     }
