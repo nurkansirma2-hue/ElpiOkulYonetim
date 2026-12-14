@@ -33,7 +33,11 @@ class BireyselRehberlikDosyasiScreen extends StatefulWidget {
 
 class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
     with WidgetsBindingObserver {
-  static const _bolumler = ['Öğrencilerim', 'Toplantılar'];
+  static const _bolumler = [
+    'Öğrencilerim',
+    'Toplantılar',
+    'Öğretmen Görüşleri',
+  ];
   List<Map<String, Object?>> _kayitlar = [], _ogrenciler = [];
   String? _hata;
   int _bolum = -1, _istek = 0;
@@ -91,12 +95,11 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
     ),
   );
 
-  void _gecmis({int? ogrenciId, int? toplantiId}) => _ac(
+  void _gecmis({int? ogrenciId}) => _ac(
     OgrenciGorusGecmisiScreen(
       okul: widget.baglam.okulAdi,
       ogrenciler: _ogrenciler,
       ogrenciId: ogrenciId,
-      toplantiId: toplantiId,
       hassasOnay: _hassas,
       getir: (id) => widget.service.ogrenciGorusGecmisi(
         widget.baglam,
@@ -400,6 +403,41 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
     );
   }
 
+  Widget _ogretmenGorusleri() => AnaMenuYerlesimi(
+    kompakt: true,
+    yatay: true,
+    children: [
+      AnaMenuKart(
+        icon: Icons.person_outline,
+        renk: const Color(0xffcd690d),
+        baslik: 'Öğrenci Bazlı Görüşler',
+        aciklama: 'Bir öğrenci seçerek öğretmenlerin görüşlerini inceleyin.',
+        onTap: _islem ? null : () => _gecmis(),
+      ),
+      AnaMenuKart(
+        icon: Icons.groups_outlined,
+        renk: const Color(0xff1675ed),
+        baslik: 'Sınıf Bazlı Görüşler',
+        aciklama:
+            '$_sinif için toplantılarda paylaşılan genel görüşleri inceleyin.',
+        onTap: _islem
+            ? null
+            : () => _ac(
+                OgrenciGorusGecmisiScreen.sinif(
+                  okul: widget.baglam.okulAdi,
+                  sinif: '$_sinif • ${widget.atama['EgitimOgretimYili']}',
+                  hassasOnay: _hassas,
+                  sinifGetir: () => widget.service.sinifGorusGecmisi(
+                    widget.baglam,
+                    _id,
+                    hassasOnay: _hassas,
+                  ),
+                ),
+              ),
+      ),
+    ],
+  );
+
   Widget _toplantiKarti(Map<String, Object?> k) {
     final gizli = k['Hassas'] == 1 && !_hassas;
     final yazilabilir = !_islem && !_saltOkunur && !gizli;
@@ -453,32 +491,6 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
                   onTap: !_islem && !gizli ? () => _gorusler(k) : null,
                 ),
               ],
-            ),
-            TextButton.icon(
-              onPressed: _islem || gizli
-                  ? null
-                  : () => _gecmis(toplantiId: k['Id'] as int),
-              icon: const Icon(Icons.history),
-              label: const Text('Öğrenci görüş geçmişi'),
-            ),
-            TextButton.icon(
-              onPressed: _islem || gizli
-                  ? null
-                  : () => _ac(
-                      OgrenciGorusGecmisiScreen.sinif(
-                        okul: widget.baglam.okulAdi,
-                        sinif: '$_sinif • ${widget.atama['EgitimOgretimYili']}',
-                        toplantiId: k['Id'] as int,
-                        hassasOnay: _hassas,
-                        sinifGetir: () => widget.service.sinifGorusGecmisi(
-                          widget.baglam,
-                          _id,
-                          hassasOnay: _hassas,
-                        ),
-                      ),
-                    ),
-              icon: const Icon(Icons.groups_outlined),
-              label: const Text('Sınıf görüş geçmişi'),
             ),
           ],
         ),
@@ -545,11 +557,12 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
                         if (context.mounted) Navigator.of(context).pop();
                       },
                     ),
-                  for (final i in const [0, 1])
+                  for (final i in const [0, 1, 2])
                     AnaMenuKart(
                       icon: const [
                         Icons.people_outline,
                         Icons.event_note_outlined,
+                        Icons.forum_outlined,
                       ][i],
                       baslik: _bolumler[i],
                       onTap: () {
@@ -620,6 +633,7 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
                   child: Text('Öğrenci bulunamadı.'),
                 ),
             ],
+            if (_bolum == 2) _ogretmenGorusleri(),
             if (_bolum == 1 && !_saltOkunur)
               FilledButton(
                 onPressed: _islem ? null : () => _duzenle('Toplanti'),

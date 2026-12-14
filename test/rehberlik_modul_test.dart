@@ -931,7 +931,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Altı bölüm dar ekranda açılır; toplantı kaydı oluşturulur', (
+  testWidgets('Dar ekranda öğretmen görüşleri ve toplantı kaydı açılır', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(360, 740));
@@ -943,17 +943,24 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    for (final bolum in [
-      'Öğrencilerim',
-      'Toplantılar',
-      'Görüşler',
-      'Rehberlik Planım',
-      'Görev ve Belgeler',
-    ]) {
-      await tester.ensureVisible(find.text(bolum).last);
+    Finder kart(String ad) =>
+        find.byWidgetPredicate((w) => w is AnaMenuKart && w.baslik == ad);
+    for (final bolum in ['Öğrencilerim', 'Toplantılar', 'Öğretmen Görüşleri']) {
+      await tester.ensureVisible(kart(bolum));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(bolum).last);
+      await tester.tap(kart(bolum));
       await tester.pumpAndSettle();
+      if (bolum == 'Öğretmen Görüşleri') {
+        for (final ad in ['Öğrenci Bazlı Görüşler', 'Sınıf Bazlı Görüşler']) {
+          await tester.ensureVisible(kart(ad));
+          await tester.tap(kart(ad));
+          await tester.pumpAndSettle();
+          expect(find.text(ad), findsOneWidget);
+          expect(find.text('Hassas toplantılar gizli.'), findsOneWidget);
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+        }
+      }
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Bölümlere dön'));
       await tester.pumpAndSettle();
@@ -1038,6 +1045,10 @@ void main() {
         });
       }
       for (final ad in [
+        'Öğrenci görüş geçmişi',
+        'Sınıf görüş geçmişi',
+        'Öğrenci Bazlı Görüşler',
+        'Sınıf Bazlı Görüşler',
         'Ayrıntı',
         'Belgeyi görüntüle',
         'İlişkilendir',

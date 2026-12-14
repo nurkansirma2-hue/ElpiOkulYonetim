@@ -13,7 +13,6 @@ class OgrenciGorusGecmisiScreen extends StatefulWidget {
     required Future<List<OgrenciGorusu>> Function(int) this.getir,
     required this.hassasOnay,
     this.ogrenciId,
-    this.toplantiId,
   }) : sinifGetir = null,
        sinif = null;
 
@@ -23,7 +22,6 @@ class OgrenciGorusGecmisiScreen extends StatefulWidget {
     required String this.sinif,
     required Future<List<OgrenciGorusu>> Function() this.sinifGetir,
     required this.hassasOnay,
-    required this.toplantiId,
   }) : ogrenciler = const [],
        ogrenciId = null,
        getir = null;
@@ -34,7 +32,7 @@ class OgrenciGorusGecmisiScreen extends StatefulWidget {
   final Future<List<OgrenciGorusu>> Function()? sinifGetir;
   final String? sinif;
   final bool hassasOnay;
-  final int? ogrenciId, toplantiId;
+  final int? ogrenciId;
 
   @override
   State<OgrenciGorusGecmisiScreen> createState() => _GecmisState();
@@ -45,7 +43,7 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
   int? _id;
   bool get _sinif => widget.sinifGetir != null;
   String get _baslik =>
-      _sinif ? 'Sınıf görüş geçmişi' : 'Öğrenci görüş geçmişi';
+      _sinif ? 'Sınıf Bazlı Görüşler' : 'Öğrenci Bazlı Görüşler';
   Future<List<OgrenciGorusu>> _getir(int? id) =>
       _sinif ? widget.sinifGetir!() : widget.getir!(id!);
   Future<List<OgrenciGorusu>>? _sonuc;
@@ -404,9 +402,6 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
                                                 ),
                                                 Text(
                                                   [
-                                                    if (g.toplantiId ==
-                                                        widget.toplantiId)
-                                                      'Bu toplantı',
                                                     g.yil,
                                                     g.sinif,
                                                     if (g.tarih.isNotEmpty)

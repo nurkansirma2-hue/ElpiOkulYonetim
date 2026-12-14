@@ -398,7 +398,6 @@ void main() {
         home: OgrenciGorusGecmisiScreen.sinif(
           okul: 'Okul',
           sinif: '9-A • 2026-2027',
-          toplantiId: 1,
           hassasOnay: false,
           sinifGetir: () async => [
             (
@@ -418,7 +417,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(DropdownButton<int>), findsNothing);
     expect(find.text('Sınıf katılımı iyi'), findsOneWidget);
-    expect(find.textContaining('Bu toplantı'), findsOneWidget);
+    expect(find.text('Sınıf Bazlı Görüşler'), findsOneWidget);
+    expect(find.text('Kurul'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -433,7 +433,6 @@ void main() {
           ],
           ogrenciId: 1,
           hassasOnay: false,
-          toplantiId: 1,
           getir: (id) async => [
             if (id == 1)
               (
