@@ -6,8 +6,12 @@ import 'bireysel_yillik_plan_import_screen.dart';
 import 'bireysel_gunluk_plan_screen.dart';
 import 'bireysel_dbf_import_screen.dart';
 import '../database/local_database.dart';
+import '../core/calisma_modu.dart';
+import '../services/calisma_modu_service.dart';
 import '../services/bireysel_profil_service.dart';
 import '../services/bireysel_yillik_plan_service.dart';
+
+part 'yillik_plan_takvimi.dart';
 
 Future<void> bireyselHaftalikKazanimAc(
   BuildContext context, {
@@ -17,6 +21,7 @@ Future<void> bireyselHaftalikKazanimAc(
   required String dersAdi,
   required int sinifSeviyesi,
   DateTime? tarih,
+  bool tumYil = false,
   String? sinif,
   String? takvimUyarisi,
 }) async {
@@ -30,6 +35,7 @@ Future<void> bireyselHaftalikKazanimAc(
           dersId: dersId,
           dersAdi: dersAdi,
           sinifSeviyesi: sinifSeviyesi,
+          tumYil: tumYil,
           tarih: tarih ?? DateTime.now(),
           sinif: sinif ?? '',
           takvimUyarisi: takvimUyarisi ?? '',
@@ -54,7 +60,7 @@ class _YillikPlanDurumu {
     required this.sinifSeviyesi,
     required this.yillikPlanId,
     required this.aciklama,
-    required this.detaySayisi,
+    required this.detaylar,
   });
 
   final int dersId;
@@ -62,7 +68,7 @@ class _YillikPlanDurumu {
   final int sinifSeviyesi;
   final int? yillikPlanId;
   final String aciklama;
-  final int detaySayisi;
+  final List<Map<String, Object?>> detaylar;
 
   bool get planYuklu => yillikPlanId != null && yillikPlanId! > 0;
 }
@@ -89,6 +95,11 @@ class _BireyselYillikPlanlarimScreenState
     }
 
     try {
+      if (await CalismaModuService.getir() != CalismaModu.bireyselOgretmen) {
+        throw StateError(
+          'Yıllık planlar yalnız bireysel öğretmen modunda açılabilir.',
+        );
+      }
       final profil = await BireyselProfilService.getir();
 
       if (profil == null) {
@@ -147,6 +158,10 @@ class _BireyselYillikPlanlarimScreenState
   }) async {
     try {
       final db = await LocalDatabase.instance.database;
+      final yil = BireyselYillikPlanService.egitimOgretimYiliniNormalizeEt(
+        egitimOgretimYili,
+      );
+      final yillar = [egitimOgretimYili, yil, yil.replaceAll('-', '/')];
 
       final sonuc = await db.rawQuery(
         '''
@@ -161,7 +176,7 @@ class _BireyselYillikPlanlarimScreenState
           INNER JOIN SinifSube s
             ON s.SinifSubeId = dp.SinifSubeId
           WHERE dp.OgretmenProfilId = ?
-            AND dp.EgitimOgretimYili = ?
+            AND dp.EgitimOgretimYili IN (?, ?, ?)
             AND dp.Aktif = 1
             AND d.Aktif = 1
             AND s.Aktif = 1
@@ -173,15 +188,9 @@ class _BireyselYillikPlanlarimScreenState
           dm.SinifSeviyesi,
           yp.YillikPlanId,
           yp.Aciklama,
-          COALESCE(
-            (
-              SELECT COUNT(*)
-              FROM YillikPlanDetay ypd
-              WHERE ypd.YillikPlanId = yp.YillikPlanId
-                AND ypd.Aktif = 1
-            ),
-            0
-          ) AS DetaySayisi
+          ypd.YillikPlanDetayId, ypd.HaftaNo, ypd.BaslangicTarihi, ypd.BitisTarihi,
+          ypd.Konu, ypd.Kazanim, ypd.OgrenmeCiktisi, ypd.IcerikCercevesi,
+          ypd.OgrenmeBirimi, ypd.Unite
         FROM Derslerim dm
         LEFT JOIN YillikPlan yp
           ON yp.YillikPlanId = (
@@ -190,40 +199,35 @@ class _BireyselYillikPlanlarimScreenState
             WHERE yp2.DersId = dm.DersId
               AND yp2.SinifSeviyesi = dm.SinifSeviyesi
               AND yp2.OgretmenProfilId = ?
-              AND yp2.EgitimOgretimYili IN (?, ?)
+              AND yp2.EgitimOgretimYili IN (?, ?, ?)
               AND yp2.Aktif = 1
           )
-        ORDER BY dm.SinifSeviyesi, dm.DersAdi
+        LEFT JOIN YillikPlanDetay ypd ON ypd.YillikPlanId=yp.YillikPlanId AND ypd.Aktif=1
+        ORDER BY dm.SinifSeviyesi, dm.DersAdi, ypd.HaftaNo, ypd.YillikPlanDetayId
         ''',
-        [
-          ogretmenProfilId,
-          egitimOgretimYili,
-          ogretmenProfilId,
-          egitimOgretimYili,
-          BireyselYillikPlanService.egitimOgretimYiliniNormalizeEt(
-            egitimOgretimYili,
-          ),
-        ],
+        [ogretmenProfilId, ...yillar, ogretmenProfilId, ...yillar],
       );
 
-      return sonuc
-          .map(
-            (satir) => _YillikPlanDurumu(
-              dersId: (satir['DersId'] as int?) ?? 0,
-              dersAdi: (satir['DersAdi'] ?? '').toString().trim(),
-              sinifSeviyesi: (satir['SinifSeviyesi'] as int?) ?? 0,
-              yillikPlanId: satir['YillikPlanId'] as int?,
-              aciklama: (satir['Aciklama'] ?? '').toString().trim(),
-              detaySayisi: (satir['DetaySayisi'] as int?) ?? 0,
-            ),
-          )
-          .where(
-            (e) =>
-                e.dersId > 0 &&
-                e.dersAdi.isNotEmpty &&
-                e.sinifSeviyesi > 0,
-          )
-          .toList(growable: false);
+      final dersler = <(int, int), _YillikPlanDurumu>{};
+      for (final satir in sonuc) {
+        final id = satir['DersId'] as int;
+        final ad = (satir['DersAdi'] ?? '').toString().trim();
+        final seviye = satir['SinifSeviyesi'] as int;
+        if (id <= 0 || ad.isEmpty || seviye <= 0) continue;
+        final d = dersler.putIfAbsent(
+          (id, seviye),
+          () => _YillikPlanDurumu(
+            dersId: id,
+            dersAdi: ad,
+            sinifSeviyesi: seviye,
+            yillikPlanId: satir['YillikPlanId'] as int?,
+            aciklama: (satir['Aciklama'] ?? '').toString().trim(),
+            detaylar: [],
+          ),
+        );
+        if (satir['YillikPlanDetayId'] != null) d.detaylar.add(satir);
+      }
+      return dersler.values.toList(growable: false);
     } catch (e) {
       throw Exception(
         'Derslere ait yıllık plan durumları SQLite veritabanından '
@@ -249,50 +253,156 @@ class _BireyselYillikPlanlarimScreenState
   }
 
   Future<void> _dbfImportAc(_YillikPlanDurumu durum) async {
-    await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => InheritedTheme.captureAll(context, BireyselDbfImportScreen(
-        profilId: _profil!['OgretmenProfilId'] as int,
-        egitimYili: _profil!['EgitimOgretimYili'].toString(),
-        dersId: durum.dersId, dersAdi: durum.dersAdi,
-        sinifSeviyesi: durum.sinifSeviyesi,
-      )),
-    ));
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => InheritedTheme.captureAll(
+          context,
+          BireyselDbfImportScreen(
+            profilId: _profil!['OgretmenProfilId'] as int,
+            egitimYili: _profil!['EgitimOgretimYili'].toString(),
+            dersId: durum.dersId,
+            dersAdi: durum.dersAdi,
+            sinifSeviyesi: durum.sinifSeviyesi,
+          ),
+        ),
+      ),
+    );
+  }
+
+  int _sekme = 0;
+  DateTime? _ay;
+  int _ilkDers = 0;
+
+  void _ac(_YillikPlanDurumu d, {DateTime? tarih, bool tumYil = false}) {
+    if (!d.planYuklu) {
+      _yillikPlanImportAc(durum: d);
+      return;
+    }
+    bireyselHaftalikKazanimAc(
+      context,
+      ogretmenProfilId: _profil!['OgretmenProfilId'] as int,
+      egitimOgretimYili: _profil!['EgitimOgretimYili'].toString().trim(),
+      dersId: d.dersId,
+      dersAdi: d.dersAdi,
+      sinifSeviyesi: d.sinifSeviyesi,
+      tarih: tarih,
+      tumYil: tumYil,
+    );
+  }
+
+  Future<void> _formSec() async {
+    final secim = await showModalBottomSheet<_YillikPlanDurumu>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => ListView(
+        shrinkWrap: true,
+        children: [
+          ListTile(
+            title: Text(
+              'Ders bilgi formu',
+              style: Theme.of(ctx).textTheme.titleLarge,
+            ),
+          ),
+          for (final d in _planDurumlari)
+            ListTile(
+              title: Text(d.dersAdi),
+              subtitle: Text('${d.sinifSeviyesi}. Sınıf'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.pop(ctx, d),
+            ),
+        ],
+      ),
+    );
+    if (mounted && secim != null) await _dbfImportAc(secim);
   }
 
   @override
   Widget build(BuildContext context) {
     final yil = (_profil?['EgitimOgretimYili'] ?? '').toString().trim();
-
-    return OrtakSayfa(
-      appBar: ModulUstBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final hazir =
+        !_yukleniyor && _hataMesaji == null && _planDurumlari.isNotEmpty;
+    Widget eylem(String ad, IconData ikon, VoidCallback islem) => Expanded(
+      child: TextButton(
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+        ),
+        onPressed: islem,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Yıllık Planlarım'),
-            if (yil.isNotEmpty)
-              Text(
-                '$yil Eğitim Öğretim Yılı',
-                style: const TextStyle(fontSize: 12),
-              ),
+            Icon(ikon),
+            const SizedBox(height: 3),
+            Text(
+              ad,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12),
+            ),
           ],
         ),
-        actions: [
-          IconButton(
-            onPressed: _yukleniyor ? null : _sayfayiYukle,
-            tooltip: 'Yenile',
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
       ),
-      body: _icerik(),
+    );
+    return OrtakSayfa(
+      appBar: ModulUstBar(
+        baslikOncelikli: true,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Yıllık Planlarım'),
+            ),
+            if (yil.isNotEmpty) Text(yil, style: const TextStyle(fontSize: 12)),
+          ],
+        ),
+      ),
+      ustIslemler: hazir
+          ? [
+              PopupMenuButton<int>(
+                tooltip: 'İşlemler',
+                icon: const Icon(Icons.tune),
+                onSelected: (v) {
+                  if (v == 0) {
+                    setState(() {
+                      _ay = null;
+                      _sekme = 0;
+                      _ilkDers = 0;
+                    });
+                  } else if (v == 1) {
+                    _sayfayiYukle();
+                  } else {
+                    _formSec();
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 0, child: Text('Güncel aya dön')),
+                  PopupMenuItem(value: 2, child: Text('Ders bilgi formu')),
+                  PopupMenuItem(value: 1, child: Text('Yenile')),
+                ],
+              ),
+            ]
+          : null,
+      bottomNavigationBar: hazir
+          ? Row(
+              children: [
+                eylem(
+                  'Plan yükle',
+                  Icons.upload_file_outlined,
+                  () => _yillikPlanImportAc(),
+                ),
+                eylem('Ders bilgi formu', Icons.description_outlined, _formSec),
+                eylem('Yenile', Icons.refresh, _sayfayiYukle),
+              ],
+            )
+          : null,
+      body: Builder(builder: _icerik),
     );
   }
 
-  Widget _icerik() {
+  Widget _icerik(BuildContext context) {
     if (_yukleniyor) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
 
     if (_hataMesaji != null) {
@@ -302,16 +412,9 @@ class _BireyselYillikPlanlarimScreenState
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
-                Icons.error_outline,
-                size: 58,
-                color: Colors.red,
-              ),
+              const Icon(Icons.error_outline, size: 58, color: Colors.red),
               const SizedBox(height: 14),
-              Text(
-                _hataMesaji!,
-                textAlign: TextAlign.center,
-              ),
+              Text(_hataMesaji!, textAlign: TextAlign.center),
               const SizedBox(height: 18),
               ElevatedButton.icon(
                 onPressed: _sayfayiYukle,
@@ -328,33 +431,99 @@ class _BireyselYillikPlanlarimScreenState
       return _bosDersListesi();
     }
 
+    final tema = Theme.of(context);
+    final renk = tema.colorScheme;
+    final yuklu = _planDurumlari.where((d) => d.planYuklu).length;
+    Widget sekme(IconData ikon, String ad) => Tab(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(ikon, size: 19),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+        ],
+      ),
+    );
     return Column(
       children: [
-        _ozetKarti(),
+        DefaultTabController(
+          key: ValueKey(_sekme),
+          length: 2,
+          initialIndex: _sekme,
+          child: Material(
+            color: renk.surface,
+            child: TabBar(
+              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+              indicatorSize: TabBarIndicatorSize.tab,
+              onTap: (i) => setState(() => _sekme = i),
+              tabs: [
+                sekme(Icons.grid_on, 'Tüm Planlar'),
+                sekme(Icons.list, 'Ders Listesi'),
+              ],
+            ),
+          ),
+        ),
         Expanded(
           child: RefreshIndicator(
             onRefresh: _sayfayiYukle,
             child: ListView(
+              key: PageStorageKey('plan-$_sekme'),
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
-              children: _planListesiWidgetlari(),
-            ),
-          ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-            child: SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  _yillikPlanImportAc();
-                },
-                icon: const Icon(Icons.upload_file_outlined),
-                label: const Text('Yeni Yıllık Plan Yükle / Güncelle'),
-              ),
+              padding: const EdgeInsets.all(12),
+              children: [
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        Icon(
+                          yuklu == _planDurumlari.length
+                              ? Icons.check_circle_outline
+                              : Icons.info_outline,
+                          color: yuklu == _planDurumlari.length
+                              ? _basari(tema)
+                              : renk.primary,
+                          size: 21,
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          flex: 3,
+                          child: Text(
+                            '$yuklu/${_planDurumlari.length} plan yüklendi',
+                            style: tema.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            '${_profil?['AdSoyad'] ?? ''}',
+                            textAlign: TextAlign.end,
+                            style: tema.textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (_sekme == 0)
+                  _PlanTakvimi(
+                    dersler: _planDurumlari,
+                    ay: _ay,
+                    ilk: _ilkDers,
+                    aySec: (ay) => setState(() => _ay = ay),
+                    dersSec: (i) => setState(() => _ilkDers = i),
+                    ac: _ac,
+                  )
+                else
+                  ..._planListesiWidgetlari(),
+              ],
             ),
           ),
         ),
@@ -362,237 +531,104 @@ class _BireyselYillikPlanlarimScreenState
     );
   }
 
-  Widget _ozetKarti() {
-    final yukluSayisi = _planDurumlari.where((e) => e.planYuklu).length;
-    final toplam = _planDurumlari.length;
-    final adSoyad = (_profil?['AdSoyad'] ?? '').toString().trim();
-
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.indigo.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: Colors.indigo.withValues(alpha: 0.16),
-        ),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 24,
-            backgroundColor: Colors.indigo.withValues(alpha: 0.12),
-            child: const Icon(
-              Icons.event_note_outlined,
-              color: Colors.indigo,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Yıllık Plan Durumu',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                if (adSoyad.isNotEmpty) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    adSoyad,
-                    style: TextStyle(
-                      color: Colors.grey.shade700,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 3),
-                Text(
-                  '$yukluSayisi / $toplam ders için yıllık plan yüklendi',
-                  style: TextStyle(
-                    color: Colors.grey.shade700,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Color _basari(ThemeData t) => t.brightness == Brightness.dark
+      ? Colors.greenAccent.shade100
+      : Colors.green.shade800;
 
   List<Widget> _planListesiWidgetlari() {
-    final widgetlar = <Widget>[];
-    int? sonSinif;
-
-    for (final durum in _planDurumlari) {
-      if (sonSinif != durum.sinifSeviyesi) {
-        if (sonSinif != null) {
-          widgetlar.add(const SizedBox(height: 8));
-        }
-
-        widgetlar.add(
+    final kartlar = <Widget>[];
+    int? seviye;
+    for (final (index, d) in _planDurumlari.indexed) {
+      if (d.sinifSeviyesi != seviye) {
+        seviye = d.sinifSeviyesi;
+        kartlar.add(
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
             child: Text(
-              '${durum.sinifSeviyesi}. Sınıf',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
+              '$seviye. Sınıf',
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
             ),
           ),
         );
-
-        sonSinif = durum.sinifSeviyesi;
       }
-
-      widgetlar.add(_planKarti(durum));
+      kartlar.add(Builder(builder: (ctx) => _planKarti(ctx, d, index)));
     }
-
-    return widgetlar;
+    return kartlar;
   }
 
-  Widget _planKarti(_YillikPlanDurumu durum) {
-    final yuklu = durum.planYuklu;
-    final dosyaAdi = _dosyaAdiniGetir(durum.aciklama);
-
+  Widget _planKarti(BuildContext ctx, _YillikPlanDurumu d, int index) {
+    final t = Theme.of(ctx);
+    final renk = t.colorScheme;
+    final ton = _dersRengi(renk, index);
+    final dosya = _dosyaAdiniGetir(d.aciklama);
     return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        contentPadding: const EdgeInsets.only(left: 12, right: 2),
+        horizontalTitleGap: 10,
+        leading: Container(
+          padding: const EdgeInsets.all(9),
+          decoration: BoxDecoration(
+            color: ton.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(Icons.menu_book_outlined, color: ton),
+        ),
+        title: Text(
+          d.dersAdi,
+          style: t.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Wrap(
+          spacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Align(alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                key: ValueKey('dbf-yukle-${durum.dersId}-${durum.sinifSeviyesi}'),
-                onPressed: () => _dbfImportAc(durum),
-                icon: const Icon(Icons.description_outlined),
-                label: const Text('Ders Bilgi Formu Yükle / Görüntüle'),
-              )),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: yuklu
-                      ? Colors.green.withValues(alpha: 0.10)
-                      : Colors.orange.withValues(alpha: 0.10),
-                  child: Icon(
-                    yuklu
-                        ? Icons.check_circle_outline
-                        : Icons.warning_amber_outlined,
-                    color: yuklu ? Colors.green : Colors.orange,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      InkWell(
-                        onTap: yuklu
-                            ? () {
-                                bireyselHaftalikKazanimAc(
-                                  context,
-                                  dersId: durum.dersId,
-                                  dersAdi: durum.dersAdi,
-                                  sinifSeviyesi: durum.sinifSeviyesi,
-                                  ogretmenProfilId:
-                                      _profil!['OgretmenProfilId'] as int,
-                                  egitimOgretimYili:
-                                      _profil!['EgitimOgretimYili']
-                                          .toString().trim(),
-                                );
-                              }
-                            : null,
-                        borderRadius: BorderRadius.circular(6),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  durum.dersAdi,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                    color: yuklu ? Colors.indigo : null,
-                                  ),
-                                ),
-                              ),
-                              if (yuklu) ...[
-                                const SizedBox(width: 8),
-                                const Icon(
-                                  Icons.chevron_right,
-                                  color: Colors.indigo,
-                                  semanticLabel: 'Yıllık planı aç',
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        yuklu
-                            ? 'Yıllık plan yüklendi'
-                            : 'Yıllık plan yüklenmemiş',
-                        style: TextStyle(
-                          color: yuklu
-                              ? Colors.green.shade700
-                              : Colors.orange.shade800,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (yuklu && dosyaAdi.isNotEmpty) ...[
-                        const SizedBox(height: 5),
-                        Text(
-                          'Dosya: $dosyaAdi',
-                          style: TextStyle(
-                            color: Colors.grey.shade700,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                      if (yuklu && durum.detaySayisi > 0) ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          '${durum.detaySayisi} plan satırı kayıtlı',
-                          style: TextStyle(
-                            color: Colors.grey.shade600,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
+            Icon(
+              d.planYuklu ? Icons.check_circle_outline : Icons.upload_file,
+              size: 15,
+              color: d.planYuklu ? _basari(t) : renk.primary,
             ),
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: () {
-                  _yillikPlanImportAc(durum: durum);
-                },
-                icon: Icon(
-                  yuklu
-                      ? Icons.refresh_outlined
-                      : Icons.upload_file_outlined,
-                ),
-                label: Text(
-                  yuklu ? 'Güncelle / Yeniden Yükle' : 'Yıllık Plan Yükle',
-                ),
+            Text(
+              d.planYuklu ? 'Yüklendi' : 'Yüklenmedi',
+              style: t.textTheme.labelMedium?.copyWith(
+                color: d.planYuklu ? _basari(t) : renk.primary,
               ),
             ),
+            if (d.planYuklu)
+              Text(
+                '• ${d.detaylar.length} plan satırı',
+                style: t.textTheme.bodySmall,
+              ),
+          ],
+        ),
+        onTap: () => _ac(d),
+        trailing: PopupMenuButton<String>(
+          tooltip: '${d.dersAdi} işlemleri',
+          onSelected: (v) {
+            if (v == 'form') {
+              _dbfImportAc(d);
+            } else if (v == 'yil') {
+              _ac(d, tumYil: true);
+            } else {
+              _yillikPlanImportAc(durum: d);
+            }
+          },
+          itemBuilder: (_) => [
+            if (d.planYuklu)
+              const PopupMenuItem(value: 'yil', child: Text('Tüm yıl tablosu')),
+            PopupMenuItem(
+              value: 'plan',
+              child: Text(
+                d.planYuklu ? 'Güncelle / Yeniden Yükle' : 'Yıllık Plan Yükle',
+              ),
+            ),
+            const PopupMenuItem(
+              value: 'form',
+              child: Text('Ders Bilgi Formu Yükle / Görüntüle'),
+            ),
+            if (dosya.isNotEmpty)
+              PopupMenuItem(enabled: false, child: Text('Dosya: $dosya')),
           ],
         ),
       ),
@@ -617,10 +653,7 @@ class _BireyselYillikPlanlarimScreenState
               const Text(
                 'Yıllık plan için ders bulunamadı',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               Text(
@@ -628,10 +661,7 @@ class _BireyselYillikPlanlarimScreenState
                 'yükleyin. Yıllık planlar, ders programındaki derslerle '
                 'eşleştirilir.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.grey.shade700,
-                  height: 1.4,
-                ),
+                style: TextStyle(color: Colors.grey.shade700, height: 1.4),
               ),
             ],
           ),
@@ -659,6 +689,7 @@ class _YillikPlanDetayScreen extends StatefulWidget {
     required this.dersId,
     required this.dersAdi,
     required this.sinifSeviyesi,
+    required this.tumYil,
     required this.tarih,
     required this.sinif,
     required this.takvimUyarisi,
@@ -669,6 +700,7 @@ class _YillikPlanDetayScreen extends StatefulWidget {
   final int dersId;
   final String dersAdi;
   final int sinifSeviyesi;
+  final bool tumYil;
   final DateTime tarih;
   final String sinif;
   final String takvimUyarisi;
@@ -705,6 +737,7 @@ class _YillikPlanDetayScreenState extends State<_YillikPlanDetayScreen> {
   @override
   void initState() {
     super.initState();
+    _tumYil = widget.tumYil;
     _seciliTarih = DateUtils.dateOnly(widget.tarih);
     _icerik = _detaylariGetir();
   }
@@ -735,7 +768,8 @@ class _YillikPlanDetayScreenState extends State<_YillikPlanDetayScreen> {
         .map((deger) {
           final tarih = DateTime.tryParse(deger);
           if (tarih == null) return deger;
-          final iso = '${tarih.year.toString().padLeft(4, '0')}-'
+          final iso =
+              '${tarih.year.toString().padLeft(4, '0')}-'
               '${tarih.month.toString().padLeft(2, '0')}-'
               '${tarih.day.toString().padLeft(2, '0')}';
           if (iso != deger) return deger;
@@ -816,10 +850,7 @@ class _YillikPlanDetayScreenState extends State<_YillikPlanDetayScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: _baslik(),
-                  ),
+                  Padding(padding: const EdgeInsets.all(16), child: _baslik()),
                   _gorunumDugmesi(),
                   Expanded(child: _tablo(icerik.detaylar)),
                 ],
@@ -835,10 +866,7 @@ class _YillikPlanDetayScreenState extends State<_YillikPlanDetayScreen> {
   Widget _baslik() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(
-        widget.dersAdi,
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
+      Text(widget.dersAdi, style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 4),
       Text(
         '${widget.sinifSeviyesi}. Sınıf'
@@ -852,7 +880,9 @@ class _YillikPlanDetayScreenState extends State<_YillikPlanDetayScreen> {
     alignment: Alignment.centerLeft,
     child: TextButton.icon(
       onPressed: () => setState(() => _tumYil = !_tumYil),
-      icon: Icon(_tumYil ? Icons.view_agenda_outlined : Icons.table_chart_outlined),
+      icon: Icon(
+        _tumYil ? Icons.view_agenda_outlined : Icons.table_chart_outlined,
+      ),
       label: Text(_tumYil ? 'Haftalık karta dön' : 'Tüm yıl tablosu'),
     ),
   );
@@ -926,7 +956,9 @@ class _YillikPlanDetayScreenState extends State<_YillikPlanDetayScreen> {
             DateUtils.isSameDay(_seciliTarih, widget.tarih))
           _bilgi(widget.takvimUyarisi.trim()),
         if (icerik.yillikPlanId == null)
-          _bilgi('Bu ders ve sınıf seviyesi için bu eğitim yılında yıllık plan bulunamadı.')
+          _bilgi(
+            'Bu ders ve sınıf seviyesi için bu eğitim yılında yıllık plan bulunamadı.',
+          )
         else if (icerik.detaylar.isEmpty)
           _bilgi('Yıllık plan var; kayıtlı ayrıntı bulunamadı.')
         else ...[
@@ -970,14 +1002,22 @@ class _YillikPlanDetayScreenState extends State<_YillikPlanDetayScreen> {
 
   Widget _haftaKarti(Map<String, Object?> satir, int sira, int toplam) {
     final onAlanlar = <String>[
-      'Unite', 'OgrenmeBirimi', 'Konu',
+      'Unite',
+      'OgrenmeBirimi',
+      'Konu',
       if (_metin(satir, 'Konu').isEmpty) 'IcerikCercevesi',
-      'Kazanim', 'OgrenmeCiktisi',
+      'Kazanim',
+      'OgrenmeCiktisi',
     ].where((alan) => _metin(satir, alan).isNotEmpty).toList();
-    final digerAlanlar = _alanlar.keys.where((alan) =>
-      alan != 'HaftaNo' && alan != 'TarihAraligi' &&
-      !onAlanlar.contains(alan) && _metin(satir, alan).isNotEmpty,
-    ).toList();
+    final digerAlanlar = _alanlar.keys
+        .where(
+          (alan) =>
+              alan != 'HaftaNo' &&
+              alan != 'TarihAraligi' &&
+              !onAlanlar.contains(alan) &&
+              _metin(satir, alan).isNotEmpty,
+        )
+        .toList();
     final hafta = _metin(satir, 'HaftaNo');
     final tarih = _metin(satir, 'TarihAraligi');
     return Card(
@@ -1000,9 +1040,7 @@ class _YillikPlanDetayScreenState extends State<_YillikPlanDetayScreen> {
                 key: PageStorageKey('plan-diger-${satir['YillikPlanDetayId']}'),
                 tilePadding: EdgeInsets.zero,
                 title: const Text('Diğer plan bilgileri'),
-                children: [
-                  for (final alan in digerAlanlar) _alan(satir, alan),
-                ],
+                children: [for (final alan in digerAlanlar) _alan(satir, alan)],
               ),
           ],
         ),
@@ -1012,17 +1050,21 @@ class _YillikPlanDetayScreenState extends State<_YillikPlanDetayScreen> {
 
   Widget _tablo(List<Map<String, Object?>> satirlar) {
     final renkler = Theme.of(context).colorScheme;
-    final alanlar = _alanlar.keys.where((alan) {
-      return alan == 'HaftaNo' ||
-          alan == 'TarihAraligi' ||
-          satirlar.any((satir) => _metin(satir, alan).isNotEmpty);
-    }).toList(growable: false);
-    final genislikler = alanlar.map((alan) {
-      if (alan == 'HaftaNo' || alan == 'Saat') return 80.0;
-      if (alan == 'Ay') return 120.0;
-      if (alan == 'TarihAraligi') return 180.0;
-      return 280.0;
-    }).toList(growable: false);
+    final alanlar = _alanlar.keys
+        .where((alan) {
+          return alan == 'HaftaNo' ||
+              alan == 'TarihAraligi' ||
+              satirlar.any((satir) => _metin(satir, alan).isNotEmpty);
+        })
+        .toList(growable: false);
+    final genislikler = alanlar
+        .map((alan) {
+          if (alan == 'HaftaNo' || alan == 'Saat') return 80.0;
+          if (alan == 'Ay') return 120.0;
+          if (alan == 'TarihAraligi') return 180.0;
+          return 280.0;
+        })
+        .toList(growable: false);
 
     return Scrollbar(
       controller: _yatayController,
@@ -1063,7 +1105,9 @@ class _YillikPlanDetayScreenState extends State<_YillikPlanDetayScreen> {
                   for (var i = 0; i < satirlar.length; i++)
                     TableRow(
                       decoration: BoxDecoration(
-                        color: i.isEven ? renkler.surface : renkler.surfaceContainerLow,
+                        color: i.isEven
+                            ? renkler.surface
+                            : renkler.surfaceContainerLow,
                       ),
                       children: [
                         for (final alan in alanlar)

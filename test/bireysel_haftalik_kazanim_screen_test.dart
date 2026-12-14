@@ -1,3 +1,7 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:elpi_okul_yonetim/database/local_database.dart';
 import 'package:elpi_okul_yonetim/screens/bireysel_yillik_planlarim_screen.dart';
 import 'package:flutter/material.dart';
@@ -67,10 +71,14 @@ void main() {
     await factory.db?.close();
   });
 
-  Future<int> planEkle(List<Map<String, Object?>> satirlar) async {
+  Future<int> planEkle(
+    List<Map<String, Object?>> satirlar, {
+    int ders = 1,
+    int seviye = 9,
+  }) async {
     final id = await db.insert('YillikPlan', {
-      'DersId': 1,
-      'SinifSeviyesi': 9,
+      'DersId': ders,
+      'SinifSeviyesi': seviye,
       'OgretmenProfilId': 1,
       'EgitimOgretimYili': '2026-2027',
       'OlusturmaTarihi': 'test',
@@ -172,12 +180,230 @@ void main() {
       satir('Listeden açılan konu', bas: '2026-01-01', bit: '2027-12-31'),
     ]);
     await ekraniAc(tester, listeden: true);
-    expect(find.text('Yıllık plan yüklendi'), findsOneWidget);
+    await tester.tap(find.text('Ders Listesi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Yüklendi'), findsOneWidget);
     await gorVeTikla(tester, find.text('Matematik'));
     expect(find.text('Haftalık kazanım'), findsOneWidget);
     expect(find.text('Listeden açılan konu'), findsOneWidget);
     expect(find.byType(Table), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Ay geçişi, birden çok kazanım ve tarihsiz satır', (t) async {
+    await planEkle([
+      satir('İlk konu'),
+      satir('İkinci konu'),
+      satir('Sonraki ay', bas: '2026-11-03', bit: '2026-11-05'),
+      satir('Tarihsiz', bas: '', bit: ''),
+    ]);
+    await ekraniAc(t, listeden: true);
+    await t.tap(find.byTooltip('Ay seç'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ekim 2026').last);
+    await t.pumpAndSettle();
+    expect(find.text('+1 daha'), findsOneWidget);
+    await t.tap(find.byTooltip('Sonraki ay'));
+    await t.pumpAndSettle();
+    expect(find.text('Sonraki ay'), findsOneWidget);
+    await t.tap(find.byTooltip('Önceki ay'));
+    await t.pumpAndSettle();
+    await gorVeTikla(t, find.text('İlk konu'));
+    await gorVeTikla(t, find.text('İkinci konu'));
+    expect(find.text('Haftalık kazanım'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await gorVeTikla(t, find.text('Tüm yıl tablosunda görüntüle'));
+    expect(find.text('Tarihsiz'), findsWidgets);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Takvim yalnız seçili yılın ve sınıfın etkin planını gösterir', (
+    t,
+  ) async {
+    await t.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await db.update('OgretmenProfil', {
+      'EgitimOgretimYili': '2026-2027',
+    }, where: 'OgretmenProfilId=1');
+    final aktif = await planEkle([satir('Etkin konu')]);
+    await db.update(
+      'YillikPlan',
+      {'EgitimOgretimYili': hamYil},
+      where: 'YillikPlanId=?',
+      whereArgs: [aktif],
+    );
+    final eski = await planEkle([satir('Eski yıl')]);
+    await db.update(
+      'YillikPlan',
+      {'EgitimOgretimYili': '2025-2026'},
+      where: 'YillikPlanId=?',
+      whereArgs: [eski],
+    );
+    await planEkle([satir('Başka sınıf')], seviye: 10);
+    await ekraniAc(t, listeden: true, koyu: true, textScale: 1.5);
+    expect(find.text('Etkin konu'), findsOneWidget);
+    expect(find.text('Eski yıl'), findsNothing);
+    expect(find.text('Başka sınıf'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Dar koyu ekranda yüklenmeyen ders ve alt işlemler', (t) async {
+    await t.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await ekraniAc(t, listeden: true, koyu: true, textScale: 1.5);
+    expect(find.text('0/1 plan yüklendi'), findsOneWidget);
+    await t.tap(find.text('Ders Listesi'));
+    await t.pumpAndSettle();
+    expect(find.text('Yüklenmedi'), findsOneWidget);
+    await t.tap(find.text('Ders bilgi formu'));
+    await t.pumpAndSettle();
+    expect(find.text('Matematik'), findsWidgets);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Beş dersin planları takvimde ve sınıf listesinde görünür', (
+    t,
+  ) async {
+    await t.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    const cikti = String.fromEnvironment('PLAN_GORSEL');
+    if (cikti.isNotEmpty) {
+      await t.runAsync(() async {
+        for (final family in ['Roboto', 'NotoSans']) {
+          await (FontLoader(family)
+                ..addFont(rootBundle.load('assets/fonts/NotoSans-Regular.ttf'))
+                ..addFont(rootBundle.load('assets/fonts/NotoSans-Bold.ttf')))
+              .load();
+        }
+        await (FontLoader('MaterialIcons')..addFont(
+              File(
+                '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+              ).readAsBytes().then((v) => ByteData.sublistView(v)),
+            ))
+            .load();
+      });
+    }
+    const adlar = [
+      'Bilgisayarlı Tasarım Uygulamaları',
+      'Programlama Temelleri',
+      'Web Tasarımı',
+      'Grafik ve Canlandırma',
+      'Robotik Kodlama',
+    ];
+    const konular = [
+      [
+        'Çizim araçları',
+        'Renk ve dolgu',
+        'Katmanlar',
+        'Vektörel çizim',
+        'Logo tasarımı',
+      ],
+      ['Veri tipleri', 'Koşul yapıları', 'Döngüler', 'Diziler', 'Fonksiyonlar'],
+      ['HTML etiketleri', 'Listeler', 'Tablolar', 'Formlar', 'CSS seçicileri'],
+      ['Çizim', 'Renk', 'Katman', 'Grafik', 'Çerçeve'],
+      ['Motorlar', 'Sensörler', 'Kablolar', 'Devreler', 'Robotlar'],
+    ];
+    for (var i = 0; i < 5; i++) {
+      final seviye = [9, 10, 11, 12, 12][i];
+      if (i == 0) {
+        await db.update('Ders', {'DersAdi': adlar[i]}, where: 'DersId=1');
+      } else {
+        await db.insert('Ders', {
+          'DersId': i + 1,
+          'DersAdi': adlar[i],
+          'OlusturmaTarihi': 'test',
+        });
+        await db.insert('SinifSube', {
+          'SinifSubeId': i + 1,
+          'SinifKodu': '$seviye-$i',
+          'SinifSeviyesi': seviye,
+          'EgitimOgretimYili': hamYil,
+          'OlusturmaTarihi': 'test',
+        });
+        await db.insert('DersProgrami', {
+          'DersId': i + 1,
+          'SinifSubeId': i + 1,
+          'DersSaatiId': 1,
+          'Gun': ['', 'Pazartesi', 'Çarşamba', 'Perşembe', 'Cuma'][i],
+          'OgretmenProfilId': 1,
+          'EgitimOgretimYili': hamYil,
+          'OlusturmaTarihi': 'test',
+        });
+      }
+      String gun(int n) =>
+          DateTime.utc(2026, 12, n).toIso8601String().substring(0, 10);
+      await planEkle(
+        [
+          for (var j = 0; j < 5; j++)
+            satir(
+              konular[i][j],
+              bas: gun(j * 7),
+              bit: gun(j * 7 + 4),
+              hafta: j + 13,
+            ),
+        ],
+        ders: i + 1,
+        seviye: seviye,
+      );
+    }
+    await t.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          fontFamily: 'NotoSans',
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xff1565c0),
+            primary: const Color(0xff126aa2),
+          ),
+        ),
+        home: Builder(
+          builder: (ctx) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.push(
+                ctx,
+                MaterialPageRoute(
+                  builder: (_) => const RepaintBoundary(
+                    key: ValueKey('goruntu'),
+                    child: BireyselYillikPlanlarimScreen(),
+                  ),
+                ),
+              ),
+              child: const Text('Aç'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('Aç'));
+    await t.pumpAndSettle();
+    Future<void> resim(String ad) async {
+      if (cikti.isEmpty) return;
+      final r = t.renderObject<RenderRepaintBoundary>(
+        find.byKey(const ValueKey('goruntu')),
+      );
+      await t.runAsync(() async {
+        final img = await r.toImage();
+        final data = await img.toByteData(format: ui.ImageByteFormat.png);
+        await File('$cikti/$ad.png').writeAsBytes(data!.buffer.asUint8List());
+        img.dispose();
+      });
+    }
+
+    await t.tap(find.byTooltip('Ay seç'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Aralık 2026').last);
+    await t.pumpAndSettle();
+    await resim('takvim');
+    expect(find.text('5/5 plan yüklendi'), findsOneWidget);
+    expect(find.text('Döngüler'), findsOneWidget);
+    await t.fling(find.text('Katmanlar'), const Offset(-220, 0), 800);
+    await t.pumpAndSettle();
+    expect(find.text('Motorlar'), findsOneWidget);
+    await t.tap(find.text('Ders Listesi'));
+    await t.pumpAndSettle();
+    await resim('liste');
+    expect(find.text(adlar.first), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('Aynı tarihin tüm satırları ve özgün alan başlıkları korunur', (

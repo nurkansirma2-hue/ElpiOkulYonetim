@@ -27,7 +27,7 @@ class BireyselYillikPlanIcerigi {
     final gun = DateTime.utc(tarih.year, tarih.month, tarih.day);
     return List.unmodifiable(
       detaylar.where((satir) {
-        final aralik = _gecerliTarihAraligi(satir);
+        final aralik = gecerliTarihAraligi(satir);
         return aralik != null &&
             !gun.isBefore(aralik.$1) &&
             !gun.isAfter(aralik.$2);
@@ -36,9 +36,9 @@ class BireyselYillikPlanIcerigi {
   }
 
   bool get tarihsizDetayVar =>
-      detaylar.any((satir) => _gecerliTarihAraligi(satir) == null);
+      detaylar.any((satir) => gecerliTarihAraligi(satir) == null);
 
-  static (DateTime, DateTime)? _gecerliTarihAraligi(
+  static (DateTime, DateTime)? gecerliTarihAraligi(
     Map<String, Object?> satir,
   ) {
     final baslangic = _isoTarihiOku(satir['BaslangicTarihi']);
