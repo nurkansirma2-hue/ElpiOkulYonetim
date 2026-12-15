@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+
 import '../services/bep_planlari_service.dart';
 import '../widgets/ana_sayfa_gorunumu.dart';
 import '../widgets/modul_ust_bar.dart';
 import '../widgets/ortak_ui.dart';
+import 'bep_ogrenci_ata_screen.dart';
 
 class BepPlanlariScreen extends StatefulWidget {
   const BepPlanlariScreen({
@@ -78,6 +80,22 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
   String _ara(String s) =>
       s.trim().replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
 
+  Future<void> _ata() async {
+    final liste = _liste;
+    if (liste == null) return;
+    final kaydedildi = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BepOgrenciAtaScreen(
+          liste: liste,
+          service: widget.service,
+          sinif: _sinif,
+        ),
+      ),
+    );
+    if (mounted && !_gizli && kaydedildi == true) await _yukle(liste.yil);
+  }
+
   void _bilgi() => showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -86,7 +104,7 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
         child: Text(
           'Bireyselleştirilmiş Eğitim Programı (BEP), öğrencinin eğitim ihtiyaçlarına göre hazırlanır. '
           'Öğrenci ataması mevcut resmî kararı kaydeder. Uygulama tanı koymaz veya yerleştirme kararı vermez.\n\n'
-          'Yalnızca kendi derslerinizi görebilirsiniz. Öğrenci atama, plan hazırlama, arşiv ve belge çıktıları henüz kullanıma açılmadı.',
+          'Yalnızca kendi derslerinizi görebilirsiniz. Plan hazırlama, arşiv ve belge çıktıları henüz kullanıma açılmadı.',
         ),
       ),
       actions: [
@@ -128,7 +146,7 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
     bottomNavigationBar:
         _liste == null || MediaQuery.viewInsetsOf(context).bottom > 0
         ? null
-        : const _BepIslemler(),
+        : _BepIslemler(_ata),
     body: Builder(
       builder: (ctx) {
         if (_gizli) return const SizedBox.shrink();
@@ -189,7 +207,7 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
       padding: EdgeInsets.all(kompakt ? 9 : 14),
       itemCount: 4 + (ogrenciler.isEmpty ? 1 : ogrenciler.length),
       itemBuilder: (ctx, i) {
-        if (i == 0) return const _BepSekmeler();
+        if (i == 0) return _BepSekmeler(_ata);
         if (i == 1) return _filtreler(ctx, liste, kompakt);
         if (i == 2) {
           return Container(
@@ -548,7 +566,8 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
 }
 
 class _BepSekmeler extends StatelessWidget {
-  const _BepSekmeler();
+  const _BepSekmeler(this.ata);
+  final VoidCallback ata;
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context), c = t.colorScheme;
@@ -571,41 +590,44 @@ class _BepSekmeler extends StatelessWidget {
                   width: limits.maxWidth / (dar ? 2 : 4),
                   child: Semantics(
                     selected: ad == 'BEP Planları',
-                    enabled: ad == 'BEP Planları',
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 9,
-                        horizontal: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: ad == 'BEP Planları'
-                            ? c.primary
-                            : c.primaryContainer.withValues(alpha: .45),
-                        borderRadius: BorderRadius.circular(OrtakUi.radius),
-                      ),
-                      child: Column(
-                        children: [
-                          Icon(
-                            ikon,
-                            color: ad == 'BEP Planları'
-                                ? c.onPrimary
-                                : c.onSurfaceVariant,
-                          ),
-                          const SizedBox(height: 4),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              ad,
-                              style: t.textTheme.labelMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: ad == 'BEP Planları'
-                                    ? c.onPrimary
-                                    : c.onSurfaceVariant,
+                    enabled: ad == 'BEP Planları' || ad == 'BEP Öğrenci Ata',
+                    child: InkWell(
+                      onTap: ad == 'BEP Öğrenci Ata' ? ata : null,
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 9,
+                          horizontal: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: ad == 'BEP Planları'
+                              ? c.primary
+                              : c.primaryContainer.withValues(alpha: .45),
+                          borderRadius: BorderRadius.circular(OrtakUi.radius),
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(
+                              ikon,
+                              color: ad == 'BEP Planları'
+                                  ? c.onPrimary
+                                  : c.onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 4),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                ad,
+                                style: t.textTheme.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: ad == 'BEP Planları'
+                                      ? c.onPrimary
+                                      : c.onSurfaceVariant,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -619,7 +641,8 @@ class _BepSekmeler extends StatelessWidget {
 }
 
 class _BepIslemler extends StatelessWidget {
-  const _BepIslemler();
+  const _BepIslemler(this.ata);
+  final VoidCallback ata;
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
@@ -647,9 +670,11 @@ class _BepIslemler extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: Tooltip(
-                    message: '$ad henüz kullanıma açılmadı',
+                    message: ad == 'Öğrenci Ata'
+                        ? ad
+                        : '$ad henüz kullanıma açılmadı',
                     child: FilledButton(
-                      onPressed: null,
+                      onPressed: ad == 'Öğrenci Ata' ? ata : null,
                       style: FilledButton.styleFrom(
                         disabledBackgroundColor: ana
                             ? c.primaryContainer

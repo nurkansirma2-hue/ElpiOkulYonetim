@@ -209,7 +209,7 @@ class BireyselBakimService {
         m = {
           'bicim': 'OkulYonetimBireyselYedek',
           'surum': 1,
-          'sema': 32,
+          'sema': 33,
           'tarih': DateTime.now().toIso8601String(),
           'kolonlar': columns,
           'tablolar': tables,
@@ -408,6 +408,7 @@ class BireyselBakimService {
                 30,
                 31,
                 32,
+                33,
               }.contains(m['sema']) ||
               DateTime.tryParse(m['tarih'].toString()) == null) {
             throw const FormatException(
@@ -838,7 +839,20 @@ class BireyselBakimService {
         kolonlar[t] = (await db.rawQuery('PRAGMA table_info("$t")')).map((r) => r['name']).toList();
       }
     }
-    m['sema'] = 32;
+    if (eskiSurum < 33) {
+      final alanlar = kolonlar['OgrenciSinifKayit'] as List;
+      final kayitlar = tablolar['OgrenciSinifKayit'] as List;
+      if (!alanlar.contains('BepMi')) {
+        if (kayitlar.any((r) => (r as Map).containsKey('BepMi'))) {
+          throw const FormatException('Yedekte BEP alanları uyuşmuyor.');
+        }
+        alanlar.add('BepMi');
+        for (final r in kayitlar) {
+          (r as Map)['BepMi'] = 0;
+        }
+      }
+    }
+    m['sema'] = 33;
   }
 
   Future<void> _mesajlasmaYedeginiUyarla(

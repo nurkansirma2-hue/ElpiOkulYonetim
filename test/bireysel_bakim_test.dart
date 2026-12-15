@@ -167,13 +167,30 @@ void main() {
     expect(await db.rawQuery('PRAGMA foreign_key_check'),isEmpty);
   });
 
-  test('SQLite 32 yedeği Google tablolarını koruyarak geri yüklenir', () async {
+  test('BEP ataması yedekte korunur, v32 kaydına varsayılan değer eklenir', () async {
+    await db.update('OgrenciSinifKayit', {'BepMi': 1});
+    final y = await bakim.yedekle();
+    await db.update('OgrenciSinifKayit', {'BepMi': 0});
+    await bakim.geriYukle(await bakim.incele(y.dosya), onayMetni: 'GY');
+    expect((await db.query('OgrenciSinifKayit')).single['BepMi'], 1);
+    final eski = await degistir(y.dosya, (m) {
+      m['sema'] = 32;
+      (m['kolonlar']['OgrenciSinifKayit'] as List).remove('BepMi');
+      (m['tablolar']['OgrenciSinifKayit'] as List).single.remove('BepMi');
+    });
+    await bakim.geriYukle(await bakim.incele(eski), onayMetni: 'GY');
+    expect((await db.query('OgrenciSinifKayit')).single['BepMi'], 0);
+    expect((await db.query('Ogrenci')).single['Ad'], 'Ayşe');
+    expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+  });
+
+  test('SQLite 33 yedeği Google tablolarını koruyarak geri yüklenir', () async {
     final y = await bakim.yedekle();
     final a = ZipDecoder().decodeBytes(await y.dosya.readAsBytes());
     final m = jsonDecode(
       utf8.decode(a.findFile('yedek.json')!.content as List<int>),
     ) as Map<String, dynamic>;
-    expect(m['sema'], 32);
+    expect(m['sema'], 33);
     for (final t in [
       'RehberlikGoogleForm',
       'RehberlikFormDavet',

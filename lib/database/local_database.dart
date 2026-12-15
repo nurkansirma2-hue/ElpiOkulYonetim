@@ -23,7 +23,7 @@ class LocalDatabase {
   static final LocalDatabase instance = LocalDatabase._();
 
   static const String _databaseName = 'okul_yonetim_bireysel.db';
-  static const int _databaseVersion = 32;
+  static const int _databaseVersion = 33;
 
   Database? _database;
 
@@ -39,8 +39,8 @@ class LocalDatabase {
       if (await File(path).exists()) {
         final kaynak = await openDatabase(path, singleInstance: false);
         try {
-          if (Sqflite.firstIntValue(await kaynak.rawQuery('PRAGMA user_version'))! < 32) {
-            final hedef = '$path.v32-oncesi-${DateTime.now().microsecondsSinceEpoch}.db';
+          if (Sqflite.firstIntValue(await kaynak.rawQuery('PRAGMA user_version'))! < _databaseVersion) {
+            final hedef = '$path.v$_databaseVersion-oncesi-${DateTime.now().microsecondsSinceEpoch}.db';
             await DersUygulamaKontrolGecisi.yedekle(kaynak, hedef);
           }
         } finally { await kaynak.close(); }
@@ -318,6 +318,7 @@ class LocalDatabase {
           )
         ''');
 
+        await _bepAlaniniHazirla(txn);
         await _surum4TablolariniHazirla(txn);
         await _surum5TablolariniHazirla(txn);
         await _surum6TablolariniHazirla(txn);
@@ -593,10 +594,23 @@ class LocalDatabase {
       if (oldVersion < 32) {
         await DersUygulamaKontrolGecisi.uygula(db);
       }
+      if (oldVersion < 33) {
+        await _bepAlaniniHazirla(db);
+      }
     } catch (e) {
       throw Exception(
         'Bireysel öğretmen veritabanı güncellenirken hata oluştu.\n'
         'Orijinal hata: $e',
+      );
+    }
+  }
+
+  Future<void> _bepAlaniniHazirla(DatabaseExecutor db) async {
+    final alanlar = await db.rawQuery('PRAGMA table_info(OgrenciSinifKayit)');
+    if (!alanlar.any((a) => a['name'] == 'BepMi')) {
+      await db.execute(
+        'ALTER TABLE OgrenciSinifKayit ADD COLUMN BepMi INTEGER '
+        'NOT NULL DEFAULT 0 CHECK (BepMi IN (0, 1))',
       );
     }
   }

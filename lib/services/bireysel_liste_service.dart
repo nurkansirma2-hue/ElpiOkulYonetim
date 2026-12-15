@@ -195,7 +195,7 @@ class BireyselListeService {
           : const <int>{};
       final ekSinifKosulu = ekSiniflar.isEmpty ? ''
           : ' OR s.SinifSubeId IN (${List.filled(ekSiniflar.length, '?').join(',')})';
-      return txn.rawQuery('''SELECT o.OgrenciId, o.OkulNo, o.Ad, o.Soyad, o.Cinsiyet,
+      return txn.rawQuery('''SELECT o.OgrenciId, o.OkulNo, o.Ad, o.Soyad, o.Cinsiyet, k.BepMi,
         s.Alan, s.SinifKodu, f.FotoVerisi, f.DosyaYolu
         FROM Ogrenci o INNER JOIN OgrenciSinifKayit k ON k.OgrenciId = o.OgrenciId
         INNER JOIN SinifSube s ON s.SinifSubeId = k.SinifSubeId
@@ -240,7 +240,7 @@ class BireyselListeService {
       for (final e in ekler) { son.putIfAbsent(e['SoruId'], () => e); }
       await _modKontrol();
       return {...VeliIliskisi.gorunum(ogrenci), 'SinifKodu': kapsam.first['SinifKodu'],
-        'EkBilgiler': son.values.toList()};
+        'BepMi': kapsam.first['BepMi'], 'EkBilgiler': son.values.toList()};
     });
   }
   static Future<void> iletisimKaydet(BireyselListeOturumu oturum, int id,

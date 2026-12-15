@@ -1,5 +1,9 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../core/calisma_modu.dart';
 import '../database/local_database.dart';
 import 'bireysel_rehberlik_service.dart';
+import 'calisma_modu_service.dart';
 
 enum BepDurum { hazir, taslak, hazirlanmadi }
 
@@ -12,25 +16,42 @@ typedef BepSatir = ({
   BepDurum durum,
 });
 
+typedef BepOgrenci = ({
+  int kayitId,
+  int id,
+  int sinifId,
+  String sinif,
+  String ad,
+  String no,
+  bool bep,
+});
+
 class BepListe {
-  const BepListe(this.yil, this.yillar, this.dersler, this.satirlar);
+  const BepListe(
+    this.yil,
+    this.yillar,
+    this.dersler,
+    this.satirlar,
+    this.ogrenciler,
+    this.baglam,
+  );
+  final List<BepOgrenci> ogrenciler;
+  final BireyselRehberlikBaglami baglam;
   final String yil;
   final List<String> yillar;
   final List<BepDers> dersler;
   final List<BepSatir> satirlar;
 }
 
-/// Atama kaynağı yalnız kimlik ve durum sağlar. Öğrenci bilgileri ve
-/// okutulan dersler her okumada yetkili program ile kesiştirilir.
-typedef BepAtamalariOku =
-    Future<Map<int, Map<int, BepDurum>>> Function(
-      BireyselRehberlikBaglami baglam,
-      String yil,
-    );
+/// Geçmiş plan durumları öğrenciye kendiliğinden BEP ataması yapmaz.
+typedef BepPlanDurumlariniOku = Future<Map<int, Map<int, BepDurum>>> Function(
+  BireyselRehberlikBaglami baglam,
+  String yil,
+);
 
 class BepPlanlariService {
-  const BepPlanlariService({this.atamalariOku});
-  final BepAtamalariOku? atamalariOku;
+  const BepPlanlariService({this.planDurumlariniOku});
+  final BepPlanDurumlariniOku? planDurumlariniOku;
 
   Future<BepListe> listele([String? yil]) async {
     final rehberlik = BireyselRehberlikService.instance;
@@ -65,46 +86,106 @@ class BepPlanlariService {
             ders: r['DersAdi'] as String,
           ),
     ];
-    // Resmî atama kaynağı bağlanmadan hiçbir öğrenci BEP öğrencisi sayılmaz.
-    final atamalar = await atamalariOku?.call(b, secim);
-    final satirlar = <BepSatir>[];
-    if (atamalar != null && atamalar.isNotEmpty && dersler.isNotEmpty) {
-      final ids = atamalar.keys.toList();
-      for (var i = 0; i < ids.length; i += 400) {
-        final grup = ids.skip(i).take(400).toList();
-        final ogrenciler = await db.rawQuery(
-          '''
-          SELECT DISTINCT o.OgrenciId, o.Ad, o.Soyad, o.OkulNo, k.SinifSubeId
-          FROM Ogrenci o JOIN OgrenciSinifKayit k ON k.OgrenciId=o.OgrenciId
-          JOIN GecerliDersProgrami dp ON dp.SinifSubeId=k.SinifSubeId
-            AND dp.EgitimOgretimYili=k.EgitimOgretimYili
-          WHERE dp.OgretmenProfilId=? AND k.EgitimOgretimYili=?
-            AND k.Aktif=1 AND o.Aktif=1 AND dp.Aktif=1
-            AND o.OgrenciId IN (${List.filled(grup.length, '?').join(',')})
-          ORDER BY o.Ad,o.Soyad,o.OkulNo
-        ''',
-          [b.ogretmenProfilId, secim, ...grup],
-        );
-        for (final o in ogrenciler) {
-          final id = o['OgrenciId'] as int;
-          for (final d in dersler.where((d) => d.sinifId == o['SinifSubeId'])) {
-            satirlar.add((
-              ogrenciId: id,
-              ad: "${o['Ad']} ${o['Soyad']}",
-              no: o['OkulNo'] as String,
-              ders: d,
-              durum: atamalar[id]![d.dersId] ?? BepDurum.hazirlanmadi,
-            ));
-          }
-        }
-      }
-    }
+    final durumlar = await planDurumlariniOku?.call(b, secim);
+    final ogrenciler = await _ogrenciler(db, b, secim);
+    final satirlar = <BepSatir>[
+      for (final o in ogrenciler)
+        if (o.bep)
+          for (final d in dersler)
+            if (d.sinifId == o.sinifId)
+              (
+                ogrenciId: o.id,
+                ad: o.ad,
+                no: o.no,
+                ders: d,
+                durum: durumlar?[o.id]?[d.dersId] ?? BepDurum.hazirlanmadi,
+              ),
+    ];
     final son = await rehberlik.hazirla();
     if (son.okulId != b.okulId ||
         son.ogretmenProfilId != b.ogretmenProfilId ||
         son.egitimOgretimYili != b.egitimOgretimYili) {
       throw StateError('Etkin okul veya öğretmen değişti.');
     }
-    return BepListe(secim, yillar.toList(), dersler, satirlar);
+    return BepListe(secim, yillar.toList(), dersler, satirlar, ogrenciler, b);
+  }
+
+  Future<List<BepOgrenci>> _ogrenciler(
+    DatabaseExecutor db,
+    BireyselRehberlikBaglami b,
+    String yil,
+  ) async {
+    final rows = await db.rawQuery(
+      '''
+      SELECT k.OgrenciSinifKayitId, k.BepMi, o.OgrenciId, o.Ad, o.Soyad,
+             o.OkulNo, s.SinifSubeId, s.SinifKodu
+      FROM OgrenciSinifKayit k
+      JOIN Ogrenci o ON o.OgrenciId=k.OgrenciId AND o.Aktif=1
+      JOIN SinifSube s ON s.SinifSubeId=k.SinifSubeId AND s.Aktif=1
+        AND s.EgitimOgretimYili=k.EgitimOgretimYili
+      WHERE k.Aktif=1 AND k.EgitimOgretimYili=? AND EXISTS (
+        SELECT 1 FROM GecerliDersProgrami dp
+        JOIN Ders d ON d.DersId=dp.DersId AND d.Aktif=1
+        WHERE dp.SinifSubeId=k.SinifSubeId AND dp.Aktif=1
+          AND dp.EgitimOgretimYili=k.EgitimOgretimYili AND dp.OgretmenProfilId=?
+      )
+      ORDER BY s.SinifKodu, CAST(o.OkulNo AS INTEGER), o.OkulNo
+    ''',
+      [yil, b.ogretmenProfilId],
+    );
+    return [
+      for (final r in rows)
+        (
+          kayitId: r['OgrenciSinifKayitId'] as int,
+          id: r['OgrenciId'] as int,
+          sinifId: r['SinifSubeId'] as int,
+          sinif: r['SinifKodu'] as String,
+          ad: "${r['Ad']} ${r['Soyad']}",
+          no: r['OkulNo'] as String,
+          bep: r['BepMi'] == 1,
+        ),
+    ];
+  }
+
+  Future<void> kaydet(BepListe liste, Set<int> secilen) async {
+    final b = liste.baglam;
+    final onceki = liste.ogrenciler.map((o) => o.kayitId).toSet();
+    if (!onceki.containsAll(secilen)) {
+      throw StateError('Geçersiz öğrenci seçimi.');
+    }
+    final degisen = liste.ogrenciler
+        .where((o) => o.bep != secilen.contains(o.kayitId))
+        .toList();
+    final db = await LocalDatabase.instance.database;
+    await db.transaction((tx) async {
+      final profil = await tx.rawQuery(
+        '''
+        SELECT p.OgretmenProfilId FROM OgretmenProfil p
+        JOIN OkulProfil s ON s.Id=1 AND s.AktifMi=1 AND s.OkulId=?
+          AND s.OkulAdi=p.OkulAdi AND s.EgitimYili=p.EgitimOgretimYili
+        WHERE p.OgretmenProfilId=(SELECT MAX(OgretmenProfilId) FROM OgretmenProfil WHERE Aktif=1)
+          AND p.EgitimOgretimYili=? AND p.AdSoyad=? AND p.OkulAdi=?
+      ''',
+        [b.okulId, b.egitimOgretimYili, b.ogretmenAdi, b.okulAdi],
+      );
+      if (profil.singleOrNull?['OgretmenProfilId'] != b.ogretmenProfilId ||
+          await CalismaModuService.getir() != CalismaModu.bireyselOgretmen) {
+        throw StateError('Etkin okul veya öğretmen değişti.');
+      }
+      final guncel = {
+        for (final o in await _ogrenciler(tx, b, liste.yil)) o.kayitId: o,
+      };
+      final tarih = DateTime.now().toUtc().toIso8601String();
+      for (final o in degisen) {
+        if (guncel[o.kayitId] != o) throw StateError('Öğrenci kaydı değişti.');
+        final adet = await tx.update(
+          'OgrenciSinifKayit',
+          {'BepMi': o.bep ? 0 : 1, 'GuncellemeTarihi': tarih},
+          where: 'OgrenciSinifKayitId=?',
+          whereArgs: [o.kayitId],
+        );
+        if (adet != 1) throw StateError('Atama kaydedilemedi.');
+      }
+    });
   }
 }
