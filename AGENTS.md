@@ -22,6 +22,13 @@ Her proje görevinde aşağıdaki temel belgelerin güncel içeriklerini oku; ar
 - [ KOMUTLAR ](docs/01_Calisma/KOMUTLAR.md)
 - [ OZ_DENETIM_STANDARDI ](docs/05_Kalite/OZ_DENETIM_STANDARDI.md)
 
+## Bilgisayarlar arası çalışma hafızası
+
+- Her yeni proje sohbetinde temel belgelerden sonra [Codex çalışma hafızasını](docs/CODEX_HAFIZA.md) oku. Görevle ilgili notları mevcut dosyalar ve Git geçmişiyle karşılaştır. Başka bilgisayarda yerel değişikliklerin bulunduğunu varsayma.
+- Hafıza yalnızca bağlam sağlar. Bekleyen işler ve önceki onaylar yeni işlem yetkisi vermez. Kullanıcının güncel talebini esas al.
+- İzinli değişiklik sonunda çalışma durumu değiştiyse ilgili notları tarih, kapsam, karar, doğrulama ve kalan işle birlikte güncelle. Yerel çalışmayı GitHub’a gönderilmiş sürümden ayır. Diğer çalışmaların notlarını koru.
+- OKU ve salt incelemede hafızayı değiştirme. Kişisel veri, gizli bilgi, ham günlük veya sohbet dökümü kaydetme. YAZ olmadan commit veya push yapma.
+
 ## Göreve göre yönlendirme
 
 | Standart | Ne zaman okunur |
