@@ -44,6 +44,16 @@ Her proje görevinde aşağıdaki temel belgelerin güncel içeriklerini oku; ar
 
 Flutter ekranı oluşturulurken veya değiştirilirken docs/03_Tasarim/UI_STANDARDI.md okunur; mevcut ortak UI bileşenleri kullanılır. Form işlemlerinde FORM_MODULU_STANDARTI ve GOOGLE_FORM_HESAP_VE_YETKI_STANDARDI birlikte okunur. Form paylaşımı veya mesajlaşma bağlantısı varsa MESAJLASMA_STANDARTI da okunur. Google Forms işlemleri etkin kullanıcının kendi Google hesabının gerçek izinleri ve uygulama kapsamı doğrulanarak yürütülür; geliştiricinin kişisel hesabına bağımlı varsayılmaz. Ortak liste standardı otomatik genel dönüşüm yetkisi değildir. GitHub işlemlerinde GitHub/Codex standardı zorunludur. Yeni standart eklendiğinde yönlendirme tablosu kullanıcı onayıyla güncellenir.
 
+## Flutter MCP çalışma standardı
+
+Flutter ve Dart görevlerinde kullanıcının ayrıca MCP demesini beklemeden aşağıdaki adımları uygula.
+
+1. Değişiklik öncesinde ilgili kodu, mevcut sorunları ve MCP araçlarının erişilebilirliğini kontrol et. Doğru proje kökünü doğrula.
+2. Yalnızca izin verilen değişikliği yap. Ardından etkilenen dosyaları MCP ile analiz et ve ilgili testleri çalıştır. Önceden var olan bulguları yeni bulgulardan ayır.
+3. Doğru uygulamanın debug oturumu bağlıysa ve değişiklik uygunsa Hot Reload yap. Çalışma zamanı hatalarını kontrol et. Arayüz değiştiyse ilgili ekranın widget ağacını incele.
+4. MCP erişilemiyorsa veya yanıt vermiyorsa uygun Dart ve Flutter komutlarıyla yapılabilen kontrolleri tamamla. Analiz, test ve canlı kontrol sonuçlarını ayrı bildir. Yapılamayan kontrolleri ve nedenlerini belirt.
+5. MCP ek yetki vermez. OKU sırasında yalnızca salt okunur araçları kullan, Hot Reload veya Hot Restart yapma. Gerçek kullanıcı verilerini test amacıyla değiştirme ve hassas bilgileri rapora taşıma. YAZ olmadan commit, push veya GitHub değişikliği yapma.
+
 ## Zorunlu veri sürekliliği — kritik koruma
 
 - **Temel ilke:** Uygulama kaldığı yerden devam eder; mevcut kullanıcı veritabanı ve yedekler güncelleme, APK, kod, migration veya Git senkronizasyonu nedeniyle otomatik sıfırlanmaz, silinmez, boş veritabanıyla değiştirilmez.
