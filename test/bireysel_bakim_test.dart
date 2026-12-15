@@ -160,7 +160,7 @@ void main() {
     }
     final y = await bakim.yedekle();
     for (final key in ayarlar.keys) { await db.delete('UygulamaAyarlari',where:'Anahtar=?',whereArgs:[key]); }
-    await bakim.geriYukle(await bakim.incele(y.dosya),onayMetni:'GERİ YÜKLE');
+    await bakim.geriYukle(await bakim.incele(y.dosya),onayMetni:'GY');
     for (final e in ayarlar.entries) {
       expect((await db.query('UygulamaAyarlari',where:'Anahtar=?',whereArgs:[e.key])).single['Deger'],e.value);
     }
@@ -184,13 +184,33 @@ void main() {
     expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
   });
 
-  test('SQLite 33 yedeği Google tablolarını koruyarak geri yüklenir', () async {
+  test('BEP taslağı yedekten döner, v33 atamaları taslaksız açılır', () async {
+    await db.update('OgrenciSinifKayit', {'BepMi': 1});
+    final eski = await degistir((await bakim.yedekle()).dosya, (m) {
+      m['sema'] = 33;
+      m['tablolar'].remove('BepPlanTaslak');
+      m['kolonlar'].remove('BepPlanTaslak');
+    });
+    await bakim.geriYukle(await bakim.incele(eski), onayMetni: 'GY');
+    expect((await db.query('OgrenciSinifKayit')).single['BepMi'], 1);
+    expect(await db.query('BepPlanTaslak'), isEmpty);
+    final taslak = {'OgretmenProfilId':1,'OgrenciSinifKayitId':1,'DersId':1,
+      'YillikPlanId':1,'Surum':1,'IcerikJson':'{"alanlar":{"not":"test"},"destek":{}}'};
+    await db.insert('BepPlanTaslak', taslak);
+    final y = await bakim.yedekle();
+    await db.update('BepPlanTaslak', {'Surum': 2});
+    await bakim.geriYukle(await bakim.incele(y.dosya), onayMetni: 'GY');
+    expect((await db.query('BepPlanTaslak')).single, taslak);
+    expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+  });
+
+  test('SQLite 34 yedeği Google tablolarını koruyarak geri yüklenir', () async {
     final y = await bakim.yedekle();
     final a = ZipDecoder().decodeBytes(await y.dosya.readAsBytes());
     final m = jsonDecode(
       utf8.decode(a.findFile('yedek.json')!.content as List<int>),
     ) as Map<String, dynamic>;
-    expect(m['sema'], 33);
+    expect(m['sema'], 34);
     for (final t in [
       'RehberlikGoogleForm',
       'RehberlikFormDavet',
@@ -218,14 +238,14 @@ void main() {
       (m['kolonlar']['Ogrenci'] as List).remove('VeliTuru');
       for (final o in m['tablolar']['Ogrenci'] as List) { (o as Map).remove('VeliTuru'); }
     });
-    await bakim.geriYukle(await bakim.incele(eski), onayMetni: 'GERİ YÜKLE');
+    await bakim.geriYukle(await bakim.incele(eski), onayMetni: 'GY');
     var o = (await db.query('Ogrenci')).single;
     expect(o['VeliTuru'], 'Anne');
     expect(o['VeliTelefonu'], '+905321112233');
     await db.update('Ogrenci', {'VeliTuru': 'Baba'});
     final yeni = await bakim.yedekle();
     await db.update('Ogrenci', {'VeliTuru': 'Anne'});
-    await bakim.geriYukle(await bakim.incele(yeni.dosya), onayMetni: 'GERİ YÜKLE');
+    await bakim.geriYukle(await bakim.incele(yeni.dosya), onayMetni: 'GY');
     o = (await db.query('Ogrenci')).single;
     expect(o['VeliTuru'], 'Baba');
     expect(o['AnneTelefon'], '05321112233');
@@ -238,7 +258,7 @@ void main() {
     await db.insert('MesajOgretmenSinifDers',{'KisiId':id,'SinifSubeId':1,'EgitimOgretimYili':'2026-2027','DersId':1});
     final y=await bakim.yedekle();
     await db.delete('MesajOgretmenSinifDers');
-    await bakim.geriYukle(await bakim.incele(y.dosya),onayMetni:'GERİ YÜKLE');
+    await bakim.geriYukle(await bakim.incele(y.dosya),onayMetni:'GY');
     expect(await db.query('MesajOgretmenSinifDers'),hasLength(1));
     expect((await db.query('MesajOgretmenKisi')).single['Telefon'],'05320000000');
     expect(await db.rawQuery('PRAGMA foreign_key_check'),isEmpty);
@@ -285,7 +305,7 @@ void main() {
       await db.update('Ogrenci', {'Ad': 'Değişti'});
       await bakim.geriYukle(
         await bakim.incele(eski),
-        onayMetni: 'GERİ YÜKLE',
+        onayMetni: 'GY',
       );
       expect((await db.query('Ogrenci')).single['Ad'], 'Ayşe');
       expect(await db.query('RehberlikGoogleForm'), isEmpty);
@@ -315,7 +335,7 @@ void main() {
     expect((m['kolonlar'] as Map).containsKey('android_metadata'), isFalse);
     expect(y.sayilar.containsKey('android_metadata'), isFalse);
     await db.update('Ogrenci', {'Ad': 'Değişti'});
-    await bakim.geriYukle(await bakim.incele(y.dosya), onayMetni: 'GERİ YÜKLE');
+    await bakim.geriYukle(await bakim.incele(y.dosya), onayMetni: 'GY');
     expect((await db.query('Ogrenci')).single['Ad'], 'Ayşe');
     expect((await db.query('android_metadata')).single['locale'], 'tr_TR');
   });
@@ -329,7 +349,7 @@ void main() {
     await db.update('Ogrenci', {'Ad': 'Değişti'});
     final info = await bakim.incele(old);
     expect(info.sayilar.containsKey('android_metadata'), isFalse);
-    final protection = await bakim.geriYukle(info, onayMetni: 'GERİ YÜKLE');
+    final protection = await bakim.geriYukle(info, onayMetni: 'GY');
     expect((await db.query('Ogrenci')).single['Ad'], 'Ayşe');
     expect((await db.query('android_metadata')).single['locale'], 'tr_TR');
     expect(await old.readAsBytes(), bytes);
@@ -353,7 +373,7 @@ void main() {
     await db.execute('DROP TABLE android_metadata');
     databaseFactory = WindowsMemoryFactory();
     await db.update('Ogrenci', {'Ad': 'Değişti'});
-    await bakim.geriYukle(await bakim.incele(old), onayMetni: 'GERİ YÜKLE');
+    await bakim.geriYukle(await bakim.incele(old), onayMetni: 'GY');
     expect((await db.query('Ogrenci')).single['Ad'], 'Ayşe');
     expect(
       await db.rawQuery(
@@ -391,7 +411,7 @@ void main() {
       expect(y.sayilar['BireyselBelge'], 1);
       await db.update('Ogrenci', {'Ad': 'Değişti'});
       final info = await bakim.incele(y.dosya);
-      final protection = await bakim.geriYukle(info, onayMetni: 'GERİ YÜKLE');
+      final protection = await bakim.geriYukle(info, onayMetni: 'GY');
       expect((await db.query('Ogrenci')).single['Ad'], 'Ayşe');
       expect((await db.query('OgrenciFotograf')).single['FotoVerisi'], foto);
       expect((await db.query('YillikPlanDetay')).single['Konu'], 'Sayılar');
@@ -426,7 +446,7 @@ void main() {
       expect(await db.query('BireyselBelge'), hasLength(1));
       await bakim.geriYukle(
         await bakim.incele(y.dosya),
-        onayMetni: 'GERİ YÜKLE',
+        onayMetni: 'GY',
       );
       expect(await db.query('OgretmenProfil'), hasLength(1));
       expect(await db.query('YillikPlanDetay'), hasLength(1));
@@ -448,7 +468,7 @@ void main() {
     final bilgi = await bakim.incele(eski);
     expect(bilgi.sayilar.containsKey('Yoklama'), false);
     await db.update('Ogrenci', {'Ad':'Değişti'});
-    await bakim.geriYukle(bilgi, onayMetni:'GERİ YÜKLE');
+    await bakim.geriYukle(bilgi, onayMetni:'GY');
     expect((await db.query('Ogrenci')).single['Ad'], 'Ayşe');
     expect(await db.query('YillikPlan'), hasLength(1));
     expect(await eski.readAsBytes(), kaynak);
@@ -500,7 +520,7 @@ void main() {
       'Mesaj': 'tamam',
     });
     final y = await bakim.yedekle();
-    await bakim.geriYukle(await bakim.incele(y.dosya), onayMetni: 'GERİ YÜKLE');
+    await bakim.geriYukle(await bakim.incele(y.dosya), onayMetni: 'GY');
     final restored = (await db.query('BireyselBelge')).single;
     expect(restored['SilinmeTarihi'], 'test');
     expect(restored['TurElleSecildi'], 1);
@@ -544,7 +564,7 @@ void main() {
         p.join(alan.path, 'bireysel_belgeler'),
       ).list().toList()).length;
       await expectLater(
-        bakim.geriYukle(info, onayMetni: 'GERİ YÜKLE'),
+        bakim.geriYukle(info, onayMetni: 'GY'),
         throwsA(anything),
       );
       expect((await db.query('Ogrenci')).single['Ad'], 'Önceki');
@@ -567,7 +587,7 @@ void main() {
       });
       final y = await bakim.yedekle();
       final info = await bakim.incele(y.dosya);
-      await bakim.geriYukle(info, onayMetni: 'GERİ YÜKLE');
+      await bakim.geriYukle(info, onayMetni: 'GY');
       final r = (await db.query('OgrenciFotograf')).single;
       expect(r['DosyaYolu'], '');
       expect(r['FotoVerisi'], [1, 2, 255]);

@@ -95,6 +95,12 @@ extension BireyselSifirlama on BireyselBakimService {
       ['YillikPlan', 'YillikPlanDetay'],
     ),
     SifirlamaModulu(
+      'bepTaslak',
+      'BEP plan taslakları',
+      'Öğrenciye ve derse özel taslaklar, gözlem notları ve destek düzeyleri.',
+      ['BepPlanTaslak'],
+    ),
+    SifirlamaModulu(
       'takvim',
       'Çalışma takvimleri',
       'Çalışma takvimleri ve takvim detayları.',

@@ -23,7 +23,7 @@ class LocalDatabase {
   static final LocalDatabase instance = LocalDatabase._();
 
   static const String _databaseName = 'okul_yonetim_bireysel.db';
-  static const int _databaseVersion = 33;
+  static const int _databaseVersion = 34;
 
   Database? _database;
 
@@ -319,6 +319,7 @@ class LocalDatabase {
         ''');
 
         await _bepAlaniniHazirla(txn);
+        await bepTaslakSemasi(txn);
         await _surum4TablolariniHazirla(txn);
         await _surum5TablolariniHazirla(txn);
         await _surum6TablolariniHazirla(txn);
@@ -597,6 +598,9 @@ class LocalDatabase {
       if (oldVersion < 33) {
         await _bepAlaniniHazirla(db);
       }
+      if (oldVersion < 34) {
+        await bepTaslakSemasi(db);
+      }
     } catch (e) {
       throw Exception(
         'Bireysel öğretmen veritabanı güncellenirken hata oluştu.\n'
@@ -604,6 +608,18 @@ class LocalDatabase {
       );
     }
   }
+
+  static Future<void> bepTaslakSemasi(DatabaseExecutor db) => db.execute('''
+    CREATE TABLE BepPlanTaslak (
+      OgretmenProfilId INTEGER NOT NULL REFERENCES OgretmenProfil(OgretmenProfilId) ON DELETE RESTRICT,
+      OgrenciSinifKayitId INTEGER NOT NULL REFERENCES OgrenciSinifKayit(OgrenciSinifKayitId) ON DELETE RESTRICT,
+      DersId INTEGER NOT NULL REFERENCES Ders(DersId) ON DELETE RESTRICT,
+      YillikPlanId INTEGER REFERENCES YillikPlan(YillikPlanId) ON DELETE RESTRICT,
+      IcerikJson TEXT NOT NULL,
+      Surum INTEGER NOT NULL CHECK(Surum > 0),
+      PRIMARY KEY (OgretmenProfilId, OgrenciSinifKayitId, DersId)
+    )
+  ''');
 
   Future<void> _bepAlaniniHazirla(DatabaseExecutor db) async {
     final alanlar = await db.rawQuery('PRAGMA table_info(OgrenciSinifKayit)');
@@ -1048,6 +1064,7 @@ class LocalDatabase {
           'OdevOgrenci',
           'OdevTanim',
           'OgrenciFotograf',
+          'BepPlanTaslak',
           'OgrenciSinifKayit',
           'YillikPlanDetay',
           'YillikPlan',

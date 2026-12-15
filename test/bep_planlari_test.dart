@@ -1,3 +1,4 @@
+import 'package:elpi_okul_yonetim/services/bep_sihirbaz_service.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -87,6 +88,134 @@ void main() {
     }
   });
   tearDown(() => LocalDatabase.instance.close());
+  const ana = BepPlanlariService();
+  Future<BepListe> hazirla() async {
+    await ana.kaydet(await ana.listele(), {1});
+    final db = await LocalDatabase.instance.database;
+    for (final (ders, yil) in [(1, '2026-2027'), (2, '2025-2026')]) {
+      final p = await db.insert('YillikPlan', {
+        'DersId': ders,
+        'SinifSeviyesi': 10,
+        'OgretmenProfilId': 1,
+        'EgitimOgretimYili': yil,
+        'Aciklama': 'Plan $ders',
+        'OlusturmaTarihi': 'test',
+      });
+      await db.insert('YillikPlanDetay', {
+        'YillikPlanId': p,
+        'OlusturmaTarihi': 'test',
+        'Konu': 'Sınıflar',
+        'Kazanim': 'Nesne oluşturur',
+        'BaslangicTarihi': '2026-09-01',
+        'BitisTarihi': '2027-06-10',
+      });
+    }
+    return ana.listele();
+  }
+
+  test(
+    'Çevrimdışı çoklu taslak, eski sürüm, değişen yetki ve yeniden açma',
+    () async {
+      final l = await hazirla();
+      BepSihirbazService yeni() => BepSihirbazService(l, l.ogrenciler.first);
+      final a = yeni(), b = yeni();
+      await a.yukle();
+      await b.yukle();
+      expect(a.girdiler.keys, [1, 2]);
+      final g = a.girdiler[1]!;
+      expect(g.plan!.konu, 1);
+      expect(a.girdiler[2]!.kaynaklar, isEmpty);
+      g.alanlar['not'] = 'Gözlem';
+      g.destek['Nesne oluşturur'] = BepDestek.kismi;
+      await a.kaydet({1, 2});
+      await expectLater(b.kaydet({1}), throwsA(anything));
+      final c = yeni();
+      await c.yukle();
+      expect(c.girdiler[1]!.alanlar['not'], 'Gözlem');
+      expect(c.girdiler[1]!.destek.values.single, BepDestek.kismi);
+      await c.kaydet({1});
+      await expectLater(a.kaydet({2, 1}), throwsStateError);
+      expect(
+        (await ana.listele()).satirlar.every((r) => r.durum == BepDurum.taslak),
+        isTrue,
+      );
+      await ana.kaydet(l, {});
+      await expectLater(c.kaydet({1}), throwsStateError);
+      expect((await ana.listele()).satirlar, isEmpty);
+      final db = await LocalDatabase.instance.database;
+      expect(await db.query('BepPlanTaslak'), hasLength(2));
+      expect(
+        (await db.query('BepPlanTaslak', where: 'DersId=2')).single['Surum'],
+        1,
+      );
+      await ana.kaydet(await ana.listele(), {1});
+      expect((await ana.listele()).satirlar.first.durum, BepDurum.taslak);
+      SharedPreferences.setMockInitialValues({});
+      await expectLater(c.kaydet({1}), throwsStateError);
+    },
+  );
+  testWidgets('Üst, alt ve ders düğmeleri, ileri geri, taslak ve düzenleme', (
+    t,
+  ) async {
+    await hazirla();
+    await t.binding.setSurfaceSize(const Size(390, 880));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AnaSayfaTemasi.mavi.olustur(Brightness.light),
+        home: const BepPlanlariScreen(),
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> bas(Finder f) async {
+      await t.ensureVisible(f);
+      await t.pumpAndSettle();
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    final ileri = find.text('İleri');
+    await bas(find.text('Plan Oluştur').first);
+    expect(find.textContaining('Adım 1/5'), findsOneWidget);
+    await t.enterText(find.byType(TextField), '101');
+    await t.pumpAndSettle();
+    await bas(find.text('Örnek Öğrenci 1'));
+    await bas(ileri);
+    await bas(find.text('Programlama Temelleri'));
+    await bas(ileri);
+    expect(find.text('Yıllık plan yükle'), findsOneWidget);
+    await bas(find.text('İptal'));
+    await bas(find.byType(Checkbox).first);
+    await bas(find.text('Plan Oluştur').last);
+    await bas(ileri);
+    expect(
+      t.widget<CheckboxListTile>(find.byType(CheckboxListTile).first).value,
+      true,
+    );
+    await bas(find.text('İptal'));
+    await bas(find.byTooltip('Plan oluştur').first);
+    await bas(ileri);
+    await bas(ileri);
+    expect(find.text('Plan 1'), findsOneWidget);
+    await bas(ileri);
+    await t.enterText(find.byType(TextField).first, 'Deneme gözlemi');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    await bas(find.text('Geri'));
+    await bas(ileri);
+    expect(find.text('Deneme gözlemi'), findsOneWidget);
+    await bas(ileri);
+    expect(find.text('Deneme gözlemi'), findsOneWidget);
+    await bas(find.text('Taslak Kaydet'));
+    expect(find.text('Taslak'), findsOneWidget);
+    await bas(find.byTooltip('Planı düzenle').first);
+    await bas(ileri);
+    await bas(ileri);
+    await bas(ileri);
+    expect(find.text('Deneme gözlemi'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   test('Kapsam dışı, pasif ve değişen kayıtlar toplu kaydı engeller', () async {
     const s = BepPlanlariService();
     final l = await s.listele();
@@ -241,27 +370,114 @@ void main() {
     await expectLater(servis.listele('2000-2001'), throwsStateError);
   });
   const cikti = String.fromEnvironment('BEP_GORSEL');
+  Future<void> fontlar(WidgetTester t) async {
+    if (cikti.isNotEmpty) {
+      await t.runAsync(() async {
+        for (final family in ['Roboto', 'NotoSans']) {
+          await (FontLoader(family)
+                ..addFont(rootBundle.load('assets/fonts/NotoSans-Regular.ttf'))
+                ..addFont(rootBundle.load('assets/fonts/NotoSans-Bold.ttf')))
+              .load();
+        }
+        await (FontLoader('MaterialIcons')..addFont(
+              File(
+                '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+              ).readAsBytes().then((v) => ByteData.sublistView(v)),
+            ))
+            .load();
+      });
+    }
+  }
+
+  testWidgets('Dar ekranda çoklu yıllık plan seçimi ve kazanım düzeyi', (
+    t,
+  ) async {
+    await hazirla();
+    final db = await LocalDatabase.instance.database;
+    final id = await db.insert('YillikPlan', {
+      'DersId': 1,
+      'SinifSubeId': 1,
+      'OgretmenProfilId': 1,
+      'EgitimOgretimYili': '2026-2027',
+      'Aciklama': 'Şube planı',
+      'OlusturmaTarihi': 'test',
+    });
+    await db.insert('YillikPlanDetay', {
+      'YillikPlanId': id,
+      'OlusturmaTarihi': 'test',
+      'Kazanim': 'Örnek çıktı',
+    });
+    await fontlar(t);
+    await t.binding.setSurfaceSize(const Size(320, 800));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    const key = ValueKey('sihirbaz');
+    await t.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AnaSayfaTemasi.mavi.olustur(Brightness.dark),
+          builder: (ctx, child) => MediaQuery(
+            data: MediaQuery.of(
+              ctx,
+            ).copyWith(textScaler: const TextScaler.linear(1.25)),
+            child: child!,
+          ),
+          home: const BepPlanlariScreen(),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> bas(Finder f) async {
+      await t.ensureVisible(f);
+      await t.pumpAndSettle();
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    final ileri = find.text('İleri');
+    await bas(find.byTooltip('Plan oluştur').first);
+    await bas(ileri);
+    await bas(ileri);
+    expect(
+      t
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'İleri'))
+          .onPressed,
+      isNull,
+    );
+    if (cikti.isNotEmpty) {
+      final r = t.renderObject<RenderRepaintBoundary>(find.byKey(key));
+      await t.runAsync(() async {
+        final img = await r.toImage(pixelRatio: 2);
+        final data = await img.toByteData(format: ui.ImageByteFormat.png);
+        await File(
+          '$cikti/bep-sihirbaz.png',
+        ).writeAsBytes(data!.buffer.asUint8List());
+        img.dispose();
+      });
+    }
+    await bas(find.text('Şube planı'));
+    await bas(ileri);
+    await t.scrollUntilVisible(
+      find.text('Henüz değerlendirilmedi'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await bas(find.text('Henüz değerlendirilmedi'));
+    await bas(find.text('Bağımsız yapabiliyor'));
+    await bas(ileri);
+    await bas(find.text('Taslak Kaydet'));
+    final l = await ana.listele();
+    final service = BepSihirbazService(l, l.ogrenciler.first);
+    await service.yukle();
+    expect(service.girdiler[1]!.planId, id);
+    expect(service.girdiler[1]!.destek['Örnek çıktı'], BepDestek.bagimsiz);
+    expect(t.takeException(), isNull);
+  });
   for (final w in [680, 390, 320]) {
     testWidgets('$w genişlikte BEP listesi ve arama', (t) async {
       await servis.kaydet(await servis.listele(), {1, 2, 3});
-      if (cikti.isNotEmpty) {
-        await t.runAsync(() async {
-          for (final family in ['Roboto', 'NotoSans']) {
-            await (FontLoader(family)
-                  ..addFont(
-                    rootBundle.load('assets/fonts/NotoSans-Regular.ttf'),
-                  )
-                  ..addFont(rootBundle.load('assets/fonts/NotoSans-Bold.ttf')))
-                .load();
-          }
-          await (FontLoader('MaterialIcons')..addFont(
-                File(
-                  '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-                ).readAsBytes().then((v) => ByteData.sublistView(v)),
-              ))
-              .load();
-        });
-      }
+      await fontlar(t);
       await t.binding.setSurfaceSize(Size(w.toDouble(), w == 680 ? 1020 : 844));
       addTearDown(() => t.binding.setSurfaceSize(null));
       const key = ValueKey('bep');

@@ -209,7 +209,7 @@ class BireyselBakimService {
         m = {
           'bicim': 'OkulYonetimBireyselYedek',
           'surum': 1,
-          'sema': 33,
+          'sema': 34,
           'tarih': DateTime.now().toIso8601String(),
           'kolonlar': columns,
           'tablolar': tables,
@@ -409,6 +409,7 @@ class BireyselBakimService {
                 31,
                 32,
                 33,
+                34,
               }.contains(m['sema']) ||
               DateTime.tryParse(m['tarih'].toString()) == null) {
             throw const FormatException(
@@ -852,7 +853,13 @@ class BireyselBakimService {
         }
       }
     }
-    m['sema'] = 33;
+    if (eskiSurum < 34 && !tablolar.containsKey('BepPlanTaslak') &&
+        !kolonlar.containsKey('BepPlanTaslak')) {
+      tablolar['BepPlanTaslak'] = <Object?>[];
+      kolonlar['BepPlanTaslak'] = (await db.rawQuery('PRAGMA table_info(BepPlanTaslak)'))
+          .map((r) => r['name']).toList();
+    }
+    m['sema'] = 34;
   }
 
   Future<void> _mesajlasmaYedeginiUyarla(

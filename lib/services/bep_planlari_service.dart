@@ -44,10 +44,11 @@ class BepListe {
 }
 
 /// Geçmiş plan durumları öğrenciye kendiliğinden BEP ataması yapmaz.
-typedef BepPlanDurumlariniOku = Future<Map<int, Map<int, BepDurum>>> Function(
-  BireyselRehberlikBaglami baglam,
-  String yil,
-);
+typedef BepPlanDurumlariniOku =
+    Future<Map<int, Map<int, BepDurum>>> Function(
+      BireyselRehberlikBaglami baglam,
+      String yil,
+    );
 
 class BepPlanlariService {
   const BepPlanlariService({this.planDurumlariniOku});
@@ -87,6 +88,14 @@ class BepPlanlariService {
           ),
     ];
     final durumlar = await planDurumlariniOku?.call(b, secim);
+    final taslaklar = (await db.rawQuery(
+      '''
+      SELECT t.OgrenciSinifKayitId,t.DersId FROM BepPlanTaslak t
+      JOIN OgrenciSinifKayit k ON k.OgrenciSinifKayitId=t.OgrenciSinifKayitId
+      WHERE t.OgretmenProfilId=? AND k.EgitimOgretimYili=? AND k.Aktif=1 AND k.BepMi=1
+    ''',
+      [b.ogretmenProfilId, secim],
+    )).map((r) => (r['OgrenciSinifKayitId'], r['DersId'])).toSet();
     final ogrenciler = await _ogrenciler(db, b, secim);
     final satirlar = <BepSatir>[
       for (final o in ogrenciler)
@@ -98,7 +107,11 @@ class BepPlanlariService {
                 ad: o.ad,
                 no: o.no,
                 ders: d,
-                durum: durumlar?[o.id]?[d.dersId] ?? BepDurum.hazirlanmadi,
+                durum:
+                    durumlar?[o.id]?[d.dersId] ??
+                    (taslaklar.contains((o.kayitId, d.dersId))
+                        ? BepDurum.taslak
+                        : BepDurum.hazirlanmadi),
               ),
     ];
     final son = await rehberlik.hazirla();
@@ -148,7 +161,6 @@ class BepPlanlariService {
   }
 
   Future<void> kaydet(BepListe liste, Set<int> secilen) async {
-    final b = liste.baglam;
     final onceki = liste.ogrenciler.map((o) => o.kayitId).toSet();
     if (!onceki.containsAll(secilen)) {
       throw StateError('Geçersiz öğrenci seçimi.');
@@ -158,22 +170,10 @@ class BepPlanlariService {
         .toList();
     final db = await LocalDatabase.instance.database;
     await db.transaction((tx) async {
-      final profil = await tx.rawQuery(
-        '''
-        SELECT p.OgretmenProfilId FROM OgretmenProfil p
-        JOIN OkulProfil s ON s.Id=1 AND s.AktifMi=1 AND s.OkulId=?
-          AND s.OkulAdi=p.OkulAdi AND s.EgitimYili=p.EgitimOgretimYili
-        WHERE p.OgretmenProfilId=(SELECT MAX(OgretmenProfilId) FROM OgretmenProfil WHERE Aktif=1)
-          AND p.EgitimOgretimYili=? AND p.AdSoyad=? AND p.OkulAdi=?
-      ''',
-        [b.okulId, b.egitimOgretimYili, b.ogretmenAdi, b.okulAdi],
-      );
-      if (profil.singleOrNull?['OgretmenProfilId'] != b.ogretmenProfilId ||
-          await CalismaModuService.getir() != CalismaModu.bireyselOgretmen) {
-        throw StateError('Etkin okul veya öğretmen değişti.');
-      }
+      await kapsamDogrula(tx, liste);
       final guncel = {
-        for (final o in await _ogrenciler(tx, b, liste.yil)) o.kayitId: o,
+        for (final o in await _ogrenciler(tx, liste.baglam, liste.yil))
+          o.kayitId: o,
       };
       final tarih = DateTime.now().toUtc().toIso8601String();
       for (final o in degisen) {
@@ -187,5 +187,23 @@ class BepPlanlariService {
         if (adet != 1) throw StateError('Atama kaydedilemedi.');
       }
     });
+  }
+
+  Future<void> kapsamDogrula(DatabaseExecutor tx, BepListe liste) async {
+    final b = liste.baglam;
+    final profil = await tx.rawQuery(
+      '''
+        SELECT p.OgretmenProfilId FROM OgretmenProfil p
+        JOIN OkulProfil s ON s.Id=1 AND s.AktifMi=1 AND s.OkulId=?
+          AND s.OkulAdi=p.OkulAdi AND s.EgitimYili=p.EgitimOgretimYili
+        WHERE p.OgretmenProfilId=(SELECT MAX(OgretmenProfilId) FROM OgretmenProfil WHERE Aktif=1)
+          AND p.EgitimOgretimYili=? AND p.AdSoyad=? AND p.OkulAdi=?
+      ''',
+      [b.okulId, b.egitimOgretimYili, b.ogretmenAdi, b.okulAdi],
+    );
+    if (profil.singleOrNull?['OgretmenProfilId'] != b.ogretmenProfilId ||
+        await CalismaModuService.getir() != CalismaModu.bireyselOgretmen) {
+      throw StateError('Etkin okul veya öğretmen değişti.');
+    }
   }
 }

@@ -109,9 +109,28 @@ void main() {
     await expectLater(DersUygulamaIslemleri.kontrolYenidenAdlandir(o,gid,u1,kid,'Pasif'),throwsException);
   });
 
-  test('V32 sınıf kayıtları v33 geçişinde ve geri dönüş yedeğinde korunur', () async {
-    await db.execute('ALTER TABLE OgrenciSinifKayit DROP COLUMN BepMi');
-    await db.execute('PRAGMA user_version=32');
+  for (final eski in [32, 33]) {
+  test('V$eski sınıf kayıtları v34 geçişinde ve geri dönüş yedeğinde korunur', () async {
+    await db.execute('DROP TABLE BepPlanTaslak');
+    if (eski == 32) {
+      // Windows SQLite eski sürümlerinde DROP COLUMN yok. Yalnız bellek içi test şeması.
+      await db.execute('PRAGMA foreign_keys=OFF');
+      await db.execute('''CREATE TABLE EskiKayit (
+        OgrenciSinifKayitId INTEGER PRIMARY KEY AUTOINCREMENT,
+        OgrenciId INTEGER NOT NULL REFERENCES Ogrenci(OgrenciId) ON DELETE RESTRICT,
+        SinifSubeId INTEGER NOT NULL REFERENCES SinifSube(SinifSubeId) ON DELETE RESTRICT,
+        EgitimOgretimYili TEXT NOT NULL, Aktif INTEGER NOT NULL DEFAULT 1,
+        OlusturmaTarihi TEXT NOT NULL, GuncellemeTarihi TEXT,
+        UNIQUE(OgrenciId,SinifSubeId,EgitimOgretimYili))''');
+      await db.execute('''INSERT INTO EskiKayit SELECT OgrenciSinifKayitId,OgrenciId,
+        SinifSubeId,EgitimOgretimYili,Aktif,OlusturmaTarihi,GuncellemeTarihi FROM OgrenciSinifKayit''');
+      await db.execute('DROP TABLE OgrenciSinifKayit');
+      await db.execute('ALTER TABLE EskiKayit RENAME TO OgrenciSinifKayit');
+      await db.execute('PRAGMA foreign_keys=ON');
+    } else {
+      await db.update('OgrenciSinifKayit', {'BepMi': 1});
+    }
+    await db.execute('PRAGMA user_version=$eski');
     final once = await db.query('OgrenciSinifKayit');
     expect(once, isNotEmpty);
     final alan = await Directory.systemTemp.createTemp('v32_bep_');
@@ -123,18 +142,20 @@ void main() {
     await LocalDatabase.instance.close();
     databaseFactory = _GecisDosyaFactory(alan.path);
     db = await LocalDatabase.instance.database;
-    expect(Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version')), 33);
-    expect(await db.query('OgrenciSinifKayit'), [for (final r in once) {...r, 'BepMi': 0}]);
+    expect(Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version')), 34);
+    expect(await db.query('OgrenciSinifKayit'), [for (final r in once) {...r, 'BepMi': eski == 32 ? 0 : 1}]);
+    expect(await db.query('BepPlanTaslak'), isEmpty);
     expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
-    final dosya = alan.listSync().singleWhere((f) => f.path.contains('v33-oncesi'));
+    final dosya = alan.listSync().singleWhere((f) => f.path.contains('v34-oncesi'));
     final yedek = WindowsMemoryDatabase(dosyaYolu: dosya.path);
     try {
-      expect(await yedek.getVersion(), 32);
+      expect(await yedek.getVersion(), eski);
       expect(await yedek.query('OgrenciSinifKayit'), once);
     } finally {
       await yedek.close();
     }
   });
+  }
 
   for (final bozuk in [false,true]) {
     test('gerçek dosyada v31 açılış ve geri dönüş yedeği, bozuk=$bozuk', () async {
@@ -142,6 +163,7 @@ void main() {
         [UygulamaSonucGirdisi(1,u1,OdevKontrolDurumu.yapti)]);
       final once = await db.query('OdevUygulamaSonuc');
       // Yalnız testteki boş V32 tablolarını kaldırıp gerçek V31 dosyası üretir.
+      await db.execute('DROP TABLE BepPlanTaslak');
       await db.execute('DROP TABLE OdevUygulamaKontrolSonuc');
       await db.execute('DROP TABLE OdevUygulamaKontrol');
       await db.execute('PRAGMA user_version=31');
@@ -168,12 +190,12 @@ void main() {
         } finally { await korunmus.close(); }
       } else {
         db = await LocalDatabase.instance.database;
-        expect(Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version')),33);
+        expect(Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version')),34);
         expect(await db.query('OdevUygulamaSonuc'),once);
         expect((await DersUygulamaIslemleri.kontroller(o,gid,u1)),hasLength(1));
         expect((await DersUygulamaIslemleri.uygulamaGecmisi(o,gid)).single.puan,10);
         expect(await db.rawQuery('PRAGMA foreign_key_check'),isEmpty);
-        final yedekDosya = alan.listSync().whereType<File>().singleWhere((f)=>f.path.contains('v33-oncesi'));
+        final yedekDosya = alan.listSync().whereType<File>().singleWhere((f)=>f.path.contains('v34-oncesi'));
         final yedek = WindowsMemoryDatabase(dosyaYolu:yedekDosya.path);
         try {
           expect(await yedek.getVersion(),31);
