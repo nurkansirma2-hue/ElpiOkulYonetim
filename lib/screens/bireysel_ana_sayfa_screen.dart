@@ -18,6 +18,7 @@ import 'bireysel_yonetim_paneli_screen.dart';
 import 'okul_temel_bilgileri_screen.dart';
 import 'odev_kontrol_screen.dart';
 import 'bireysel_yillik_planlarim_screen.dart';
+import 'bep_planlari_screen.dart';
 import 'bireysel_seflik_yillik_plan_screen.dart';
 import 'bireysel_belgelerim_screen.dart';
 import 'bireysel_gunluk_plan_akisi.dart';
@@ -1155,6 +1156,9 @@ class _BireyselAnaSayfaScreenState extends State<BireyselAnaSayfaScreen>
             MaterialPageRoute(builder: (_) => const BireyselRehberlikScreen()))),
       kart(Icons.menu_book_outlined, 'Yıllık Planlarım',
           const Color(0xFF009348), widget.onYillikPlan ?? _yillikPlanlariAc),
+      kart(Icons.description_outlined, 'BEP Planları',
+          const Color(0xFF126BA5), () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const BepPlanlariScreen()))),
       kart(Icons.handyman_outlined, 'Atölye Şefliği',
           const Color(0xFF126CC8), () => Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => const BireyselSeflikYillikPlanScreen()))),
