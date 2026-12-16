@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import '../core/calisma_modu.dart';
 import '../database/local_database.dart';
+import '../database/bep_amac_semasi.dart';
 import '../database/odev_not_semasi.dart';
 import '../database/ders_uygulama_semasi.dart';
 import '../database/ders_uygulama_kontrol_gecisi.dart';
@@ -209,7 +210,7 @@ class BireyselBakimService {
         m = {
           'bicim': 'OkulYonetimBireyselYedek',
           'surum': 1,
-          'sema': 34,
+          'sema': 35,
           'tarih': DateTime.now().toIso8601String(),
           'kolonlar': columns,
           'tablolar': tables,
@@ -410,6 +411,7 @@ class BireyselBakimService {
                 32,
                 33,
                 34,
+                35,
               }.contains(m['sema']) ||
               DateTime.tryParse(m['tarih'].toString()) == null) {
             throw const FormatException(
@@ -859,7 +861,17 @@ class BireyselBakimService {
       kolonlar['BepPlanTaslak'] = (await db.rawQuery('PRAGMA table_info(BepPlanTaslak)'))
           .map((r) => r['name']).toList();
     }
-    m['sema'] = 34;
+    if (eskiSurum < 35) {
+      for (final t in BepAmacSemasi.tablolar) {
+        if (tablolar.containsKey(t) || kolonlar.containsKey(t)) {
+          throw const FormatException('Eski yedekte beklenmeyen BEP amaç havuzu var.');
+        }
+        tablolar[t] = <Object?>[];
+        kolonlar[t] = (await db.rawQuery('PRAGMA table_info("$t")'))
+            .map((r) => r['name']).toList();
+      }
+    }
+    m['sema'] = 35;
   }
 
   Future<void> _mesajlasmaYedeginiUyarla(

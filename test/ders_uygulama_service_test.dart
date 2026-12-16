@@ -110,7 +110,7 @@ void main() {
   });
 
   for (final eski in [32, 33]) {
-  test('V$eski sınıf kayıtları v34 geçişinde ve geri dönüş yedeğinde korunur', () async {
+  test('V$eski sınıf kayıtları v35 geçişinde ve geri dönüş yedeğinde korunur', () async {
     await db.execute('DROP TABLE BepPlanTaslak');
     if (eski == 32) {
       // Windows SQLite eski sürümlerinde DROP COLUMN yok. Yalnız bellek içi test şeması.
@@ -142,11 +142,11 @@ void main() {
     await LocalDatabase.instance.close();
     databaseFactory = _GecisDosyaFactory(alan.path);
     db = await LocalDatabase.instance.database;
-    expect(Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version')), 34);
+    expect(Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version')), 35);
     expect(await db.query('OgrenciSinifKayit'), [for (final r in once) {...r, 'BepMi': eski == 32 ? 0 : 1}]);
     expect(await db.query('BepPlanTaslak'), isEmpty);
     expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
-    final dosya = alan.listSync().singleWhere((f) => f.path.contains('v34-oncesi'));
+    final dosya = alan.listSync().singleWhere((f) => f.path.contains('v35-oncesi'));
     final yedek = WindowsMemoryDatabase(dosyaYolu: dosya.path);
     try {
       expect(await yedek.getVersion(), eski);
@@ -190,12 +190,12 @@ void main() {
         } finally { await korunmus.close(); }
       } else {
         db = await LocalDatabase.instance.database;
-        expect(Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version')),34);
+        expect(Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version')),35);
         expect(await db.query('OdevUygulamaSonuc'),once);
         expect((await DersUygulamaIslemleri.kontroller(o,gid,u1)),hasLength(1));
         expect((await DersUygulamaIslemleri.uygulamaGecmisi(o,gid)).single.puan,10);
         expect(await db.rawQuery('PRAGMA foreign_key_check'),isEmpty);
-        final yedekDosya = alan.listSync().whereType<File>().singleWhere((f)=>f.path.contains('v34-oncesi'));
+        final yedekDosya = alan.listSync().whereType<File>().singleWhere((f)=>f.path.contains('v35-oncesi'));
         final yedek = WindowsMemoryDatabase(dosyaYolu:yedekDosya.path);
         try {
           expect(await yedek.getVersion(),31);
@@ -785,7 +785,7 @@ void main() {
                   ),
                 )
                 as Map;
-        for (final t in DersUygulamaKontrolGecisi.tablolar) {
+        for (final t in [...DersUygulamaKontrolGecisi.tablolar, 'BepKisaAmac', 'BepAmac']) {
           (m['tablolar'] as Map).remove(t);
           (m['kolonlar'] as Map).remove(t);
         }

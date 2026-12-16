@@ -6,6 +6,7 @@ import '../widgets/ana_sayfa_gorunumu.dart';
 import '../widgets/modul_ust_bar.dart';
 import '../widgets/ortak_ui.dart';
 import 'bep_ogrenci_ata_screen.dart';
+import 'bep_amac_havuzu_screen.dart';
 
 class BepPlanlariScreen extends StatefulWidget {
   const BepPlanlariScreen({
@@ -160,13 +161,20 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
         icon: const Icon(Icons.tune),
         enabled: !_gizli && _liste != null,
         onSelected: (v) {
-          if (v == 'yenile') {
+          if (v == 'havuz') {
+            final liste = _liste;
+            if (liste != null) {
+              Navigator.push<void>(context, MaterialPageRoute(
+                builder: (_) => BepAmacHavuzuScreen(liste: liste)));
+            }
+          } else if (v == 'yenile') {
             _yukle(_liste?.yil);
           } else {
             setState(_temizle);
           }
         },
         itemBuilder: (_) => const [
+          PopupMenuItem(value: 'havuz', child: Text('Amaç ve Kazanım Havuzu')),
           PopupMenuItem(value: 'yenile', child: Text('Yenile')),
           PopupMenuItem(
             value: 'temizle',

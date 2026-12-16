@@ -107,6 +107,12 @@ extension BireyselSifirlama on BireyselBakimService {
       ['CalismaTakvimi', 'CalismaTakvimiDetay'],
     ),
     SifirlamaModulu(
+      'bepAmac',
+      'BEP amaç ve kazanım havuzu',
+      'Genel amaçlar ve destek düzeyine göre kısa amaçlar; öğrenci planları ayrıdır.',
+      BepAmacSemasi.tablolar,
+    ),
+    SifirlamaModulu(
       'ogrenciler',
       'Öğrenciler ve veli bilgileri',
       'Öğrenci kayıtları, sınıf üyelikleri ve kayıtlı iletişim bilgileri.',

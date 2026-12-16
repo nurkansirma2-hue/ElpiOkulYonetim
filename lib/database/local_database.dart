@@ -16,6 +16,7 @@ import 'ders_uygulama_semasi.dart';
 import 'ders_uygulama_kontrol_gecisi.dart';
 import 'odev_durum_temizligi.dart';
 import 'seflik_yillik_plan_semasi.dart';
+import 'bep_amac_semasi.dart';
 
 class LocalDatabase {
   LocalDatabase._();
@@ -23,7 +24,7 @@ class LocalDatabase {
   static final LocalDatabase instance = LocalDatabase._();
 
   static const String _databaseName = 'okul_yonetim_bireysel.db';
-  static const int _databaseVersion = 34;
+  static const int _databaseVersion = 35;
 
   Database? _database;
 
@@ -320,6 +321,7 @@ class LocalDatabase {
 
         await _bepAlaniniHazirla(txn);
         await bepTaslakSemasi(txn);
+        await BepAmacSemasi.hazirla(txn);
         await _surum4TablolariniHazirla(txn);
         await _surum5TablolariniHazirla(txn);
         await _surum6TablolariniHazirla(txn);
@@ -600,6 +602,9 @@ class LocalDatabase {
       }
       if (oldVersion < 34) {
         await bepTaslakSemasi(db);
+      }
+      if (oldVersion < 35) {
+        await db.transaction(BepAmacSemasi.hazirla);
       }
     } catch (e) {
       throw Exception(
@@ -1065,6 +1070,8 @@ class LocalDatabase {
           'OdevTanim',
           'OgrenciFotograf',
           'BepPlanTaslak',
+          'BepKisaAmac',
+          'BepAmac',
           'OgrenciSinifKayit',
           'YillikPlanDetay',
           'YillikPlan',
