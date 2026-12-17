@@ -578,27 +578,10 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
   @override
   Widget build(BuildContext context) {
     return OrtakSayfa(
-      appBar: widget.sekmeIcinde ? null : ModulUstBar(title: const Text('Öğrencilerim'), actions: [
-        if (_bolum == 1) IconButton(onPressed: _bekle ? null : _kaydet,
-          tooltip: 'Şablonu kaydet', icon: const Icon(Icons.save_outlined)),
-      ]),
-      bottomNavigationBar: widget.sekmeIcinde || _klavyeAcik ? null : SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-          child: Row(children: [
-            _altIslem(Icons.person_add_outlined, 'Öğrenci Ekle',
-              _bekle || _oturum == null || _oturum!.siniflar.isEmpty ? null : _ogrenciEkle),
-            _altIslem(Icons.file_upload_outlined, 'Öğrenci Aktar',
-              _bekle ? null : () => _importAc()),
-            _altIslem(Icons.add_photo_alternate_outlined, 'Fotoğraf',
-              _bekle ? null : () => _importAc(fotograf: true)),
-            _altIslem(Icons.delete_outline, 'Öğrenci Sil',
-              _bekle || _bolum != 0 || _ogrenciler.isEmpty ? null : _ogrenciSil,
-              tehlikeli: true),
-          ]),
-        ),
-      ),
+      appBar: widget.sekmeIcinde
+          ? null
+          : const ModulUstBar(title: Text('Öğrencilerim')),
+      ustIslemler: widget.sekmeIcinde ? null : [_araclar(ustte: true)],
       body: SafeArea(
         top: false,
         child: Column(
@@ -645,13 +628,14 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
     else { await _importAc(fotograf: secim == 'foto'); }
   }
 
-  Widget _araclar() {
+  Widget _araclar({bool ustte = false}) {
     final renk = Theme.of(context).colorScheme;
     final ogrenciVar = _oturum != null && _oturum!.siniflar.isNotEmpty;
     final silinebilir = _bolum == 0 && _ogrenciler.isNotEmpty;
     return PopupMenuButton<String>(
           key: const ValueKey('ogrenci-islemler-menusu'),
-          tooltip: 'Öğrenci işlemleri',
+          tooltip: ustte ? 'İşlemler' : 'Öğrenci işlemleri',
+          icon: ustte ? const Icon(Icons.tune) : null,
           enabled: !_bekle,
           onSelected: (secim) async {
             switch (secim) {
@@ -676,6 +660,10 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
                 await _veliAc();
               case 'aktar':
                 await _aktarimMenusu();
+              case 'ogrenci-aktar':
+                await _importAc();
+              case 'sablon-kaydet':
+                if (_bolum == 1 && !_bekle) await _kaydet();
               case 'fotograf':
                 await _importAc(fotograf: true);
               case 'disa':
@@ -718,6 +706,12 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
             const PopupMenuItem(value: 'aktar', child: ListTile(
                 dense: true, leading: Icon(Icons.table_view),
                 title: Text('İçe Aktar'))),
+            if (ustte) const PopupMenuItem(value: 'ogrenci-aktar', child: ListTile(
+                dense: true, leading: Icon(Icons.file_upload_outlined),
+                title: Text('Öğrenci Aktar'))),
+            if (ustte && _bolum == 1) const PopupMenuItem(value: 'sablon-kaydet', child: ListTile(
+                dense: true, leading: Icon(Icons.save_outlined),
+                title: Text('Şablonu kaydet'))),
             const PopupMenuItem(value: 'fotograf', child: ListTile(
                 dense: true, leading: Icon(Icons.add_photo_alternate_outlined),
                 title: Text('Fotoğraf Aktar'))),
@@ -728,7 +722,7 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
                 dense: true, leading: Icon(Icons.bar_chart_rounded),
                 title: Text('Raporlar / Tasarım'))),
           ],
-          child: Container(
+          child: ustte ? null : Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
             decoration: BoxDecoration(
               border: Border.all(color: renk.outlineVariant),
@@ -763,30 +757,6 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
       _mesaj('Seçili öğrenci bulunamadı. Listeyi yenileyin.');
     }
   }
-
-  Widget _altIslem(IconData icon, String etiket, VoidCallback? tikla,
-      {bool tehlikeli = false}) => Expanded(
-    child: Tooltip(
-      message: tehlikeli
-          ? 'Öğrenci seçmek için liste satırına uzun basın. Geçmiş kayıtlar silinmez.'
-          : etiket,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: TextButton(
-          onPressed: tikla,
-          style: TextButton.styleFrom(
-            foregroundColor: tehlikeli ? Theme.of(context).colorScheme.error : null,
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 7)),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 22),
-            const SizedBox(height: 4),
-            OrtakBaslik(etiket, maxLines: 2, textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(fontSize: 10, letterSpacing: 0, fontWeight: FontWeight.w600)),
-          ]),
-        ),
-      ),
-    ),
-  );
 
   int _sinifSeviyesi(String kod) => int.tryParse(RegExp(r'^\d+').stringMatch(kod) ?? '') ?? 0;
 
