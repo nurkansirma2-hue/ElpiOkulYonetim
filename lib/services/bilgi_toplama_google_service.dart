@@ -586,6 +586,27 @@ class BilgiToplamaGoogleService {
     String responseId,
   ) => _googleYanitiSil(deploymentId, token, formId, responseId);
 
+  /// Yalnız aynı FormApp kaynağından alınan yanıtı doğrular; REST'e dönmez.
+  Future<bool> googleDogrudanYanitiSil(
+    String deploymentId,
+    String token,
+    String formId,
+    Map<String, dynamic> snapshot, {
+    bool Function()? devamEt,
+    Future<void> Function()? hedefKontrol,
+  }) {
+    final kayit = _dogrudanKayit(snapshot, formId);
+    return _dogrudanGoogleYanitiSil(
+      deploymentId,
+      token,
+      formId,
+      kayit['responseId'] as String,
+      kayit,
+      devamEt: devamEt,
+      hedefKontrol: hedefKontrol,
+    );
+  }
+
   Future<List<int>> yanitlariAl(
     BireyselBilgiToplamaService yerel,
     BilgiToplamaOturumu b,
