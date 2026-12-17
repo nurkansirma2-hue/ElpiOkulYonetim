@@ -7,9 +7,8 @@ import '../models/mesajlasma.dart';
 /// Ortak form modülünün fotoğraflı öğretmen görüşü şablonunu yürütür.
 /// Fotoğraf aktarımı için mevcut Apps Script adaptörü ve mevcut toplantı kaydı kullanılır.
 class BilgiToplamaOgretmenGorusService {
-  /// Formdaki açılır listeden seçilen ad, bu sınıfın ders öğretmenleriyle
-  /// eşleştirilir. Bu, kimlik doğrulama değil hatırlatma alıcısı seçimidir.
-  static Set<String> yanitlayanOgretmenIdleri(
+  /// Ad eşleşmesi hatırlatma tahminidir, yanıtlayan hesabı doğrulamaz.
+  static ({Set<String> tekil, Set<String> belirsiz}) hatirlatmaEslesmesi(
     Iterable<MesajKisi> ogretmenler,
     Iterable<Map<String, dynamic>> yanitlar,
   ) {
@@ -23,14 +22,29 @@ class BilgiToplamaOgretmenGorusService {
         .map((y) => ad('${y['ogretmen'] ?? ''}'))
         .where((s) => s.isNotEmpty)
         .toSet();
-    // Aynı isim birden çok kayıtta bulunuyorsa, yanıtlamış olabilecek kişiye
-    // tekrar hatırlatma gönderilmemesi için bu kayıtların tamamı dışlanır.
-    return {
-      for (final k in ogretmenler)
-        if (k.tur == MesajKisiTuru.ogretmen && adlar.contains(ad(k.ad)))
-          k.kisiId,
-    };
+    final gruplar = <String, Set<String>>{};
+    for (final k in ogretmenler) {
+      final anahtar = ad(k.ad);
+      if (k.tur == MesajKisiTuru.ogretmen && adlar.contains(anahtar)) {
+        (gruplar[anahtar] ??= {}).add(k.kisiId);
+      }
+    }
+    return (
+      tekil: {
+        for (final g in gruplar.values)
+          if (g.length == 1) g.single,
+      },
+      belirsiz: {
+        for (final g in gruplar.values)
+          if (g.length > 1) ...g,
+      },
+    );
   }
+
+  static Set<String> yanitlayanOgretmenIdleri(
+    Iterable<MesajKisi> ogretmenler,
+    Iterable<Map<String, dynamic>> yanitlar,
+  ) => hatirlatmaEslesmesi(ogretmenler, yanitlar).tekil;
 
   BilgiToplamaOgretmenGorusService({
     required this.formlar,
