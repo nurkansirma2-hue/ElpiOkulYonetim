@@ -9,7 +9,6 @@ import '../services/bireysel_rehberlik_service.dart';
 import '../services/mesajlasma_service.dart';
 import '../services/bireysel_bilgi_toplama_service.dart';
 import '../services/ogretmen_gorus_google_service.dart';
-import '../services/ogretmen_gorus_fotograf.dart';
 import '../services/bilgi_toplama_ogretmen_gorus_service.dart';
 import '../widgets/modul_ust_bar.dart';
 import '../widgets/ortak_ui.dart';
@@ -252,7 +251,6 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
             'ad': '${o['Ad']} ${o['Soyad']}'.trim(),
           },
         );
-        ogrenciler[id]!['foto'] = await ogretmenGorusFotografi(o);
       }
       final random = Random.secure();
       istek = {
@@ -347,8 +345,11 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
       }
       if (!await _oturum.requestScopes([
         'https://www.googleapis.com/auth/forms',
+        'https://www.googleapis.com/auth/drive.file',
       ])) {
-        throw StateError('Google Forms izni verilmedi.');
+        throw StateError(
+          'Google Forms veya seçili dosyaya erişim izni verilmedi.',
+        );
       }
       final token = (await account.authentication).accessToken;
       if (token == null) throw StateError('Google hesap izni yenilenmeli.');
@@ -370,11 +371,32 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
     _asamaGoster('Google hesabına bağlanılıyor…');
     final v = await _yetki().timeout(const Duration(seconds: 60));
     _asamaGoster('Google Form bağlantısı kontrol ediliyor…');
-    _asamaGoster('Fotoğraflı öğretmen görüşü formu hazırlanıyor…');
+    _asamaGoster('Öğretmen görüşü taslağı fotoğraf eklenmeden hazırlanıyor…');
     await _formlar.hazirla(v.token, v.hesap, _istek!);
     await _yukle();
     if (mounted) _ipucuGoster();
   });
+
+  Future<List<String>?> _erisimiOnayla(
+    ({String token, String hesap}) v,
+    String requestId,
+    String formId,
+  ) async {
+    final alicilar = await _formlar.yayinaErisimiDogrula(
+      v.token,
+      v.hesap,
+      requestId,
+      formId,
+    );
+    if (!mounted || _gizli) return null;
+    final onay = await _onay(
+      'Google Form erişimi',
+      'Aşağıdaki Google hesaplarının bu sınıfın ders öğretmenlerine ait '
+          'olduğunu kontrol edin. Liste doğru değilse Google Form’un '
+          'yanıtlayıcı erişimini düzeltip tekrar deneyin.\n\n${alicilar.join('\n')}',
+    );
+    return onay && mounted && !_gizli ? alicilar : null;
+  }
 
   Future<void> _gonder({bool hatirlat = false}) => _is(() async {
     await _kapsam(yazma: true);
@@ -400,11 +422,15 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
     }
     final v = await _yetki();
     _asamaGoster('Form bağlantısı doğrulanıyor…');
+    final requestId = '${_istek!['requestId']}', formId = '${hazir['formId']}';
+    final onayli = await _erisimiOnayla(v, requestId, formId);
+    if (onayli == null) return;
     final r = await _formlar.yayinaHazirla(
       v.token,
       v.hesap,
-      '${_istek!['requestId']}',
-      '${hazir['formId']}',
+      requestId,
+      formId,
+      onayli,
     );
     final hedefler = hatirlat
         ? kisiler.map((k) => k.kisiId).toSet()
@@ -690,11 +716,18 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
     if (!mounted || _gizli) return;
     final v = await _yetki();
     try {
+      final requestId = '${_istek!['requestId']}',
+          formId = '${_sonuc!['formId']}';
+      final onayli = islem == 'Aç'
+          ? await _erisimiOnayla(v, requestId, formId)
+          : const <String>[];
+      if (onayli == null) return;
       await _formlar.durumAyarla(
         v.token,
-        '${_istek!['requestId']}',
-        '${_sonuc!['formId']}',
+        requestId,
+        formId,
         islem,
+        onayliAlicilar: onayli,
       );
     } finally {
       if (mounted && !_gizli) await _yukle();

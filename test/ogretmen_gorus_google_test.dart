@@ -70,7 +70,7 @@ void main() {
           client: MockClient((r) async => cevap(bozuk)),
         );
         await expectLater(
-          s.yayinla('token', 'a' * 32, 'form_1'),
+          s.yayinla('token', 'a' * 32, 'form_1', ['ogretmen@example.test']),
           throwsA(anyOf(isA<StateError>(), isA<FormatException>())),
         );
       }
@@ -80,7 +80,10 @@ void main() {
     final s = OgretmenGorusGoogleService(
       client: MockClient((r) async => cevap(sonuc())),
     );
-    await expectLater(s.yayinla('token', 'a' * 32, 'form_1'), throwsStateError);
+    await expectLater(
+      s.yayinla('token', 'a' * 32, 'form_1', ['ogretmen@example.test']),
+      throwsStateError,
+    );
   });
   test('HTTP veya script hatası kişisel yanıtı hata mesajına dökmez', () async {
     for (final response in [

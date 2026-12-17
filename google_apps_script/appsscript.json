@@ -2,6 +2,20 @@
   "timeZone": "Europe/Istanbul",
   "runtimeVersion": "V8",
   "exceptionLogging": "STACKDRIVER",
-  "oauthScopes": ["https://www.googleapis.com/auth/forms"],
-  "executionApi": {"access": "MYSELF"}
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/forms",
+    "https://www.googleapis.com/auth/drive.file"
+  ],
+  "executionApi": {
+    "access": "MYSELF"
+  },
+  "dependencies": {
+    "enabledAdvancedServices": [
+      {
+        "userSymbol": "Drive",
+        "version": "v3",
+        "serviceId": "drive"
+      }
+    ]
+  }
 }
