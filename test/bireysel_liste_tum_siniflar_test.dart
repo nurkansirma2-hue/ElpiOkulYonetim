@@ -187,6 +187,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> raporIslemiSec(WidgetTester tester, String ad) async {
+    await tester.tap(find.byTooltip('İşlemler'));
+    await tester.pumpAndSettle();
+    final oge = find.text(ad);
+    await tester.ensureVisible(oge);
+    await tester.tap(oge);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> sinifSec(WidgetTester tester, String ad) async {
     await tester.tap(sinifSecimi());
     await tester.pumpAndSettle();
@@ -267,7 +276,7 @@ void main() {
 
   Future<RaporSablonu> tasarimiKaydet(WidgetTester tester,
       BireyselListeOturumu oturum, String ad) async {
-    await tester.tap(find.byTooltip('Şablonu kaydet'));
+    await raporIslemiSec(tester, 'Şablonu kaydet');
     await tester.pumpAndSettle();
     await tester.enterText(metinAlani('Şablon adı'), ad);
     await tester.runAsync(() async {
@@ -556,6 +565,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Raporlar: 320 px ve büyük yazıda tek üst İşlemler menüsü',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await ekraniAc(tester, buyukYazi: true);
+
+    final menu = find.descendant(
+      of: find.byType(AppBar), matching: find.byTooltip('İşlemler'),
+    );
+    expect(menu, findsOneWidget);
+    expect(find.text('Öğrenci Aktar'), findsNothing);
+    await raporIslemiSec(tester, 'Okul No Sıralamasını Değiştir');
+    expect(menu, findsOneWidget);
+    expect(find.textContaining('öğrenci'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Raporlar: arama önizlemesi ve PDF aynı kişiyi içerir', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 840));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -829,7 +857,7 @@ void main() {
   testWidgets('Import dönüşü tüm sınıflar seçimini korur ve yeni öğrenciyi yükler',
       (tester) async {
     await ekraniAc(tester);
-    await tester.tap(find.text('Öğrenci Import'));
+    await raporIslemiSec(tester, 'Öğrenci Aktar');
     await tester.pumpAndSettle();
     expect(find.byType(AdminImportScreen), findsOneWidget);
     await ogrenciEkle(30, '3', 'Cem', 2, soyad: 'Yeni');
@@ -861,7 +889,7 @@ void main() {
       (tester) async {
     await db.update('Ogrenci', {'Aktif': 0});
     await ekraniAc(tester);
-    await tester.tap(find.text('Fotoğraf Import'));
+    await raporIslemiSec(tester, 'Fotoğraf Aktar');
     await tester.pumpAndSettle();
     expect(find.byType(AdminImportScreen), findsNothing);
     expect(find.text('Fotoğraf eklemek için önce Öğrenci Import ile öğrencileri yükleyin.'), findsOneWidget);
@@ -875,7 +903,7 @@ void main() {
     await ekraniAc(tester);
     await sinifSec(tester, '9-D');
     expect(find.text('0 öğrenci'), findsOneWidget);
-    await tester.tap(find.text('Fotoğraf Import'));
+    await raporIslemiSec(tester, 'Fotoğraf Aktar');
     await tester.pumpAndSettle();
     final import = tester.widget<AdminImportScreen>(find.byType(AdminImportScreen));
     expect(import.bireyselFoto, isTrue);
