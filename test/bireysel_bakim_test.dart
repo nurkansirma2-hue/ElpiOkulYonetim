@@ -571,6 +571,39 @@ void main() {
     expect(await db.rawQuery("SELECT name FROM sqlite_master WHERE name IN ('Yoklama','YoklamaDetay','BireyselIslenenDers')"), isEmpty);
   });
 
+  test('Eksik şema önizlemede onarılmaz; canlı kayıtlar korunur', () async {
+    final y = await bakim.yedekle();
+    await db.execute('DROP TABLE OdevUygulamaSonuc');
+    await expectLater(
+      bakim.incele(y.dosya),
+      throwsA(isA<StateError>().having(
+        (e) => e.message, 'mesaj', contains('şeması eksik'),
+      )),
+    );
+    expect(await db.rawQuery('PRAGMA table_info(OdevUygulamaSonuc)'), isEmpty);
+    expect(await db.query('Ogrenci'), hasLength(1));
+    expect(await y.dosya.exists(), isTrue);
+  });
+
+  test('Koruma yedeğinden sonraki yazma geri yüklemeyi durdurur', () async {
+    final y = await bakim.yedekle();
+    final bilgi = await bakim.incele(y.dosya);
+    final canli = db as _IslemSonrasiBellekDb;
+    canli.sonra = () async {
+      await canli.update('Ogrenci', {'Ad': 'Eşzamanlı öğretmen kaydı'});
+    };
+    await expectLater(
+      bakim.geriYukle(bilgi, onayMetni: 'GY'),
+      throwsA(isA<StateError>().having(
+        (e) => e.message, 'mesaj', contains('kayıtlar değişti'),
+      )),
+    );
+    expect((await db.query('Ogrenci')).single['Ad'], 'Eşzamanlı öğretmen kaydı');
+    expect(await db.query('BireyselBelge'), hasLength(1));
+    expect(await bakim.yerelYedekler(), hasLength(2));
+    expect(await y.dosya.exists(), isTrue);
+  });
+
   test('Yanlış onay hiçbir veriyi değiştirmez', () async {
     final y = await bakim.yedekle();
     await expectLater(bakim.geriYukle(y, onayMetni: 'evet'), throwsStateError);
@@ -815,6 +848,13 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: BireyselYedeklemeScreen(service: bakim)),
     );
+    final uyari = find.textContaining('Bu ZIP şifrelenmez');
+    await tester.scrollUntilVisible(
+      uyari,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(uyari, findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Yedeği Geri Yükle'),
       200,
@@ -832,7 +872,7 @@ class _AndroidMetadataMemoryFactory extends WindowsMemoryFactory {
     String path, {
     OpenDatabaseOptions? options,
   }) async {
-    final database = db = WindowsMemoryDatabase();
+    final database = db = _IslemSonrasiBellekDb();
     try {
       await database.execute('CREATE TABLE android_metadata (locale TEXT)');
       await database.insert('android_metadata', {'locale': 'tr_TR'});
@@ -847,3 +887,18 @@ class _AndroidMetadataMemoryFactory extends WindowsMemoryFactory {
   }
 }
 
+
+class _IslemSonrasiBellekDb extends WindowsMemoryDatabase {
+  Future<void> Function()? sonra;
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function(Transaction txn) action, {
+    bool? exclusive,
+  }) async {
+    final result = await super.transaction(action, exclusive: exclusive);
+    final callback = sonra;
+    sonra = null;
+    await callback?.call();
+    return result;
+  }
+}
