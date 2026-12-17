@@ -79,11 +79,13 @@ class BepPlanIstegi {
     this.yillikPlanId,
     Map<String, String> alanlar = const {},
     Map<String, BepDestek> destek = const {},
+    Map<String, BepDestek> kaynakliDestek = const {},
     Map<String, BepSatirSecimi> secimler = const {},
     this.mudur,
     this.materyallerDogrulandi = false,
   }) : alanlar = Map.unmodifiable(alanlar),
        destek = Map.unmodifiable(destek),
+       kaynakliDestek = Map.unmodifiable(kaynakliDestek),
        secimler = Map.unmodifiable(secimler);
   factory BepPlanIstegi.sihirbaz(BepSihirbazService s, int dersId) {
     final g = s.girdiler[dersId]!;
@@ -92,14 +94,14 @@ class BepPlanIstegi {
       dersId: dersId,
       yillikPlanId: g.planId,
       alanlar: g.alanlar,
-      destek: g.destek,
+      kaynakliDestek: g.kaynakliDestek,
     );
   }
   final BepOgrenci ogrenci;
   final int dersId;
   final int? yillikPlanId;
   final Map<String, String> alanlar;
-  final Map<String, BepDestek> destek;
+  final Map<String, BepDestek> destek, kaynakliDestek;
   final Map<String, BepSatirSecimi> secimler;
   final String? mudur;
   final bool materyallerDogrulandi;
@@ -115,7 +117,13 @@ class BepPlanIstegi {
     dersId: dersId,
     yillikPlanId: yillikPlanId ?? this.yillikPlanId,
     alanlar: alanlar ?? this.alanlar,
-    destek: destek,
+    destek:
+        this.yillikPlanId == null ||
+            yillikPlanId == null ||
+            yillikPlanId == this.yillikPlanId
+        ? destek
+        : const {},
+    kaynakliDestek: kaynakliDestek,
     secimler: secimler ?? this.secimler,
     mudur: mudur ?? this.mudur,
     materyallerDogrulandi: materyallerDogrulandi ?? this.materyallerDogrulandi,
