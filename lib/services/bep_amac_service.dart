@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 import '../database/local_database.dart';
+import '../database/ders_programi_surumu.dart';
 import '../models/bep_amac.dart';
 import '../models/ortak_import.dart';
 import 'bep_planlari_service.dart';
@@ -92,7 +93,7 @@ class BepAmacService {
   Future<void> _dersDogrula(DatabaseExecutor tx, int id) async {
     final rows = await tx.rawQuery(
       '''SELECT d.DersId FROM Ders d
-      JOIN GecerliDersProgrami p ON p.DersId=d.DersId
+      JOIN ${DersProgramiSurumu.kapsamSql()} p ON p.DersId=d.DersId
       JOIN SinifSube s ON s.SinifSubeId=p.SinifSubeId AND s.Aktif=1
       AND s.EgitimOgretimYili=p.EgitimOgretimYili
       WHERE d.DersId=? AND d.Aktif=1 AND p.Aktif=1 AND p.OgretmenProfilId=? AND p.EgitimOgretimYili=?''',
