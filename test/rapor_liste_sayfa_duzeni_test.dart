@@ -6,6 +6,9 @@ import 'package:elpi_okul_yonetim/models/rapor_sablonu.dart';
 import 'package:elpi_okul_yonetim/services/rapor_service.dart';
 import 'package:elpi_okul_yonetim/services/ogrenci_rapor_uyarlayici.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:excel/excel.dart';
+import 'package:elpi_okul_yonetim/services/bireysel_seflik_yillik_plan_service.dart';
+import 'package:elpi_okul_yonetim/services/seflik_aylik_disari_aktar_service.dart';
 
 // PDF içeriğini gömülü Unicode haritasıyla okur; native PDF eklentisi istemez.
 class _PdfIcerigi {
@@ -171,6 +174,41 @@ void main() {
     expect(tamami.metin, contains('10-A'));
     expect(sablon.sutunlar.last.goster, isFalse);
   });
+
+  for (final taslak in [true, false]) {
+    test('Aylık şeflik PDF ve Excel gerçek çıktı ve dosya adı: taslak=$taslak',
+        () async {
+      final ay = DateTime(2026, 10);
+      final faaliyetler = [
+        SeflikYillikFaaliyet(
+          tarih: DateTime(2026, 10, 12), gun: 'Pazartesi', dersSaatiNo: 3,
+          baslangic: '10:00', bitis: '10:40', faaliyet: 'Laboratuvar kontrolü',
+        ),
+      ];
+      final xlsx = SeflikAylikDisariAktarService.excelOlustur(
+        ay: ay, yil: '2026/2027', okul: 'Test Okulu', ogretmen: 'Deneme Öğretmen',
+        faaliyetler: faaliyetler, taslak: taslak,
+      );
+      final pdf = _PdfIcerigi(await SeflikAylikDisariAktarService.pdfOlustur(
+        ay: ay, yil: '2026/2027', okul: 'Test Okulu', ogretmen: 'Deneme Öğretmen',
+        faaliyetler: faaliyetler, taslak: taslak,
+      ));
+      final xlsxMetni = Excel.decodeBytes(xlsx)['Sheet1'].rows
+          .expand((r) => r).map((c) => c?.value?.toString() ?? '').join(' ');
+      for (final metin in [xlsxMetni, pdf.metin]) {
+        expect(metin, contains('ATÖLYE ŞEFLİĞİ AYLIK ÇALIŞMA FORMU'));
+        expect(metin.contains(' - TASLAK'), taslak);
+        expect(metin.contains('Onaylı yıllık plandan'), !taslak);
+        expect(metin, contains('Gerçekleşen'));
+        expect(metin, contains('imza onayı değildir'));
+        expect(metin, contains('Laboratuvar kontrolü'));
+      }
+      for (final uzanti in ['pdf', 'xlsx']) {
+        expect(SeflikAylikDisariAktarService.dosyaAdi(ay, uzanti, taslak: taslak),
+          'Seflik_Aylik_Form_2026_10${taslak ? '_TASLAK' : ''}.$uzanti');
+      }
+    });
+  }
 
   test('Hazır şablonlar dikeydir, sınıftan sonra dersi gösterir', () {
     for (final sablon in RaporSablonu.hazirSablonlar()) {

@@ -10,7 +10,7 @@ import 'bireysel_belge_service.dart';
 import 'belge_disari_aktar_service.dart';
 import 'bireysel_seflik_yillik_plan_service.dart';
 
-/// Yıllık onaylı planı değiştirmeden seçilen ay için belge üretir.
+/// Yıllık plan kayıtlarını değiştirmeden seçilen ay için belge üretir.
 class SeflikAylikDisariAktarService {
   SeflikAylikDisariAktarService._();
 
@@ -19,8 +19,18 @@ class SeflikAylikDisariAktarService {
     'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
   ];
 
-  static String dosyaAdi(DateTime ay, String uzanti) =>
-      'Seflik_Aylik_Form_${ay.year}_${ay.month.toString().padLeft(2, '0')}.$uzanti';
+  static String dosyaAdi(DateTime ay, String uzanti, {required bool taslak}) =>
+      'Seflik_Aylik_Form_${ay.year}_${ay.month.toString().padLeft(2, '0')}'
+      '${taslak ? '_TASLAK' : ''}.$uzanti';
+
+  static String _baslik(bool taslak) =>
+      'ATÖLYE ŞEFLİĞİ AYLIK ÇALIŞMA FORMU${taslak ? ' - TASLAK' : ''}';
+
+  static String planNotu({required bool taslak}) =>
+      (taslak
+          ? 'Onaylanmamış yıllık taslaktan alınan planlanan faaliyetlerdir.'
+          : 'Onaylı yıllık plandan alınan planlanan faaliyetlerdir.') +
+      ' Gerçekleşen çalışma veya imza onayı değildir.';
 
   static List<SeflikYillikFaaliyet> ayFaaliyetleri(
     List<SeflikYillikFaaliyet> plan, DateTime ay,
@@ -39,7 +49,7 @@ class SeflikAylikDisariAktarService {
 
   static String _metin(String value) {
     // Excel hücrelerindeki kullanıcı kaynaklı formül komutlarını etkisizleştir.
-    final temiz = value.replaceAll(RegExp(r'[\\x00-\\x1f]'), ' ').trim();
+    final temiz = value.replaceAll(RegExp(r'[\x00-\x1f]'), ' ').trim();
     return RegExp(r'^[=+@-]').hasMatch(temiz) ? "'$temiz" : temiz;
   }
 
@@ -49,11 +59,12 @@ class SeflikAylikDisariAktarService {
     required String okul,
     required String ogretmen,
     required List<SeflikYillikFaaliyet> faaliyetler,
+    required bool taslak,
   }) {
     final excel = Excel.createExcel();
     final sheet = excel['Sheet1'];
     sheet.appendRow([_metin(okul), '$yil Eğitim Öğretim Yılı']);
-    sheet.appendRow(['ATÖLYE ŞEFLİĞİ AYLIK ÇALIŞMA FORMU']);
+    sheet.appendRow([_baslik(taslak)]);
     sheet.appendRow(['Ay', '${aylar[ay.month]} ${ay.year}']);
     sheet.appendRow(['Atölye Şefi', _metin(ogretmen)]);
     sheet.appendRow(['Tarih', 'Gün', 'Ders Saati', 'Saat Aralığı',
@@ -65,8 +76,10 @@ class SeflikAylikDisariAktarService {
       ]);
     }
     sheet.appendRow(['Toplam', '', '', '', '', '${faaliyetler.length}']);
-    sheet.appendRow(['Atölye Şefi', _metin(ogretmen), 'Okul Müdürü', 'İmza']);
-    sheet.appendRow(['Onaylı yıllık plandan üretilen planlanan faaliyetlerdir.']);
+    if (!taslak) {
+      sheet.appendRow(['Atölye Şefi', _metin(ogretmen), 'Okul Müdürü', 'İmza']);
+    }
+    sheet.appendRow([planNotu(taslak: taslak)]);
     return Uint8List.fromList(excel.encode()!);
   }
 
@@ -76,6 +89,7 @@ class SeflikAylikDisariAktarService {
     required String okul,
     required String ogretmen,
     required List<SeflikYillikFaaliyet> faaliyetler,
+    required bool taslak,
   }) async {
     final regular = pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSans-Regular.ttf'));
     final bold = pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSans-Bold.ttf'));
@@ -89,7 +103,7 @@ class SeflikAylikDisariAktarService {
           style: pw.TextStyle(font: bold, fontSize: 11)),
         pw.Text('$yil EĞİTİM ÖĞRETİM YILI',
           style: const pw.TextStyle(fontSize: 9)),
-        pw.Text('ATÖLYE ŞEFLİĞİ AYLIK ÇALIŞMA FORMU',
+        pw.Text(_baslik(taslak),
           style: pw.TextStyle(font: bold, fontSize: 12)),
         pw.SizedBox(height: 8),
         pw.Text('Ay: ${aylar[ay.month]} ${ay.year}    Atölye Şefi: $ogretmen',
@@ -117,8 +131,8 @@ class SeflikAylikDisariAktarService {
         ),
         pw.SizedBox(height: 8),
         pw.Text('Planlanan toplam: ${faaliyetler.length} ders saati'),
-        pw.SizedBox(height: 25),
-        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        if (!taslak) pw.SizedBox(height: 25),
+        if (!taslak) pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
             pw.Column(children: [pw.Text(ogretmen), pw.Text('Atölye Şefi'),
               pw.SizedBox(height: 30), pw.Text('İmza')]),
@@ -126,7 +140,7 @@ class SeflikAylikDisariAktarService {
               pw.SizedBox(height: 30), pw.Text('İmza')]),
           ]),
         pw.SizedBox(height: 15),
-        pw.Text('Onaylı yıllık plandan üretilen taslaktır; gerçekleşme veya imza onayı değildir.',
+        pw.Text(planNotu(taslak: taslak),
           style: const pw.TextStyle(fontSize: 7)),
       ],
     ));
@@ -138,6 +152,7 @@ class SeflikAylikDisariAktarService {
     required String yil,
     required Uint8List bytes,
     required String uzanti,
+    required bool taslak,
   }) async {
     if (uzanti != 'pdf' && uzanti != 'xlsx') {
       throw ArgumentError('Desteklenmeyen belge türü.');
@@ -146,7 +161,7 @@ class SeflikAylikDisariAktarService {
     final sonuc = await BireyselBelgeService.instance.ekle(
       arsivId: arsiv.id,
       dosya: PlatformFile(
-        name: dosyaAdi(ay, uzanti), size: bytes.length, bytes: bytes,
+        name: dosyaAdi(ay, uzanti, taslak: taslak), size: bytes.length, bytes: bytes,
       ),
     );
     return sonuc.belge.dosyaAdi;
@@ -155,6 +170,7 @@ class SeflikAylikDisariAktarService {
   static Future<String?> dosyayaAktar({
     required DateTime ay,
     required String uzanti,
+    required bool taslak,
     required Uint8List bytes,
-  }) => BelgeDisariAktarService.kaydet(dosyaAdi(ay, uzanti), bytes);
+  }) => BelgeDisariAktarService.kaydet(dosyaAdi(ay, uzanti, taslak: taslak), bytes);
 }

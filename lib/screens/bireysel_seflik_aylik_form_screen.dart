@@ -56,26 +56,28 @@ class _BireyselSeflikAylikFormScreenState
   Future<void> _aktar(String uzanti, {required bool belgelerime}) async {
     if (_aktariliyor) return;
     setState(() => _aktariliyor = true);
+    final ay = _seciliAy;
+    final taslak = widget.taslak;
     try {
       final faaliyetler = SeflikAylikDisariAktarService.ayFaaliyetleri(
-        widget.faaliyetler, _seciliAy);
+        widget.faaliyetler, ay);
       final bytes = uzanti == 'pdf'
           ? await SeflikAylikDisariAktarService.pdfOlustur(
-              ay: _seciliAy, yil: widget.egitimOgretimYili,
+              ay: ay, yil: widget.egitimOgretimYili,
               okul: widget.okulAdi, ogretmen: widget.ogretmenAdi,
-              faaliyetler: faaliyetler)
+              faaliyetler: faaliyetler, taslak: taslak)
           : SeflikAylikDisariAktarService.excelOlustur(
-              ay: _seciliAy, yil: widget.egitimOgretimYili,
+              ay: ay, yil: widget.egitimOgretimYili,
               okul: widget.okulAdi, ogretmen: widget.ogretmenAdi,
-              faaliyetler: faaliyetler);
+              faaliyetler: faaliyetler, taslak: taslak);
       if (belgelerime) {
         await SeflikAylikDisariAktarService.belgelerimeKaydet(
-          ay: _seciliAy, yil: widget.egitimOgretimYili,
-          bytes: bytes, uzanti: uzanti);
+          ay: ay, yil: widget.egitimOgretimYili,
+          bytes: bytes, uzanti: uzanti, taslak: taslak);
         if (mounted) _mesaj('Form Belgelerim arşivine kaydedildi.');
       } else {
         final yol = await SeflikAylikDisariAktarService.dosyayaAktar(
-          ay: _seciliAy, uzanti: uzanti, bytes: bytes);
+          ay: ay, uzanti: uzanti, taslak: taslak, bytes: bytes);
         if (mounted && yol != null) _mesaj('Dosya dışa aktarıldı.');
       }
     } catch (e) {
@@ -302,10 +304,7 @@ class _BireyselSeflikAylikFormScreenState
                 ])),
               ]),
               const SizedBox(height: 12),
-              Text(widget.taslak
-                ? 'Bu form onaylanmamış yıllık plan taslağından oluşturulmuştur. '
-                : 'Bu form onaylı yıllık plandan otomatik oluşturulmuştur. '
-                    'Gerçekleşen çalışma veya imza onayı anlamına gelmez.',
+              Text(SeflikAylikDisariAktarService.planNotu(taslak: widget.taslak),
                 style: const TextStyle(fontSize: 12)),
             ],
           ))),
