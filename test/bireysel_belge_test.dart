@@ -27,11 +27,14 @@ class _EkranBelgeService extends BireyselBelgeService {
   _EkranBelgeService(this.arsiv, this.belge);
   final BelgeArsivListesi arsiv;
   final BireyselBelge belge;
-  String? sonArama;
+  String? sonArama, sonYil;
+  bool sonCop = false;
   @override
   Future<List<BelgeKlasoru>> klasorleriGetir(String arsivId) async => [];
   @override
-  Future<List<String>> yillariGetir(String arsivId) async => [];
+  Future<List<String>> yillariGetir(String arsivId) async => [
+    belge.egitimOgretimYili,
+  ];
 
   @override
   Future<BelgeArsivListesi> arsivleriGetir() async => arsiv;
@@ -49,7 +52,9 @@ class _EkranBelgeService extends BireyselBelgeService {
     bool copKutusu = false,
   }) async {
     sonArama = arama;
-    return arama.isEmpty ? [belge] : [];
+    sonYil = yil;
+    sonCop = copKutusu;
+    return arama.isEmpty && !copKutusu ? [belge] : [];
   }
 }
 
@@ -161,48 +166,52 @@ void main() {
     },
   );
 
-  test('Belgelerim mevcut yıl ve klasörü bulur, çöpü otomatik geri almaz',
-      () async {
-    final arsiv = (await service.arsivleriGetir()).aktif;
-    await service.klasorKaydet(arsiv.id, 'Eski klasör');
-    await service.klasorKaydet(arsiv.id, 'Yeni klasör');
-    final klasorler = await service.klasorleriGetir(arsiv.id);
-    final eski = klasorler.singleWhere((k) => k.ad == 'Eski klasör');
-    final yeni = klasorler.singleWhere((k) => k.ad == 'Yeni klasör');
-    final ilk = (await service.ekle(
-      arsivId: arsiv.id,
-      dosya: kaynak('ders.txt', 'özgün'),
-      klasorId: eski.id,
-    )).belge;
-    await db.update('OgretmenProfil', {'EgitimOgretimYili': '2027/2028'});
-    await db.update('OkulProfil', {'EgitimYili': '2027/2028'});
-    Future<BelgeEklemeSonucu> sec(String icerik) => service.ekle(
-      arsivId: arsiv.id,
-      dosya: kaynak('ders.txt', icerik),
-      klasorId: yeni.id,
-      coptekiTekrariGeriAl: false,
-    );
-    final mevcut = await sec('özgün');
-    expect(mevcut.zatenVar, isTrue);
-    expect(mevcut.belge.id, ilk.id);
-    expect(mevcut.belge.klasorId, eski.id);
-    expect(mevcut.belge.egitimOgretimYili, '2026/2027');
-    expect(await db.query('BireyselBelge'), hasLength(1));
-    await service.belgeyiDuzenle(ilk, sil: true);
-    final copteki = await sec('özgün');
-    expect(copteki.zatenVar, isTrue);
-    expect(copteki.belge.silinmeTarihi, isNotNull);
-    expect(await service.listele(arsivId: arsiv.id), isEmpty);
-    expect((await service.listele(arsivId: arsiv.id, copKutusu: true)).single.id,
-        ilk.id);
-    final farkli = await sec('farklı içerik');
-    expect(farkli.zatenVar, isFalse);
-    expect(farkli.belge.klasorId, yeni.id);
-    expect(farkli.belge.egitimOgretimYili, '2027/2028');
-    await service.belgeyiDuzenle(copteki.belge, sil: false);
-    expect(await service.listele(arsivId: arsiv.id), hasLength(2));
-    expect(await db.query('BireyselBelge'), hasLength(2));
-  });
+  test(
+    'Belgelerim mevcut yıl ve klasörü bulur, çöpü otomatik geri almaz',
+    () async {
+      final arsiv = (await service.arsivleriGetir()).aktif;
+      await service.klasorKaydet(arsiv.id, 'Eski klasör');
+      await service.klasorKaydet(arsiv.id, 'Yeni klasör');
+      final klasorler = await service.klasorleriGetir(arsiv.id);
+      final eski = klasorler.singleWhere((k) => k.ad == 'Eski klasör');
+      final yeni = klasorler.singleWhere((k) => k.ad == 'Yeni klasör');
+      final ilk = (await service.ekle(
+        arsivId: arsiv.id,
+        dosya: kaynak('ders.txt', 'özgün'),
+        klasorId: eski.id,
+      )).belge;
+      await db.update('OgretmenProfil', {'EgitimOgretimYili': '2027/2028'});
+      await db.update('OkulProfil', {'EgitimYili': '2027/2028'});
+      Future<BelgeEklemeSonucu> sec(String icerik) => service.ekle(
+        arsivId: arsiv.id,
+        dosya: kaynak('ders.txt', icerik),
+        klasorId: yeni.id,
+        coptekiTekrariGeriAl: false,
+      );
+      final mevcut = await sec('özgün');
+      expect(mevcut.zatenVar, isTrue);
+      expect(mevcut.belge.id, ilk.id);
+      expect(mevcut.belge.klasorId, eski.id);
+      expect(mevcut.belge.egitimOgretimYili, '2026/2027');
+      expect(await db.query('BireyselBelge'), hasLength(1));
+      await service.belgeyiDuzenle(ilk, sil: true);
+      final copteki = await sec('özgün');
+      expect(copteki.zatenVar, isTrue);
+      expect(copteki.belge.silinmeTarihi, isNotNull);
+      expect(await service.listele(arsivId: arsiv.id), isEmpty);
+      expect(
+        (await service.listele(arsivId: arsiv.id, copKutusu: true)).single.id,
+        ilk.id,
+      );
+      final farkli = await sec('farklı içerik');
+      expect(farkli.zatenVar, isFalse);
+      expect(farkli.belge.klasorId, yeni.id);
+      expect(farkli.belge.egitimOgretimYili, '2027/2028');
+      await service.belgeyiDuzenle(copteki.belge, sil: false);
+      expect(await service.listele(arsivId: arsiv.id), hasLength(2));
+      expect(await db.query('BireyselBelge'), hasLength(2));
+    },
+  );
 
   test('Özet çakışması farklı içeriği tekrar saymaz', () async {
     final ilk = await ekle('bir.txt', 'AAAA');
@@ -872,7 +881,12 @@ void main() {
     expect(find.text('Belge Ekle'), findsOneWidget);
     expect(find.byKey(ValueKey(sonuc.belge.id)), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('İşlemler'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Filtreler'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.text('Vazgeç'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
@@ -888,4 +902,90 @@ void main() {
     expect(ekranService.sonArama, 'bulunmayan');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    '360 dp büyük yazı: tek üst menü, filtre özeti, çöp ve belge seçimi',
+    (tester) async {
+      final sonuc = await tester.runAsync(
+        () => ekle('Öğrenci çalışma dosyası.txt', 'içerik'),
+      );
+      final arsivler = await tester.runAsync(service.arsivleriGetir);
+      final ekranService = _EkranBelgeService(arsivler!, sonuc!.belge);
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Future<void> ac({bool secim = false}) async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            ),
+            home: BireyselBelgelerimScreen(
+              service: ekranService,
+              secimUzantilari: secim ? {'txt'} : null,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> menu() async {
+        final ust = find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byTooltip('İşlemler'),
+        );
+        expect(find.byTooltip('İşlemler'), findsOneWidget);
+        expect(ust, findsOneWidget);
+        await tester.tap(ust);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> sec(String ad) async {
+        await tester.tap(find.text(ad).last);
+        await tester.pumpAndSettle();
+      }
+
+      await ac();
+      expect(find.text('Belge Ekle'), findsOneWidget);
+      await menu();
+      expect(find.text('Yenile'), findsOneWidget);
+      expect(find.text('Veri Hazırlama Rehberi'), findsOneWidget);
+      await sec('Filtreler');
+      await tester.tap(find.byType(DropdownButton<String>).last);
+      await tester.pumpAndSettle();
+      await sec('2026/2027');
+      await sec('Uygula');
+      expect(ekranService.sonYil, '2026/2027');
+      final ozet = tester.widget<Text>(
+        find.byKey(const ValueKey('belge-filtre-ozeti')),
+      );
+      expect(ozet.data, contains('2026/2027'));
+      await menu();
+      await sec('Çöp Kutusu');
+      expect(ekranService.sonCop, isTrue);
+      expect(find.text('Belge Ekle'), findsNothing);
+      await menu();
+      await sec('Belgelere Dön');
+      expect(ekranService.sonCop, isFalse);
+      expect(find.text('Belge Ekle'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await ac(secim: true);
+      expect(find.text('Belge Ekle'), findsNothing);
+      expect(find.byKey(ValueKey(sonuc.belge.id)), findsOneWidget);
+      await menu();
+      expect(find.text('Filtreler'), findsOneWidget);
+      expect(find.text('Çöp Kutusu'), findsNothing);
+      expect(find.text('Klasör Oluştur'), findsNothing);
+      expect(find.text('Veri Hazırlama Rehberi'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
