@@ -234,6 +234,92 @@ void main() {
     expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
   });
 
+  test('v28 ZIP öğrenci ve ekiyle yüklenir; v29 tablosu boş kalır', () async {
+    const t = 'SeflikYillikFaaliyet';
+    final y = await bakim.yedekle();
+    final eski = await degistir(y.dosya, (m) {
+      m['sema'] = 28;
+      eskiYedekAlanlariniAyir(m, 28);
+    });
+    final kaynak = await eski.readAsBytes();
+    final arsiv = ZipDecoder().decodeBytes(kaynak);
+    final manifest = jsonDecode(
+      utf8.decode(arsiv.findFile('yedek.json')!.content as List<int>),
+    ) as Map<String, dynamic>;
+    expect((manifest['tablolar'] as Map).containsKey(t), isFalse);
+    expect((manifest['kolonlar'] as Map).containsKey(t), isFalse);
+    await db.insert(t, {
+      'OgretmenProfilId': 1,
+      'EgitimOgretimYili': '2026-2027',
+      'Tarih': '2026-12-17',
+      'Gun': 'Perşembe',
+      'DersSaatiNo': 1,
+      'Baslangic': '08:30',
+      'Bitis': '09:10',
+      'Faaliyet': 'Sentetik faaliyet',
+      'OnayTarihi': '2026-12-17',
+    });
+    await db.update('Ogrenci', {'Ad': 'Değişti'});
+
+    final bilgi = await bakim.incele(eski);
+    expect(bilgi.sayilar['Ogrenci'], 1);
+    expect(bilgi.sayilar['BireyselBelge'], 1);
+    expect((await db.query('Ogrenci')).single['Ad'], 'Değişti');
+    expect(await db.query(t), hasLength(1));
+
+    final koruma = await bakim.geriYukle(bilgi, onayMetni: 'GY');
+    expect((await db.query('Ogrenci')).single['Ad'], 'Ayşe');
+    expect(await db.query(t), isEmpty);
+    expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    final belgeSatiri = (await db.query('BireyselBelge')).single;
+    expect(
+      await File(
+        p.join(alan.path, 'bireysel_belgeler', belgeSatiri['GoreliYol'] as String),
+      ).readAsBytes(),
+      utf8.encode('plan!'),
+    );
+    final korunan = ZipDecoder().decodeBytes(await File(koruma).readAsBytes());
+    final korumaMetasi = jsonDecode(
+      utf8.decode(korunan.findFile('yedek.json')!.content as List<int>),
+    ) as Map<String, dynamic>;
+    expect(korumaMetasi['tablolar'][t], hasLength(1));
+    expect(korumaMetasi['tablolar']['Ogrenci'][0]['Ad'], 'Değişti');
+    expect(await eski.readAsBytes(), kaynak);
+  });
+
+  for (final sema in [29, 36]) {
+    test('v$sema ZIP zorunlu şeflik tablosu yoksa reddedilir', () async {
+      final y = await bakim.yedekle();
+      final hatali = await degistir(y.dosya, (m) {
+        m['sema'] = sema;
+        (m['tablolar'] as Map).remove('SeflikYillikFaaliyet');
+        (m['kolonlar'] as Map).remove('SeflikYillikFaaliyet');
+      });
+      await db.update('Ogrenci', {'Ad': 'Değişti'});
+      await expectLater(
+        bakim.incele(hatali),
+        throwsA(isA<FormatException>()),
+      );
+      expect((await db.query('Ogrenci')).single['Ad'], 'Değişti');
+    });
+  }
+
+  test('v28 etiketli ZIP sonradan eklenen şeflik tablosunu taşıyamaz', () async {
+    final y = await bakim.yedekle();
+    final hatali = await degistir(y.dosya, (m) => m['sema'] = 28);
+    await expectLater(
+      bakim.incele(hatali),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'mesaj',
+          contains('beklenmeyen şeflik'),
+        ),
+      ),
+    );
+    expect((await db.query('Ogrenci')).single['Ad'], 'Ayşe');
+  });
+
   test('v21 veli kopyası anne ilişkisine dönüşür; v22 seçimi yedekte korunur', () async {
     await db.update('Ogrenci', {'AnneAdi': 'Anne', 'AnneTelefon': '05321112233',
       'BabaAdi': 'Baba', 'BabaTelefon': '05324445566',
