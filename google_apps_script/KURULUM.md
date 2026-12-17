@@ -156,3 +156,19 @@ hazır kabul edilmez. Yerel testler Google hesabında canlı silme yapmaz.
 - [Apps Script API yürütme koşulları](https://developers.google.com/apps-script/api/how-tos/execute)
 - [Dağıtım kimliği ve scripts.run sözleşmesi](https://developers.google.com/apps-script/api/reference/rest/v1/scripts/run)
 - [Form.deleteResponse](https://developers.google.com/apps-script/reference/forms/form#deleteResponse(String))
+
+
+## Öğretmen görüşü yayımlamadan önce erişim kontrolü
+
+GGL-02 sürümünde Apps Script için Drive v3 gelişmiş hizmeti ve seçili dosya
+kapsamı (`drive.file`) gerekir. Depoya yazılması canlı dağıtımı güncellemez.
+Dağıtım ayrıca güncellendiğinde, form sahibi Google Form düzenleyicisinde
+genel erişimi **Kısıtlı** yapmalı ve yalnız ilgili öğretmenlerin Google
+hesaplarını **yanıtlayıcı** olarak tek tek eklemelidir. Grup, alan adı, herkese
+açık veya başka dosya paylaşımı kabul edilmez. Uygulama doğrulanan adresleri
+gösterir; liste değişirse yayımlamayı durdurur. İzin eksikse veya eski dağıtım
+yanıt veriyorsa mesajlaşma açılmaz. Uygulama Google paylaşım izinlerini
+kendiliğinden değiştirmez ve yeni taslaklara öğrenci fotoğrafı yüklemez.
+Mevcut form ve yanıtlar topluca değiştirilmez.
+
+Dayanak: [Google Forms yanıtlayıcı erişimi](https://developers.google.com/workspace/forms/api/guides/publish-form).
