@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import '../models/rapor_sablonu.dart';
+import '../models/ogrenci_okul_no.dart';
 import '../services/bireysel_liste_service.dart';
 import '../services/ogrenci_rapor_uyarlayici.dart';
 import '../raporlama/rapor_modeli.dart';
@@ -255,8 +256,8 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
                       maxLength: 30,
                       decoration: const InputDecoration(labelText: 'Okul No *'),
                       keyboardType: TextInputType.number,
-                      validator: (v) => v == null || v.trim().isEmpty
-                          ? 'Okul numarası zorunludur.' : null,
+                      validator: (v) => OgrenciOkulNo.sayi(v) == null
+                          ? OgrenciOkulNo.gecersizMesaji : null,
                     ),
                     DropdownButtonFormField<String>(
                       initialValue: cinsiyet,
