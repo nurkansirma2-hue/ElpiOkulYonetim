@@ -1,0 +1,773 @@
+import 'package:flutter/material.dart';
+import '../models/bep_amac.dart';
+import '../models/bep_otomatik_plan.dart';
+import '../services/bep_otomatik_plan_service.dart';
+import '../services/bep_planlari_service.dart';
+import '../services/bep_sihirbaz_service.dart';
+import '../widgets/modul_ust_bar.dart';
+import '../widgets/ortak_ui.dart';
+
+class BepOtomatikPlanScreen extends StatefulWidget {
+  const BepOtomatikPlanScreen({
+    super.key,
+    required this.liste,
+    required this.istekler,
+  });
+  final BepListe liste;
+  final List<BepPlanIstegi> istekler;
+  @override
+  State<BepOtomatikPlanScreen> createState() => _PlanState();
+}
+
+class _PlanState extends State<BepOtomatikPlanScreen>
+    with WidgetsBindingObserver {
+  late final servis = BepOtomatikPlanService(widget.liste);
+  late List<BepPlanIstegi> istekler = [...widget.istekler];
+  List<BepOtomatikTaslak>? taslaklar;
+  final hedefler = <String, int?>{};
+  bool bekle = false;
+  bool gizli = false;
+  String? hata;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      setState(() => gizli = true);
+    }
+    if (state == AppLifecycleState.resumed && gizli) {
+      islem(() async {
+        for (final i in istekler) {
+          await servis.kayitlar(i.ogrenci, i.dersId);
+        }
+        if (mounted) setState(() => gizli = false);
+      });
+    }
+  }
+
+  Future<void> islem(Future<void> Function() fn) async {
+    if (bekle) return;
+    setState(() => bekle = true);
+    try {
+      await fn();
+      if (mounted) setState(() => hata = null);
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => hata = e is StateError
+              ? e.message.toString()
+              : 'İşlem tamamlanamadı. Listeyi yenileyin.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => bekle = false);
+    }
+  }
+
+  Future<void> uret() => islem(() async {
+    final t = await servis.hazirla(istekler);
+    if (mounted) setState(() => taslaklar = t);
+  });
+  Future<void> duzelt(int index, BepPlanIstegi i) async {
+    istekler[index] = i;
+    await uret();
+  }
+
+  Future<String?> metin(String title, String initial) async {
+    final controller = TextEditingController(text: initial);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          minLines: 1,
+          maxLines: 5,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('İptal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('Uygula'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return value;
+  }
+
+  Future<void> satirDuzelt(
+    int index,
+    Map r, {
+    BepDestek? destek,
+    int? amacId,
+    BepAmac? manuel,
+    bool? onay,
+    String? baslangic,
+    String? bitis,
+  }) async {
+    final i = istekler[index],
+        key = r['kimlik'] as String,
+        eski = i.secimler[key];
+    await duzelt(
+      index,
+      i.duzelt(
+        secimler: {
+          ...i.secimler,
+          key: BepSatirSecimi(
+            destek: destek ?? eski?.destek,
+            amacId: amacId ?? eski?.amacId,
+            manuel: amacId != null ? null : manuel ?? eski?.manuel,
+            onay: onay ?? eski?.onay ?? false,
+            baslangic: baslangic ?? eski?.baslangic,
+            bitis: bitis ?? eski?.bitis,
+            kaynakKazanim: r['kazanim'] as String,
+          ),
+        },
+      ),
+    );
+  }
+
+  Future<void> manuel(int index, Map r) async {
+    final destek = BepAmacDestek.values
+        .where((e) => e.name == r['destek'])
+        .singleOrNull;
+    if (destek == null) {
+      setState(() => hata = 'Önce bu kazanımın destek düzeyini değerlendirin.');
+      return;
+    }
+    final keys = [
+      'Uzun dönemli amaç',
+      'Kısa dönemli amaç',
+      'Başarı ölçütü',
+      'Öğretim yöntemi',
+      'Materyal',
+      'Değerlendirme yöntemi',
+    ];
+    final controllers = [for (final _ in keys) TextEditingController()];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Bu plana manuel amaç ekle'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(r['kazanim'] as String),
+                for (var n = 0; n < keys.length; n++)
+                  TextField(
+                    controller: controllers[n],
+                    decoration: InputDecoration(labelText: keys[n]),
+                    minLines: 1,
+                    maxLines: 3,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('İptal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Amaç seçimini onayla'),
+          ),
+        ],
+      ),
+    );
+    final values = controllers.map((c) => c.text.trim()).toList();
+    for (final c in controllers) {
+      c.dispose();
+    }
+    if (ok != true || !mounted) return;
+    final t = taslaklar![index];
+    final kaynak = t.icerik['yillikPlan'] as Map?;
+    final seviye =
+        kaynak?['SinifSeviyesi'] as int? ??
+        int.tryParse(RegExp(r'^\d+').stringMatch(t.istek.ogrenci.sinif) ?? '');
+    if (seviye == null) {
+      setState(() => hata = 'Sınıf seviyesi eksik.');
+      return;
+    }
+    await satirDuzelt(
+      index,
+      r,
+      manuel: BepAmac(
+        dersId: t.istek.dersId,
+        seviye: seviye,
+        kazanim: r['kazanim'] as String,
+        kaynakBilgisi: 'Bu plan için öğretmen girişi',
+        uzunAmac: values[0],
+        kisalar: [
+          BepKisaAmac(
+            metin: values[1],
+            destek: destek,
+            olcut: values[2],
+            yontem: values[3],
+            materyal: values[4],
+            degerlendirme: values[5],
+          ),
+        ],
+      ),
+      onay: true,
+    );
+  }
+
+  Future<void> goruntule(BepOgrenci o, BepPlanKaydi k) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            BepKayitOnizlemeScreen(liste: widget.liste, ogrenci: o, kayit: k),
+      ),
+    );
+    if (mounted && taslaklar != null) await uret();
+  }
+
+  Widget kart(int index) {
+    final t = taslaklar![index], p = t.icerik;
+    final rows = (p['kazanimlar'] as List).cast<Map>();
+    final eslesen = rows.where((r) => r['amac'] != null).length;
+    final kisalar = rows.fold<int>(
+      0,
+      (n, r) =>
+          n + (((r['amac'] as Map?)?['KisaAmaclar'] as List?)?.length ?? 0),
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '${p['ogrenci']} • ${p['sinif']} • ${p['ders']}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Text(
+              '${t.durum.ad} • ${rows.length} kazanım • $eslesen eşleşme / uzun amaç • $kisalar kısa amaç',
+            ),
+            Text(
+              '${rows.length - eslesen} eşleşmeyen • ${rows.where((r) => r['destek'] == 'bilinmiyor').length} değerlendirilmemiş • ${t.eksikler.length} eksik',
+            ),
+            Text('${p['okul']} • ${p['ogretmen']} • ${p['yil']}'),
+            if ((p['yillikPlanAdaylari'] as List).isNotEmpty)
+              DropdownButtonFormField<int>(
+                key: ValueKey('yillik:$index:${p['yillikPlanId']}'),
+                isExpanded: true,
+                initialValue: p['yillikPlanId'] as int?,
+                decoration: const InputDecoration(
+                  labelText: 'Kaynak yıllık plan',
+                ),
+                items: [
+                  for (final a in p['yillikPlanAdaylari'] as List)
+                    DropdownMenuItem(
+                      value: a['YillikPlanId'] as int,
+                      child: Text(
+                        (a['Aciklama'] ?? 'Yıllık plan #${a['YillikPlanId']}')
+                            .toString(),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (id) {
+                  if (id != null) {
+                    duzelt(
+                      index,
+                      t.istek.duzelt(yillikPlanId: id, secimler: {}),
+                    );
+                  }
+                },
+              ),
+            TextButton(
+              onPressed: () =>
+                  metin('Okul müdürü', p['mudur'] as String).then((v) {
+                    if (v != null && mounted) {
+                      duzelt(index, t.istek.duzelt(mudur: v));
+                    }
+                  }),
+              child: Text(
+                'Okul müdürü: ${p['mudur'] == '' ? 'Eksik bilgiyi tamamla' : p['mudur']}',
+              ),
+            ),
+            TextButton(
+              onPressed: () =>
+                  metin(
+                    'Bu dersteki mevcut performans',
+                    (p['alanlar'] as Map)['performans']?.toString() ?? '',
+                  ).then((v) {
+                    if (v != null && mounted) {
+                      duzelt(
+                        index,
+                        t.istek.duzelt(
+                          alanlar: {...t.istek.alanlar, 'performans': v},
+                        ),
+                      );
+                    }
+                  }),
+              child: const Text('Performansı tamamla / düzenle'),
+            ),
+            if (t.mevcut.isNotEmpty) ...[
+              const Text(
+                'Bu öğrenci, ders ve yıl için kayıtlı plan var. İşlem seçilmeden kayıt yapılmaz.',
+              ),
+              for (final k in t.mevcut)
+                TextButton(
+                  onPressed: () => goruntule(t.istek.ogrenci, k),
+                  child: Text(
+                    'Revizyon ${k.revizyon} • ${k.durum.ad} • Kaydı aç',
+                  ),
+                ),
+              DropdownButtonFormField<int>(
+                isExpanded: true,
+                initialValue: hedefler.containsKey(t.istek.anahtar)
+                    ? hedefler[t.istek.anahtar] ?? -1
+                    : null,
+                decoration: const InputDecoration(labelText: 'Kayıt işlemi'),
+                items: [
+                  const DropdownMenuItem(
+                    value: -1,
+                    child: Text('Yeni revizyon oluştur'),
+                  ),
+                  for (final k in t.mevcut.where((k) => k.durum.duzenlenebilir))
+                    DropdownMenuItem(
+                      value: k.id,
+                      child: Text('Revizyon ${k.revizyon} taslağını düzenle'),
+                    ),
+                ],
+                onChanged: (v) => setState(
+                  () => hedefler[t.istek.anahtar] = v == -1 ? null : v,
+                ),
+              ),
+            ],
+            for (final r in rows)
+              ExpansionTile(
+                title: Text(r['kazanim'] as String),
+                subtitle: Text(
+                  '${r['destek']} • ${r['amac'] == null ? 'Amaç eksik' : (r['amac'] as Map)['UzunAmac']}',
+                ),
+                children: [
+                  DropdownButtonFormField<BepDestek>(
+                    isExpanded: true,
+                    initialValue: BepDestek.values.byName(
+                      r['destek'] as String,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Öğretmen değerlendirmesi',
+                    ),
+                    items: [
+                      for (final d in BepDestek.values)
+                        DropdownMenuItem(value: d, child: Text(d.etiket)),
+                    ],
+                    onChanged: (d) {
+                      if (d != null) satirDuzelt(index, r, destek: d);
+                    },
+                  ),
+                  for (final e
+                      in t.adaylar[r['kimlik']] ?? <BepAmacEslesmesi>[])
+                    ListTile(
+                      title: Text(e.amac.uzunAmac),
+                      subtitle: Text(e.neden),
+                      trailing: TextButton(
+                        onPressed: () => satirDuzelt(
+                          index,
+                          r,
+                          amacId: e.amac.id,
+                          onay: true,
+                        ),
+                        child: const Text('Seç ve onayla'),
+                      ),
+                    ),
+                  if (r['amac'] != null) ...[
+                    for (final k in (r['amac'] as Map)['KisaAmaclar'] as List)
+                      ListTile(
+                        title: Text(k['Metin'] as String),
+                        subtitle: Text(
+                          'Ölçüt: ${k['Olcut']}\nYöntem: ${k['Yontem']}\nMateryal: ${k['Materyal']}\nDeğerlendirme: ${k['Degerlendirme']}',
+                        ),
+                      ),
+                  ],
+                  TextButton(
+                    onPressed: () => manuel(index, r),
+                    child: const Text('Manuel amaç oluştur'),
+                  ),
+                  for (final key in ['baslangic', 'bitis'])
+                    TextButton(
+                      onPressed: () async {
+                        final v = await metin(
+                          '${key == 'baslangic' ? 'Başlangıç' : 'Bitiş'} tarihi (YYYY-MM-DD)',
+                          r[key] as String,
+                        );
+                        if (v == null || !mounted) return;
+                        if (bepPlanTarihi(v) == null) {
+                          setState(
+                            () => hata = 'Tarihi YYYY-MM-DD biçiminde girin.',
+                          );
+                          return;
+                        }
+                        await satirDuzelt(
+                          index,
+                          r,
+                          baslangic: key == 'baslangic' ? v : null,
+                          bitis: key == 'bitis' ? v : null,
+                        );
+                      },
+                      child: Text(
+                        '${key == 'baslangic' ? 'Başlangıç' : 'Bitiş'}: ${r[key] == '' ? 'Eksik' : r[key]}',
+                      ),
+                    ),
+                ],
+              ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: t.istek.materyallerDogrulandi,
+              title: const Text(
+                'Materyallerin okulda kullanılabilirliğini doğruladım',
+              ),
+              onChanged: (v) =>
+                  duzelt(index, t.istek.duzelt(materyallerDogrulandi: v)),
+            ),
+            if (t.eksikler.isNotEmpty)
+              ExpansionTile(
+                title: Text('Eksik bilgileri tamamla (${t.eksikler.length})'),
+                children: [
+                  for (final e in t.eksikler) ListTile(title: Text(e)),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => OrtakSayfa(
+    appBar: const ModulUstBar(
+      baslikOncelikli: true,
+      title: Text('Otomatik BEP Planı'),
+    ),
+    body: gizli
+        ? Center(child: Text(hata ?? 'Kapsam doğrulanıyor.'))
+        : Column(
+            children: [
+              if (bekle) const LinearProgressIndicator(),
+              if (hata != null)
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    hata!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: AbsorbPointer(
+                  absorbing: bekle,
+                  child: ListView(
+                    padding: const EdgeInsets.all(12),
+                    children: [
+                      Text(
+                        '${istekler.length} öğrenci/ders planı',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const Text(
+                        'Üretim kayıt yapmaz. Eksik plan taslak olarak saklanabilir; öğretmen onayı ayrı bir işlemdir.',
+                      ),
+                      if (taslaklar == null) ...[
+                        for (final i in istekler)
+                          ListTile(
+                            title: Text(i.ogrenci.ad),
+                            subtitle: Text(
+                              '${i.ogrenci.sinif} • ${widget.liste.dersler.firstWhere((d) => d.sinifId == i.ogrenci.sinifId && d.dersId == i.dersId).ders}',
+                            ),
+                          ),
+                      ] else ...[
+                        for (var n = 0; n < taslaklar!.length; n++) kart(n),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+    bottomNavigationBar: gizli
+        ? null
+        : SafeArea(
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              children: [
+                TextButton(
+                  onPressed: bekle ? null : () => Navigator.pop(context, false),
+                  child: const Text('İptal'),
+                ),
+                OutlinedButton(
+                  onPressed: bekle ? null : uret,
+                  child: Text(
+                    taslaklar == null ? 'Planları oluştur' : 'Yeniden üret',
+                  ),
+                ),
+                if (taslaklar != null)
+                  FilledButton(
+                    onPressed: bekle
+                        ? null
+                        : () => islem(() async {
+                            final kayitlar = await servis.kaydet(
+                              taslaklar!,
+                              hedefler: hedefler,
+                            );
+                            if (!mounted) return;
+                            await showDialog<void>(
+                              context: this.context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('Planlar kaydedildi'),
+                                content: SingleChildScrollView(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      for (var n = 0; n < kayitlar.length; n++)
+                                        TextButton(
+                                          onPressed: () => goruntule(
+                                            taslaklar![n].istek.ogrenci,
+                                            kayitlar[n],
+                                          ),
+                                          child: Text(
+                                            '${taslaklar![n].istek.ogrenci.ad} • ${kayitlar[n].durum.ad}',
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx),
+                                    child: const Text('Tamam'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (mounted) Navigator.pop(this.context, true);
+                          }),
+                    child: const Text('Taslakları kaydet'),
+                  ),
+              ],
+            ),
+          ),
+  );
+}
+
+/// Görüntüleme yalnız kaydedilmiş anlık kopyayı okur; havuzdan yeniden üretmez.
+class BepKayitOnizlemeScreen extends StatefulWidget {
+  const BepKayitOnizlemeScreen({
+    super.key,
+    required this.liste,
+    required this.ogrenci,
+    required this.kayit,
+  });
+  final BepListe liste;
+  final BepOgrenci ogrenci;
+  final BepPlanKaydi kayit;
+  @override
+  State<BepKayitOnizlemeScreen> createState() => _KayitState();
+}
+
+class _KayitState extends State<BepKayitOnizlemeScreen>
+    with WidgetsBindingObserver {
+  late BepPlanKaydi k = widget.kayit;
+  bool bekle = false;
+  bool onaySoruluyor = false;
+  bool gizli = true;
+  String? hata;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    kontrol();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      setState(() => gizli = true);
+    }
+    if (state == AppLifecycleState.resumed && gizli) {
+      kontrol();
+    }
+  }
+
+  Future<void> kontrol() async {
+    try {
+      final yeni = (await BepOtomatikPlanService(
+        widget.liste,
+      ).kayitlar(widget.ogrenci, k.dersId)).firstWhere((r) => r.id == k.id);
+      if (mounted) {
+        setState(() {
+          k = yeni;
+          gizli = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => hata = 'Kapsam değişti. BEP listesini yeniden açın.');
+      }
+    }
+  }
+
+  Future<void> durum(BepPlanDurumu d) async {
+    if (bekle || gizli || onaySoruluyor) return;
+    onaySoruluyor = true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(d.ad),
+        content: const Text(
+          'Bu işlem öğretmen değerlendirmesini kaydeder. Resmî BEP geliştirme birimi onayı veya imzası yerine geçmez.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('İptal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Onayla'),
+          ),
+        ],
+      ),
+    );
+    onaySoruluyor = false;
+    if (!mounted || ok != true) return;
+    setState(() => bekle = true);
+    try {
+      final s = BepOtomatikPlanService(widget.liste);
+      await s.durumDegistir(widget.ogrenci, k, d);
+      final yeni = (await s.kayitlar(
+        widget.ogrenci,
+        k.dersId,
+      )).firstWhere((r) => r.id == k.id);
+      if (mounted) setState(() => k = yeni);
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => hata = e is StateError
+              ? e.message.toString()
+              : 'İşlem tamamlanamadı.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => bekle = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = k.icerik, eksik = bepPlanEksikleri(p);
+    return OrtakSayfa(
+      appBar: const ModulUstBar(
+        baslikOncelikli: true,
+        title: Text('BEP Planı Önizleme'),
+      ),
+      body: gizli
+          ? Center(child: Text(hata ?? 'Kapsam doğrulanıyor.'))
+          : ListView(
+              padding: const EdgeInsets.all(12),
+              children: [
+                if (bekle) const LinearProgressIndicator(),
+                if (hata != null) Text(hata!),
+                Text(
+                  'Revizyon ${k.revizyon} • ${k.durum.ad}',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                for (final key in [
+                  'okul',
+                  'mudur',
+                  'ogretmen',
+                  'yil',
+                  'ogrenci',
+                  'no',
+                  'sinif',
+                  'ders',
+                ])
+                  Text('$key: ${p[key]}'),
+                for (final e in (p['alanlar'] as Map).entries)
+                  Text('${bepAlanlar[e.key] ?? e.key}: ${e.value}'),
+                for (final r in p['kazanimlar'] as List)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(r['kazanim'] as String),
+                          Text(
+                            '${r['baslangic']} – ${r['bitis']} • ${r['destek']}',
+                          ),
+                          Text(
+                            (r['amac'] as Map?)?['UzunAmac']?.toString() ??
+                                'Amaç eksik',
+                          ),
+                          for (final a
+                              in ((r['amac'] as Map?)?['KisaAmaclar']
+                                      as List? ??
+                                  []))
+                            Text(
+                              '${a['Metin']}\nÖlçüt: ${a['Olcut']}\nYöntem: ${a['Yontem']}\nMateryal: ${a['Materyal']}\nDeğerlendirme: ${a['Degerlendirme']}',
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                for (final e in eksik) Text(e),
+              ],
+            ),
+      bottomNavigationBar: !gizli && k.durum.duzenlenebilir && eksik.isEmpty
+          ? SafeArea(
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  TextButton(
+                    onPressed: bekle
+                        ? null
+                        : () => durum(BepPlanDurumu.onayBekliyor),
+                    child: const Text('Onaya gönder'),
+                  ),
+                  FilledButton(
+                    onPressed: bekle
+                        ? null
+                        : () => durum(BepPlanDurumu.onaylandi),
+                    child: const Text('Öğretmen olarak onayla'),
+                  ),
+                ],
+              ),
+            )
+          : null,
+    );
+  }
+}

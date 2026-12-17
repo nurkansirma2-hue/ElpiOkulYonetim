@@ -374,7 +374,7 @@ void main() {
   });
 
   test(
-    'V35 yedek, geri yükleme, v34 uyumluluğu ve plan anlık kopyası',
+    'V36 yedek, geri yükleme, v34 uyumluluğu ve plan anlık kopyası',
     () async {
       await servis.kaydet(amac());
       final original = await db.query('BepPlanTaslak');
@@ -403,7 +403,7 @@ void main() {
               )
               as Map;
       meta['sema'] = 34;
-      for (final t in ['BepKisaAmac', 'BepAmac']) {
+      for (final t in ['BepOlusturulanPlan', 'BepKisaAmac', 'BepAmac']) {
         (meta['tablolar'] as Map).remove(t);
         (meta['kolonlar'] as Map).remove(t);
       }
@@ -422,9 +422,10 @@ void main() {
   );
 
   test(
-    'Gerçek v34 dosyası v35 açılışında planları ve geri dönüş yedeğini korur',
+    'Gerçek v34 dosyası v36 açılışında planları ve geri dönüş yedeğini korur',
     () async {
       final original = await db.query('BepPlanTaslak');
+      await db.execute('DROP TABLE BepOlusturulanPlan');
       await db.execute('DROP TABLE BepKisaAmac');
       await db.execute('DROP TABLE BepAmac');
       await db.execute('PRAGMA user_version=34');
@@ -441,13 +442,13 @@ void main() {
       db = await LocalDatabase.instance.database;
       expect(
         Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version')),
-        35,
+        36,
       );
       expect(await db.query('BepPlanTaslak'), original);
       expect(await db.query('BepAmac'), isEmpty);
       expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
       final file = dir.listSync().whereType<File>().singleWhere(
-        (f) => f.path.contains('v35-oncesi'),
+        (f) => f.path.contains('v36-oncesi'),
       );
       final eski = WindowsMemoryDatabase(dosyaYolu: file.path);
       try {

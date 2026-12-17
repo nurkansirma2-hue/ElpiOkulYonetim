@@ -1,0 +1,369 @@
+import 'dart:convert';
+import 'package:sqflite/sqflite.dart';
+import '../database/local_database.dart';
+import '../database/bep_plan_semasi.dart';
+import '../models/bep_amac.dart';
+import '../models/bep_otomatik_plan.dart';
+import 'bep_amac_service.dart';
+import 'bep_planlari_service.dart';
+import 'bep_sihirbaz_service.dart';
+import 'bireysel_okul_bilgi_service.dart';
+import 'bireysel_yillik_plan_service.dart';
+
+/// Üretim salt okunurdur. Bir toplu kayıt tek transaction içinde gerçekleşir.
+class BepOtomatikPlanService {
+  BepOtomatikPlanService(this.liste);
+  final BepListe liste;
+  static const _tablo = BepPlanSemasi.tablo;
+  Future<List<BepOtomatikTaslak>> hazirla(List<BepPlanIstegi> istekler) async {
+    final db = await LocalDatabase.instance.database;
+    return db.transaction((tx) => _hazirla(tx, istekler));
+  }
+
+  Future<List<BepOtomatikTaslak>> _hazirla(
+    DatabaseExecutor tx,
+    List<BepPlanIstegi> istekler,
+  ) async {
+    if (istekler.isEmpty ||
+        istekler.map((i) => i.anahtar).toSet().length != istekler.length) {
+      throw StateError('Geçerli ve tekrarsız öğrenci/ders seçin.');
+    }
+    final havuz = await BepAmacService(liste).getirTx(tx);
+    final sonuc = <BepOtomatikTaslak>[];
+    for (final i in istekler) {
+      final s = BepSihirbazService(liste, i.ogrenci);
+      await s.dogrula(tx);
+      final d = liste.dersler
+          .where((d) => d.sinifId == i.ogrenci.sinifId && d.dersId == i.dersId)
+          .singleOrNull;
+      if (d == null) throw StateError('Öğrencinin bu dersine erişim yok.');
+      final o = (await tx.rawQuery(
+        '''SELECT o.Ad,o.Soyad,o.OkulNo,s.SinifKodu FROM Ogrenci o
+        JOIN OgrenciSinifKayit k ON k.OgrenciId=o.OgrenciId JOIN SinifSube s ON s.SinifSubeId=k.SinifSubeId
+        WHERE k.OgrenciSinifKayitId=?''',
+        [i.ogrenci.kayitId],
+      )).single;
+      final girdiler = await tx.query(
+        'BepPlanTaslak',
+        where: 'OgretmenProfilId=? AND OgrenciSinifKayitId=? AND DersId=?',
+        whereArgs: [liste.baglam.ogretmenProfilId, i.ogrenci.kayitId, i.dersId],
+      );
+      final g = girdiler.singleOrNull;
+      final veri = g == null
+          ? <String, dynamic>{}
+          : jsonDecode(g['IcerikJson'] as String) as Map;
+      final alanlar = <String, String>{
+        ...Map<String, String>.from(veri['alanlar'] as Map? ?? {}),
+        ...i.alanlar,
+      };
+      final destek = <String, String>{
+        ...Map<String, String>.from(veri['destek'] as Map? ?? {}),
+        ...i.destek.map((k, v) => MapEntry(k, v.name)),
+      };
+      final planlar =
+          (await tx.query(
+                'YillikPlan',
+                where: 'Aktif=1 AND OgretmenProfilId=? AND DersId=?',
+                whereArgs: [liste.baglam.ogretmenProfilId, i.dersId],
+                orderBy: 'YillikPlanId',
+              ))
+              .where(
+                (p) =>
+                    BireyselYillikPlanService.egitimOgretimYiliniNormalizeEt(
+                          p['EgitimOgretimYili'] as String,
+                        ) ==
+                        BireyselYillikPlanService.egitimOgretimYiliniNormalizeEt(
+                          liste.yil,
+                        ) &&
+                    (p['SinifSubeId'] == null ||
+                        p['SinifSubeId'] == i.ogrenci.sinifId) &&
+                    (p['SinifSeviyesi'] == s.seviye ||
+                        p['SinifSeviyesi'] == null &&
+                            p['SinifSubeId'] == i.ogrenci.sinifId),
+              )
+              .toList();
+      final planId =
+          i.yillikPlanId ??
+          g?['YillikPlanId'] as int? ??
+          (planlar.length == 1 ? planlar.single['YillikPlanId'] as int : null);
+      final p = planlar.where((p) => p['YillikPlanId'] == planId).singleOrNull;
+      if (planId != null && p == null) {
+        throw StateError('Yıllık plan değişti veya erişim dışında.');
+      }
+      final detaylar = p == null
+          ? <Map<String, Object?>>[]
+          : await tx.query(
+              'YillikPlanDetay',
+              where: 'YillikPlanId=? AND Aktif=1',
+              whereArgs: [planId],
+              orderBy: 'HaftaNo,YillikPlanDetayId',
+            );
+      final mudur = (await BireyselOkulBilgiService.raporMuduruGetir(
+        tx,
+        liste.baglam.ogretmenProfilId,
+        liste.baglam.okulAdi,
+      )).mudur;
+      final adaylar = <String, List<BepAmacEslesmesi>>{};
+      final satirlar = <Map<String, Object?>>[];
+      for (final t in detaylar) {
+        final metin = (t['Kazanim'] ?? '').toString().trim();
+        final kazanimlar = const LineSplitter()
+            .convert(
+              metin.isEmpty ? (t['OgrenmeCiktisi'] ?? '').toString() : metin,
+            )
+            .map((k) => k.trim())
+            .where((k) => k.isNotEmpty)
+            .toList();
+        for (var n = 0; n < kazanimlar.length; n++) {
+          final k = kazanimlar[n],
+              kimlik = '$planId:${t['YillikPlanDetayId']}:$n';
+          final oncekiSecim = i.secimler[kimlik];
+          final secim =
+              oncekiSecim?.kaynakKazanim != null &&
+                  oncekiSecim!.kaynakKazanim != k
+              ? null
+              : oncekiSecim;
+          final destekAdi =
+              secim?.destek?.name ?? destek[k] ?? BepDestek.bilinmiyor.name;
+          final duzey = BepAmacDestek.values
+              .where((v) => v.name == destekAdi)
+              .singleOrNull;
+          final konu = (t['Konu'] ?? t['IcerikCercevesi'] ?? '').toString();
+          final eslesmeler = BepAmacService.eslestir(
+            havuz,
+            dersId: i.dersId,
+            seviye: s.seviye ?? 0,
+            kazanim: k,
+            konu: konu,
+            kaynakKimligi: kimlik,
+            destek: duzey,
+          );
+          adaylar[kimlik] = eslesmeler;
+          final kimlikle = eslesmeler
+              .where((e) => e.kesin && e.neden == 'Kaynak kimliği')
+              .toList();
+          final kesin = kimlikle.isNotEmpty
+              ? kimlikle
+              : eslesmeler.where((e) => e.kesin).toList();
+          final secilen = secim?.amacId == null
+              ? (kesin.length == 1 ? kesin.single : null)
+              : eslesmeler
+                    .where((e) => e.amac.id == secim!.amacId)
+                    .singleOrNull;
+          final amac = secim?.manuel ?? secilen?.amac;
+          if (amac != null &&
+              (amac.dersId != i.dersId ||
+                  amac.seviye != s.seviye ||
+                  !amac.aktif ||
+                  amac.onay == BepAmacOnay.ornek)) {
+            throw StateError('Amaç ders ve sınıf düzeyine uygun değil.');
+          }
+          Map<String, Object?>? kopya;
+          if (amac != null && duzey != null) {
+            kopya = amac.anlikKopya();
+            kopya['KisaAmaclar'] = amac.kisalar
+                .where((a) => a.destek == duzey)
+                .map((a) => a.toMap())
+                .toList();
+          }
+          String tarih(String key, String? duzeltme) {
+            final v = duzeltme ?? (t[key] ?? '').toString();
+            return bepPlanTarihi(v) != null ? v : '';
+          }
+
+          satirlar.add({
+            'kimlik': kimlik,
+            'hafta': t['HaftaNo'],
+            'konu': konu,
+            'kazanim': k,
+            'destek': destekAdi,
+            'baslangic': tarih('BaslangicTarihi', secim?.baslangic),
+            'bitis': tarih('BitisTarihi', secim?.bitis),
+            'amac': kopya,
+            'secimOnayi':
+                secim?.manuel == null && secilen?.kesin == true ||
+                secim?.onay == true,
+          });
+        }
+      }
+      final mevcut = await _kayitlar(tx, i.ogrenci.kayitId, i.dersId);
+      // Tam kaynak içeriği karşılaştırılır; özet için kayıplı hash kullanılmaz.
+      final ozet = jsonEncode([
+        o,
+        g,
+        planlar,
+        detaylar,
+        mudur,
+        havuz.map((a) => a.anlikKopya()).toList(),
+        mevcut.map((a) => [a.id, a.surum]).toList(),
+      ]);
+      sonuc.add(
+        BepOtomatikTaslak(
+          istek: i,
+          girdiOzeti: ozet,
+          mevcut: mevcut,
+          adaylar: adaylar,
+          icerik: {
+            'okul': liste.baglam.okulAdi,
+            'ogretmen': liste.baglam.ogretmenAdi,
+            'yil': liste.yil,
+            'ogrenci': '${o['Ad']} ${o['Soyad']}',
+            'no': o['OkulNo'],
+            'sinif': o['SinifKodu'],
+            'ders': d.ders,
+            'mudur': i.mudur ?? mudur,
+            'yillikPlanId': p?['YillikPlanId'],
+            'yillikPlan': p,
+            'yillikPlanAdaylari': planlar,
+            'kaynakDetaylari': detaylar,
+            'alanlar': alanlar,
+            'destek': destek,
+            'kazanimlar': satirlar,
+            'materyallerDogrulandi': i.materyallerDogrulandi,
+          },
+        ),
+      );
+    }
+    return sonuc;
+  }
+
+  Future<List<BepPlanKaydi>> _kayitlar(
+    DatabaseExecutor tx,
+    int ogrenci,
+    int ders,
+  ) async => (await tx.query(
+    _tablo,
+    where:
+        'OkulId=? AND OgretmenProfilId=? AND OgrenciSinifKayitId=? AND DersId=? AND EgitimOgretimYili=?',
+    whereArgs: [
+      liste.baglam.okulId,
+      liste.baglam.ogretmenProfilId,
+      ogrenci,
+      ders,
+      liste.yil,
+    ],
+    orderBy: 'Revizyon DESC',
+  )).map(BepPlanKaydi.new).toList();
+
+  Future<List<BepPlanKaydi>> kayitlar(BepOgrenci o, int ders) async {
+    final db = await LocalDatabase.instance.database;
+    return db.transaction((tx) async {
+      await BepSihirbazService(liste, o).dogrula(tx);
+      if (!liste.dersler.any(
+        (d) => d.sinifId == o.sinifId && d.dersId == ders,
+      )) {
+        throw StateError('Ders erişimi yok.');
+      }
+      return _kayitlar(tx, o.kayitId, ders);
+    });
+  }
+
+  /// Hedef null ise yeni revizyon, kimlik verilirse yalnız o düzenlenebilir taslak.
+  Future<List<BepPlanKaydi>> kaydet(
+    List<BepOtomatikTaslak> taslaklar, {
+    Map<String, int?> hedefler = const {},
+  }) async {
+    final db = await LocalDatabase.instance.database;
+    return db.transaction((tx) async {
+      final yeni = await _hazirla(tx, taslaklar.map((t) => t.istek).toList());
+      final sonuc = <BepPlanKaydi>[];
+      for (var n = 0; n < yeni.length; n++) {
+        final t = yeni[n], eski = taslaklar[n], key = t.istek.anahtar;
+        if (t.girdiOzeti != eski.girdiOzeti) {
+          throw StateError(
+            'Kaynak veya plan değişti. Önizlemeyi yeniden oluşturun.',
+          );
+        }
+        if (t.mevcut.isNotEmpty && !hedefler.containsKey(key)) {
+          throw StateError(
+            'Mevcut plan için düzenleme veya yeni revizyon seçin.',
+          );
+        }
+        final hedef = hedefler[key];
+        final kayit = t.mevcut.where((k) => k.id == hedef).singleOrNull;
+        if (hedef != null && (kayit == null || !kayit.durum.duzenlenebilir)) {
+          throw StateError('Onaylı/arşiv plan değiştirilemez.');
+        }
+        final zaman = DateTime.now().toIso8601String();
+        final veri = <String, Object?>{
+          'IcerikJson': jsonEncode(t.icerik),
+          'Durum': t.durum.name,
+          'Surum': (kayit?.surum ?? 0) + 1,
+          'GuncellemeTarihi': zaman,
+        };
+        int id;
+        if (kayit != null) {
+          final adet = await tx.update(
+            _tablo,
+            veri,
+            where: 'PlanId=? AND Surum=?',
+            whereArgs: [kayit.id, kayit.surum],
+          );
+          if (adet != 1) throw StateError('Plan başka ekranda değişti.');
+          id = kayit.id;
+        } else {
+          id = await tx.insert(_tablo, {
+            ...veri,
+            'OkulId': liste.baglam.okulId,
+            'OgretmenProfilId': liste.baglam.ogretmenProfilId,
+            'OgrenciSinifKayitId': t.istek.ogrenci.kayitId,
+            'DersId': t.istek.dersId,
+            'EgitimOgretimYili': liste.yil,
+            'Revizyon': (t.mevcut.firstOrNull?.revizyon ?? 0) + 1,
+            'OlusturmaTarihi': zaman,
+          });
+        }
+        sonuc.add(
+          BepPlanKaydi(
+            (await tx.query(_tablo, where: 'PlanId=?', whereArgs: [id])).single,
+          ),
+        );
+      }
+      return sonuc;
+    });
+  }
+
+  Future<void> durumDegistir(
+    BepOgrenci o,
+    BepPlanKaydi kayit,
+    BepPlanDurumu durum,
+  ) async {
+    final db = await LocalDatabase.instance.database;
+    await db.transaction((tx) async {
+      await BepSihirbazService(liste, o).dogrula(tx);
+      if (!liste.dersler.any(
+        (d) => d.sinifId == o.sinifId && d.dersId == kayit.dersId,
+      )) {
+        throw StateError('Ders erişimi yok.');
+      }
+      final mevcut = (await _kayitlar(
+        tx,
+        o.kayitId,
+        kayit.dersId,
+      )).where((k) => k.id == kayit.id).singleOrNull;
+      if (mevcut == null || mevcut.surum != kayit.surum) {
+        throw StateError('Plan değişti.');
+      }
+      if (!mevcut.durum.duzenlenebilir ||
+          ![
+            BepPlanDurumu.onayBekliyor,
+            BepPlanDurumu.onaylandi,
+          ].contains(durum)) {
+        throw StateError('Bu durum geçişi uygulanamaz.');
+      }
+      if (bepPlanEksikleri(mevcut.icerik).isNotEmpty) {
+        throw StateError('Eksik plan onaya gönderilemez veya onaylanamaz.');
+      }
+      await tx.update(
+        _tablo,
+        {
+          'Durum': durum.name,
+          'Surum': kayit.surum + 1,
+          'GuncellemeTarihi': DateTime.now().toIso8601String(),
+        },
+        where: 'PlanId=? AND Surum=?',
+        whereArgs: [kayit.id, kayit.surum],
+      );
+    });
+  }
+}

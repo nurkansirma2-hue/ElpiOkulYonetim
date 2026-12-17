@@ -1,6 +1,6 @@
 # Okul Yönetim çalışma hafızası
 
-Son güncelleme 16 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya devam etmek için hazırlanmıştır. Güncel durumu proje dosyaları ve Git geçmişiyle doğrula.
+Son güncelleme 17 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya devam etmek için hazırlanmıştır. Güncel durumu proje dosyaları ve Git geçmişiyle doğrula.
 
 ## Paylaşılan kararlar ve tamamlanan işler
 
@@ -33,3 +33,14 @@ Son güncelleme 16 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya de
 - Gerçek cihaz/Flutter MCP, Hot Reload, Drive hesabıyla canlı import ve görsel ekran karşılaştırması yapılmadı. Gerçek kullanıcı verileri değiştirilmedi; migration ve geri yükleme testleri geçici SQLite dosyalarında yapıldı. APK oluşturulmadı.
 - Ayrıntılı teslim ve dosya listesi: `docs/05_Kalite/BEP_AMAC_HAVUZU_TESLIM.md`.
 - Sonraki geliştirme: 05 Otomatik BEP Planı Oluşturma. Bu aşama henüz uygulanmadı; öğrenciye özel üretim, plan düzenleyici, Word/PDF ve arşiv yönetimi ayrıca ele alınacak. YAZ olmadan commit/push yapma.
+
+## 17 Aralık 2026 — 05 Otomatik BEP Planı Oluşturma (YAZ teslimi)
+
+- Kullanıcının 05 aşamasını uygulama ve yarım kalan işi tamamlama talebiyle C:\OkulYonetim içinde geliştirildi. 04 aşaması tabanı 70a75a8; Kullanıcı 05 değişikliklerinin commit/push işlemini YAZ ile onayladı. Bu not aynı teslim kapsamındadır; başka bilgisayarda güncel Git geçmişiyle doğrula.
+- Yeni BepOtomatikPlanService, mevcut yıllık kaynak, amaç havuzu ve öğrenciye/dersine özel performans girdilerinden çevrimdışı plan üretir. Kaynak kimliği/metin önceliği, belirsiz aday ve değerlendirilmemiş kazanım denetimleri vardır; tanıdan performans veya eksik ölçüt/tarih üretilmez.
+- Liste İşlemler menüsünden çoklu üretim ve sihirbaz son adımından otomatik plan önizlemesi açılır. Kaynak seçimi, destek/amaç/tarih ve temel eksik tamamlama, anlık kopya önizlemesi, atomik toplu taslak kaydı, sürüm kontrolü, mevcut taslağı düzenleme/yeni revizyon ve ayrı öğretmen onayı tamamlandı. Onay resmî birim onayı olarak sunulmaz. Ana BEP liste düzeni korundu.
+- SQLite 36, BepOlusturulanPlan tablosunu ekler; mevcut veriler ve girdi taslakları korunur. Eski yedek uyumu ve 36 yedek manifesti var. Üretilmiş planlar eski girdi taslaklarından ayrı bakım modülüdür; hiçbir gerçek kullanıcı verisi sıfırlanmadı veya geri yüklenmedi.
+- Yeni 20 test ve önceki BEP/havuzun 25 testi geçti. Ek seçilmiş regresyon 96 geçti/1 başarısız: önceki teslimde de görülen bakım paneli scrollUntilVisible / No element testi. Önceki sıfırlama envanteri bulgusu bu kapsamda giderilmedi.
+- Son hedefli CLI analizi 12 kaynak/test dosyasında temiz; git diff --check temiz. Uygulama ve kayıtlı plan önizlemesi arka plandan döndüğünde kapsam tekrar doğrulanır; değişen kapsamda öğrenci içeriği gizlenir.
+- Flutter MCP ve bağlı debug oturumu yoktu; CLI doğrulaması kullanıldı. Gerçek cihaz, canlı görsel/widget ağacı, Hot Reload, APK ve gerçek kullanıcı verisinde migration/geri yükleme yapılmadı. Sentetik geçici SQLite dosyasında 35→36 geçiş, doğrulanmış geri dönüş yedeği, yeniden açılış ve ZIP geri yükleme testleri geçti.
+- Ayrıntılı teslim, dosyalar ve algoritma: docs/05_Kalite/BEP_OTOMATIK_PLAN_TESLIM.md. Önceki tarihli “05 henüz uygulanmadı” notu bu kayıtla güncellenmiştir. Sonraki aşama 06 kapsamlı plan düzenleyici; Word/PDF ve arşiv yönetimi ayrıca yapılacak. 05 kapsamındaki bu teslim YAZ ile onaylandı; sonraki geliştirmeler için yeni kapsam/onay gerekir.

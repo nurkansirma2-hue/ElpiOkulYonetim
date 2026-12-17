@@ -4,6 +4,8 @@ import '../widgets/modul_ust_bar.dart';
 import '../services/bep_planlari_service.dart';
 import '../services/bep_sihirbaz_service.dart';
 import 'bireysel_yillik_plan_import_screen.dart';
+import '../models/bep_otomatik_plan.dart';
+import 'bep_otomatik_plan_screen.dart';
 
 class BepSihirbazScreen extends StatefulWidget {
   const BepSihirbazScreen({
@@ -405,7 +407,7 @@ class _Sihirbaz extends State<BepSihirbazScreen> with WidgetsBindingObserver {
         ],
       ]),
     const Text(
-      'Yalnızca taslak kaydedilecek. Otomatik amaçlar ve uyarlanmış kazanımlar henüz oluşturulmuyor.',
+      'Girdi taslağını kaydedebilir veya seçili öğrenci ve dersler için otomatik plan önizlemesine geçebilirsiniz.',
     ),
   ];
   @override
@@ -471,6 +473,40 @@ class _Sihirbaz extends State<BepSihirbazScreen> with WidgetsBindingObserver {
                   onPressed: bekle || !devam ? null : _ileri,
                   child: Text(adim == 4 ? 'Taslak Kaydet' : 'İleri'),
                 ),
+                if (adim == 4)
+                  FilledButton(
+                    onPressed: bekle
+                        ? null
+                        : () => _islem(() async {
+                            final istekler = <BepPlanIstegi>[];
+                            for (final e in uygun.where(
+                              (e) => secimler[e.kayitId]?.isNotEmpty ?? false,
+                            )) {
+                              final s = oturumlar.putIfAbsent(
+                                e.kayitId,
+                                () => BepSihirbazService(l, e),
+                              );
+                              if (!s.basladi) await s.yukle();
+                              for (final id in secimler[e.kayitId]!) {
+                                istekler.add(BepPlanIstegi.sihirbaz(s, id));
+                              }
+                            }
+                            if (!mounted) return;
+                            final sonuc = await Navigator.push<bool>(
+                              this.context,
+                              MaterialPageRoute(
+                                builder: (_) => BepOtomatikPlanScreen(
+                                  liste: l,
+                                  istekler: istekler,
+                                ),
+                              ),
+                            );
+                            if (mounted && sonuc == true) {
+                              Navigator.pop(this.context, true);
+                            }
+                          }),
+                    child: const Text('Otomatik plan oluştur'),
+                  ),
               ],
             ),
       body: gizli

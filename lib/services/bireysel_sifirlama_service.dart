@@ -101,6 +101,12 @@ extension BireyselSifirlama on BireyselBakimService {
       ['BepPlanTaslak'],
     ),
     SifirlamaModulu(
+      'bepPlan',
+      'Oluşturulan BEP planları',
+      'Üretilen taslaklar, onaylı planlar ve bütün revizyonları; girdi taslakları ve amaç havuzu ayrıdır.',
+      [BepPlanSemasi.tablo],
+    ),
+    SifirlamaModulu(
       'takvim',
       'Çalışma takvimleri',
       'Çalışma takvimleri ve takvim detayları.',

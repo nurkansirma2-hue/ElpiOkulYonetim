@@ -135,6 +135,10 @@ void main() {
         jsonDecode(utf8.decode(a.findFile('yedek.json')!.content as List<int>))
             as Map<String, dynamic>;
     change(m);
+    if ((m['sema'] as int) < 36) {
+      (m['tablolar'] as Map).remove('BepOlusturulanPlan');
+      (m['kolonlar'] as Map).remove('BepOlusturulanPlan');
+    }
     if ((m['sema'] as int) < 35) {
       for (final t in ['BepKisaAmac', 'BepAmac']) {
         (m['tablolar'] as Map).remove(t);
@@ -210,13 +214,13 @@ void main() {
     expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
   });
 
-  test('SQLite 35 yedeği Google tablolarını koruyarak geri yüklenir', () async {
+  test('SQLite 36 yedeği Google tablolarını koruyarak geri yüklenir', () async {
     final y = await bakim.yedekle();
     final a = ZipDecoder().decodeBytes(await y.dosya.readAsBytes());
     final m = jsonDecode(
       utf8.decode(a.findFile('yedek.json')!.content as List<int>),
     ) as Map<String, dynamic>;
-    expect(m['sema'], 35);
+    expect(m['sema'], 36);
     for (final t in [
       'RehberlikGoogleForm',
       'RehberlikFormDavet',

@@ -97,6 +97,17 @@ class BepPlanlariService {
       [b.ogretmenProfilId, secim],
     )).map((r) => (r['OgrenciSinifKayitId'], r['DersId'])).toSet();
     final ogrenciler = await _ogrenciler(db, b, secim);
+    final uretilen = <(int, int), BepDurum>{};
+    for (final p in await db.query(
+      'BepOlusturulanPlan',
+      where:
+          'OkulId=? AND OgretmenProfilId=? AND EgitimOgretimYili=? AND Durum<>?',
+      whereArgs: [b.okulId, b.ogretmenProfilId, secim, 'arsivlendi'],
+      orderBy: 'Revizyon',
+    )) {
+      uretilen[(p['OgrenciSinifKayitId'] as int, p['DersId'] as int)] =
+          p['Durum'] == 'onaylandi' ? BepDurum.hazir : BepDurum.taslak;
+    }
     final satirlar = <BepSatir>[
       for (final o in ogrenciler)
         if (o.bep)
@@ -109,6 +120,7 @@ class BepPlanlariService {
                 ders: d,
                 durum:
                     durumlar?[o.id]?[d.dersId] ??
+                    uretilen[(o.kayitId, d.dersId)] ??
                     (taslaklar.contains((o.kayitId, d.dersId))
                         ? BepDurum.taslak
                         : BepDurum.hazirlanmadi),

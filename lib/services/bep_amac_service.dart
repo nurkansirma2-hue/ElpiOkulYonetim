@@ -48,6 +48,11 @@ class BepAmacService {
 
   Future<List<BepAmac>> getir() => _islem(_oku);
 
+  Future<List<BepAmac>> getirTx(DatabaseExecutor tx) async {
+    await const BepPlanlariService().kapsamDogrula(tx, liste);
+    return _oku(tx);
+  }
+
   static List<String> hatalar(BepAmac a) => [
     if (a.dersId <= 0) 'Ders seçin.',
     if (a.seviye < 1 || a.seviye > 12) 'Sınıf seviyesi 1–12 arasında olmalı.',

@@ -12,6 +12,7 @@ import 'package:sqflite/sqflite.dart';
 import '../core/calisma_modu.dart';
 import '../database/local_database.dart';
 import '../database/bep_amac_semasi.dart';
+import '../database/bep_plan_semasi.dart';
 import '../database/odev_not_semasi.dart';
 import '../database/ders_uygulama_semasi.dart';
 import '../database/ders_uygulama_kontrol_gecisi.dart';
@@ -210,7 +211,7 @@ class BireyselBakimService {
         m = {
           'bicim': 'OkulYonetimBireyselYedek',
           'surum': 1,
-          'sema': 35,
+          'sema': 36,
           'tarih': DateTime.now().toIso8601String(),
           'kolonlar': columns,
           'tablolar': tables,
@@ -412,6 +413,7 @@ class BireyselBakimService {
                 33,
                 34,
                 35,
+                36,
               }.contains(m['sema']) ||
               DateTime.tryParse(m['tarih'].toString()) == null) {
             throw const FormatException(
@@ -871,7 +873,15 @@ class BireyselBakimService {
             .map((r) => r['name']).toList();
       }
     }
-    m['sema'] = 35;
+    if (eskiSurum < 36) {
+      const t = BepPlanSemasi.tablo;
+      if (tablolar.containsKey(t) || kolonlar.containsKey(t)) {
+        throw const FormatException('Eski yedekte beklenmeyen otomatik BEP planı var.');
+      }
+      tablolar[t] = <Object?>[];
+      kolonlar[t] = (await db.rawQuery('PRAGMA table_info("$t")')).map((r)=>r['name']).toList();
+    }
+    m['sema'] = 36;
   }
 
   Future<void> _mesajlasmaYedeginiUyarla(

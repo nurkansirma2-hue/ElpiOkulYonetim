@@ -7,6 +7,9 @@ import '../widgets/modul_ust_bar.dart';
 import '../widgets/ortak_ui.dart';
 import 'bep_ogrenci_ata_screen.dart';
 import 'bep_amac_havuzu_screen.dart';
+import '../models/bep_otomatik_plan.dart';
+import '../services/bep_otomatik_plan_service.dart';
+import 'bep_otomatik_plan_screen.dart';
 
 class BepPlanlariScreen extends StatefulWidget {
   const BepPlanlariScreen({
@@ -103,11 +106,7 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
       await _yukle(liste.yil);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Taslak kaydedildi. Otomatik amaçlar henüz oluşturulmadı.',
-            ),
-          ),
+          const SnackBar(content: Text('BEP taslağı kaydedildi.')),
         );
       }
     }
@@ -129,6 +128,115 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
     if (mounted && !_gizli && kaydedildi == true) await _yukle(liste.yil);
   }
 
+  Future<void> _otomatik([BepSatir? satir]) async {
+    final l = _liste;
+    if (l == null || _gizli) return;
+    final secimler = satir == null
+        ? _secim
+        : {(satir.ogrenciId, satir.ders.sinifId, satir.ders.dersId)};
+    if (secimler.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Öğrenci ve ders satırlarını seçin.')),
+      );
+      return;
+    }
+    final istekler = <BepPlanIstegi>[];
+    final servis = BepOtomatikPlanService(l);
+    try {
+      for (final secim in secimler) {
+        final o = l.ogrenciler.firstWhere(
+          (o) => o.id == secim.$1 && o.sinifId == secim.$2 && o.bep,
+        );
+        final kayitlar = await servis.kayitlar(o, secim.$3);
+        if (satir != null && kayitlar.isEmpty) {
+          if (mounted) await _plan(satir);
+          return;
+        }
+        istekler.add(
+          kayitlar.isEmpty
+              ? BepPlanIstegi(ogrenci: o, dersId: secim.$3)
+              : BepPlanIstegi.kayittan(o, kayitlar.first),
+        );
+      }
+      if (!mounted) return;
+      final sonuc = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => BepOtomatikPlanScreen(liste: l, istekler: istekler),
+        ),
+      );
+      if (mounted && sonuc == true) await _yukle(l.yil);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Plan açılamadı. Listeyi yenileyin.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _onizle(BepSatir r) async {
+    final l = _liste;
+    if (l == null) return;
+    try {
+      final o = l.ogrenciler.firstWhere(
+        (o) => o.id == r.ogrenciId && o.sinifId == r.ders.sinifId,
+      );
+      final kayitlar = await BepOtomatikPlanService(
+        l,
+      ).kayitlar(o, r.ders.dersId);
+      if (!mounted) return;
+      if (kayitlar.isEmpty) {
+        await _plan(r);
+        return;
+      }
+      for (final k in kayitlar) {
+        if (!mounted) return;
+        // Birden çok revizyon için kullanıcı açıkça bir kayıt seçer.
+        if (kayitlar.length > 1) {
+          final secim = await showDialog<BepPlanKaydi>(
+            context: context,
+            builder: (ctx) => SimpleDialog(
+              title: const Text('Plan revizyonları'),
+              children: [
+                for (final p in kayitlar)
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(ctx, p),
+                    child: Text('Revizyon ${p.revizyon} • ${p.durum.ad}'),
+                  ),
+              ],
+            ),
+          );
+          if (secim != null && mounted) {
+            await Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) =>
+                    BepKayitOnizlemeScreen(liste: l, ogrenci: o, kayit: secim),
+              ),
+            );
+          }
+        } else {
+          await Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) =>
+                  BepKayitOnizlemeScreen(liste: l, ogrenci: o, kayit: k),
+            ),
+          );
+        }
+        break;
+      }
+      if (mounted) await _yukle(l.yil);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Plan açılamadı. Listeyi yenileyin.')),
+        );
+      }
+    }
+  }
+
   void _bilgi() => showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -137,7 +245,7 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
         child: Text(
           'Bireyselleştirilmiş Eğitim Programı (BEP), öğrencinin eğitim ihtiyaçlarına göre hazırlanır. '
           'Öğrenci ataması mevcut resmî kararı kaydeder. Uygulama tanı koymaz veya yerleştirme kararı vermez.\n\n'
-          'Yalnızca kendi derslerinizi görebilirsiniz. Taslak kaydedebilirsiniz. Otomatik amaçlar, arşiv ve belge çıktıları henüz kullanıma açılmadı.',
+          'Yalnızca kendi derslerinizi görebilirsiniz. Amaç havuzu ve yıllık planlardan otomatik plan taslağı oluşturabilirsiniz. Eksik bilgiler öğretmen tarafından tamamlanır. Belge çıktıları sonraki aşamadadır.',
         ),
       ),
       actions: [
@@ -161,11 +269,17 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
         icon: const Icon(Icons.tune),
         enabled: !_gizli && _liste != null,
         onSelected: (v) {
-          if (v == 'havuz') {
+          if (v == 'otomatik') {
+            _otomatik();
+          } else if (v == 'havuz') {
             final liste = _liste;
             if (liste != null) {
-              Navigator.push<void>(context, MaterialPageRoute(
-                builder: (_) => BepAmacHavuzuScreen(liste: liste)));
+              Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => BepAmacHavuzuScreen(liste: liste),
+                ),
+              );
             }
           } else if (v == 'yenile') {
             _yukle(_liste?.yil);
@@ -174,6 +288,10 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
           }
         },
         itemBuilder: (_) => const [
+          PopupMenuItem(
+            value: 'otomatik',
+            child: Text('Seçilenler için otomatik plan oluştur'),
+          ),
           PopupMenuItem(value: 'havuz', child: Text('Amaç ve Kazanım Havuzu')),
           PopupMenuItem(value: 'yenile', child: Text('Yenile')),
           PopupMenuItem(
@@ -550,13 +668,13 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
         else ...[
           IconButton(
             tooltip: 'Planı düzenle',
-            onPressed: r.durum == BepDurum.taslak ? () => _plan(r) : null,
+            onPressed: () => _otomatik(r),
             icon: const Icon(Icons.edit_outlined),
           ),
-          const IconButton(
+          IconButton(
             tooltip: 'Planı önizle',
-            onPressed: null,
-            icon: Icon(Icons.article_outlined),
+            onPressed: () => _onizle(r),
+            icon: const Icon(Icons.article_outlined),
           ),
         ],
       ],
