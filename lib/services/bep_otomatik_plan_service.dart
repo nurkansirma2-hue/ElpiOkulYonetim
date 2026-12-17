@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../database/local_database.dart';
 import '../database/bep_plan_semasi.dart';
+import '../database/ders_programi_surumu.dart';
 import '../models/bep_amac.dart';
 import '../models/bep_otomatik_plan.dart';
 import '../models/bep_plan_duzenleme.dart';
@@ -12,6 +13,8 @@ import 'bep_planlari_service.dart';
 import 'bep_sihirbaz_service.dart';
 import 'bireysel_okul_bilgi_service.dart';
 import 'bireysel_yillik_plan_service.dart';
+
+typedef BepArsivKaydi = ({BepPlanKaydi plan, BepOgrenci ogrenci, String ders});
 
 /// Üretim salt okunurdur. Bir toplu kayıt tek transaction içinde gerçekleşir.
 class BepOtomatikPlanService {
@@ -245,7 +248,11 @@ class BepOtomatikPlanService {
     orderBy: 'Revizyon DESC',
   )).map(BepPlanKaydi.new).toList();
 
-  Future<List<BepPlanKaydi>> kayitlar(BepOgrenci o, int ders) async {
+  Future<List<BepPlanKaydi>> kayitlar(
+    BepOgrenci o,
+    int ders, {
+    bool arsivDahil = false,
+  }) async {
     final db = await LocalDatabase.instance.database;
     return db.transaction((tx) async {
       await BepSihirbazService(liste, o).dogrula(tx);
@@ -254,7 +261,124 @@ class BepOtomatikPlanService {
       )) {
         throw StateError('Ders erişimi yok.');
       }
-      return _kayitlar(tx, o.kayitId, ders);
+      final kayitlar = await _kayitlar(tx, o.kayitId, ders);
+      return arsivDahil
+          ? kayitlar
+          : kayitlar.where((k) => k.durum != BepPlanDurumu.arsivlendi).toList();
+    });
+  }
+
+  Future<List<BepArsivKaydi>> arsivListele() async {
+    final db = await LocalDatabase.instance.database;
+    return db.transaction((tx) async {
+      await const BepPlanlariService().kapsamDogrula(tx, liste);
+      final rows = await tx.rawQuery(
+        '''
+        SELECT p.*, d.DersAdi, k.SinifSubeId
+        FROM $_tablo p
+        JOIN OgrenciSinifKayit k ON k.OgrenciSinifKayitId=p.OgrenciSinifKayitId
+          AND k.EgitimOgretimYili=p.EgitimOgretimYili AND k.Aktif=1 AND k.BepMi=1
+        JOIN Ogrenci o ON o.OgrenciId=k.OgrenciId AND o.Aktif=1
+        JOIN SinifSube s ON s.SinifSubeId=k.SinifSubeId AND s.Aktif=1
+          AND s.EgitimOgretimYili=k.EgitimOgretimYili
+        JOIN Ders d ON d.DersId=p.DersId AND d.Aktif=1
+        WHERE p.OkulId=? AND p.OgretmenProfilId=? AND p.EgitimOgretimYili=?
+          AND p.Durum=?
+          AND EXISTS (
+            SELECT 1 FROM ${DersProgramiSurumu.kapsamSql()} dp
+            WHERE dp.OgretmenProfilId=p.OgretmenProfilId
+              AND dp.EgitimOgretimYili=p.EgitimOgretimYili
+              AND dp.SinifSubeId=k.SinifSubeId AND dp.DersId=p.DersId
+          )
+        ORDER BY p.GuncellemeTarihi DESC, p.PlanId DESC
+        ''',
+        [
+          liste.baglam.okulId,
+          liste.baglam.ogretmenProfilId,
+          liste.yil,
+          BepPlanDurumu.arsivlendi.name,
+        ],
+      );
+      final ogrenciler = {
+        for (final o in liste.ogrenciler.where((o) => o.bep)) o.kayitId: o,
+      };
+      final dersler = {for (final d in liste.dersler) (d.sinifId, d.dersId)};
+      return [
+        for (final r in rows)
+          if (ogrenciler[r['OgrenciSinifKayitId']] case final BepOgrenci o)
+            if (o.sinifId == r['SinifSubeId'] &&
+                dersler.contains((o.sinifId, r['DersId'])))
+              (plan: BepPlanKaydi(r), ogrenci: o, ders: r['DersAdi'] as String),
+      ];
+    });
+  }
+
+  /// Yalnız hedef revizyonun arşiv durumunu değiştirir; kayıt silinmez.
+  Future<BepPlanKaydi> arsivDurumuDegistir(
+    BepOgrenci ogrenci,
+    BepPlanKaydi hedef, {
+    required bool arsivle,
+  }) async {
+    final db = await LocalDatabase.instance.database;
+    return db.transaction((tx) async {
+      await BepSihirbazService(liste, ogrenci).dogrula(tx);
+      if (hedef.kayitId != ogrenci.kayitId ||
+          !liste.dersler.any(
+            (d) => d.sinifId == ogrenci.sinifId && d.dersId == hedef.dersId,
+          )) {
+        throw StateError('Öğrenci veya ders kapsamı değişti.');
+      }
+      final mevcut = (await _kayitlar(
+        tx,
+        ogrenci.kayitId,
+        hedef.dersId,
+      )).where((r) => r.id == hedef.id).singleOrNull;
+      if (mevcut == null ||
+          mevcut.surum != hedef.surum ||
+          mevcut.durum != hedef.durum ||
+          mevcut.revizyon != hedef.revizyon) {
+        throw StateError('Plan değişti. Yeniden açın.');
+      }
+      if (arsivle == (mevcut.durum == BepPlanDurumu.arsivlendi)) {
+        throw StateError('Plan zaten bu durumda.');
+      }
+      final icerik = mevcut.icerik;
+      final onceki = mevcut.arsivOncesiDurum;
+      final BepPlanDurumu durum;
+      if (arsivle) {
+        icerik[BepPlanKaydi.arsivMetaAnahtari] = mevcut.durum.name;
+        durum = BepPlanDurumu.arsivlendi;
+      } else {
+        // Eski sürümlerde ilk durum kaydedilmemişse asla onay varsayılmaz.
+        final eksik = bepPlanEksikleri(icerik).isNotEmpty;
+        if (onceki == null ||
+            (eksik &&
+                (onceki == BepPlanDurumu.onaylandi ||
+                    onceki == BepPlanDurumu.onayBekliyor))) {
+          durum = eksik ? BepPlanDurumu.eksik : BepPlanDurumu.taslak;
+        } else {
+          durum = onceki;
+        }
+      }
+      final adet = await tx.update(
+        _tablo,
+        {
+          'IcerikJson': jsonEncode(icerik),
+          'Durum': durum.name,
+          'Surum': mevcut.surum + 1,
+          'GuncellemeTarihi': DateTime.now().toUtc().toIso8601String(),
+        },
+        where: 'PlanId=? AND Surum=? AND Durum=?',
+        whereArgs: [mevcut.id, mevcut.surum, mevcut.durum.name],
+      );
+      if (adet != 1) throw StateError('Plan başka bir ekranda değişti.');
+      return BepPlanKaydi(
+        (await tx.query(
+          _tablo,
+          where: 'PlanId=?',
+          whereArgs: [mevcut.id],
+        )).single,
+      );
     });
   }
 

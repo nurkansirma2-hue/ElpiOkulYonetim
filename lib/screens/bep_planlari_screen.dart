@@ -8,6 +8,7 @@ import '../widgets/ana_sayfa_gorunumu.dart';
 import '../widgets/modul_ust_bar.dart';
 import '../widgets/ortak_ui.dart';
 import 'bep_ogrenci_ata_screen.dart';
+import 'bep_arsiv_screen.dart';
 import 'bep_amac_havuzu_screen.dart';
 import '../models/bep_otomatik_plan.dart';
 import '../services/bep_otomatik_plan_service.dart';
@@ -129,6 +130,18 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
       ),
     );
     if (mounted && !_gizli && kaydedildi == true) await _yukle(liste.yil);
+  }
+
+  Future<void> _arsivAc() async {
+    final liste = _liste;
+    if (liste == null || _gizli) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BepArsivScreen(liste: liste, service: widget.service),
+      ),
+    );
+    if (mounted && !_gizli) await _yukle(liste.yil);
   }
 
   Future<void> _otomatik() async {
@@ -421,7 +434,7 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
       padding: EdgeInsets.all(kompakt ? 9 : 14),
       itemCount: 4 + (ogrenciler.isEmpty ? 1 : ogrenciler.length),
       itemBuilder: (ctx, i) {
-        if (i == 0) return _BepSekmeler(_ata, _plan);
+        if (i == 0) return _BepSekmeler(_ata, _plan, _arsivAc);
         if (i == 1) return _filtreler(ctx, liste, kompakt);
         if (i == 2) {
           return Container(
@@ -780,8 +793,8 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
 }
 
 class _BepSekmeler extends StatelessWidget {
-  const _BepSekmeler(this.ata, this.plan);
-  final VoidCallback ata, plan;
+  const _BepSekmeler(this.ata, this.plan, this.arsiv);
+  final VoidCallback ata, plan, arsiv;
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context), c = t.colorScheme;
@@ -804,12 +817,13 @@ class _BepSekmeler extends StatelessWidget {
                   width: limits.maxWidth / (dar ? 2 : 4),
                   child: Semantics(
                     selected: ad == 'BEP Planları',
-                    enabled: ad != 'Arşiv',
                     child: InkWell(
                       onTap: ad == 'BEP Öğrenci Ata'
                           ? ata
                           : ad == 'Plan Oluştur'
                           ? plan
+                          : ad == 'Arşiv'
+                          ? arsiv
                           : null,
                       child: Container(
                         margin: const EdgeInsets.symmetric(horizontal: 1),

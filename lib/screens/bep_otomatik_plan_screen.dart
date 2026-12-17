@@ -636,9 +636,11 @@ class _KayitState extends State<BepKayitOnizlemeScreen>
   Future<void> kontrol() async {
     final no = ++kontrolNo;
     try {
-      final yeni = (await BepOtomatikPlanService(
-        widget.liste,
-      ).kayitlar(widget.ogrenci, k.dersId)).firstWhere((r) => r.id == k.id);
+      final yeni = (await BepOtomatikPlanService(widget.liste).kayitlar(
+        widget.ogrenci,
+        k.dersId,
+        arsivDahil: true,
+      )).firstWhere((r) => r.id == k.id);
       if (mounted && no == kontrolNo) {
         if (taslak != null && taslak!.kayit.surum != yeni.surum) {
           setState(() => hata = 'Plan değişti. Lütfen kaydı yeniden açın.');
@@ -803,6 +805,67 @@ class _KayitState extends State<BepKayitOnizlemeScreen>
     }
   }
 
+  Future<void> arsivDegistir() async {
+    if (gizli || bekle || taslak != null || onaySoruluyor) return;
+    final hedef = k;
+    final arsivle = hedef.durum != BepPlanDurumu.arsivlendi;
+    final ad = arsivle ? 'Arşive kaldır' : 'Arşivden çıkar';
+    onaySoruluyor = true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ad),
+        content: Text(
+          arsivle
+              ? 'Yalnızca ${hedef.revizyon}. revizyon arşive taşınır. Plan silinmez.'
+              : 'Yalnızca ${hedef.revizyon}. revizyon etkin listeye döner. Diğer planlar değişmez.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(ad),
+          ),
+        ],
+      ),
+    );
+    onaySoruluyor = false;
+    if (!mounted || ok != true || gizli || hedef.surum != k.surum) return;
+
+    setState(() => bekle = true);
+    try {
+      final yeni = await BepOtomatikPlanService(
+        widget.liste,
+      ).arsivDurumuDegistir(widget.ogrenci, hedef, arsivle: arsivle);
+      if (mounted) {
+        setState(() {
+          k = yeni;
+          hata = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              arsivle ? 'Plan arşive kaldırıldı.' : 'Plan etkin listeye döndü.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => hata = e is StateError
+              ? e.message
+              : 'Arşiv işlemi tamamlanamadı.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => bekle = false);
+    }
+  }
+
   Future<void> belgeAktar(BepBelgeTuru tur) async {
     if (gizli || bekle || taslak != null) return;
     final kayit = k;
@@ -835,11 +898,20 @@ class _KayitState extends State<BepKayitOnizlemeScreen>
       spacing: 6,
       children: [
         if (t == null) ...[
-          for (final tur in BepBelgeTuru.values)
-            OutlinedButton(
-              onPressed: bekle ? null : () => belgeAktar(tur),
-              child: Text(tur.ad),
+          OutlinedButton(
+            onPressed: bekle ? null : arsivDegistir,
+            child: Text(
+              k.durum == BepPlanDurumu.arsivlendi
+                  ? 'Arşivden çıkar'
+                  : 'Arşive kaldır',
             ),
+          ),
+          if (k.durum != BepPlanDurumu.arsivlendi)
+            for (final tur in BepBelgeTuru.values)
+              OutlinedButton(
+                onPressed: bekle ? null : () => belgeAktar(tur),
+                child: Text(tur.ad),
+              ),
           OutlinedButton(
             onPressed: bekle ? null : () => setState(baslat),
             child: Text(
@@ -924,6 +996,9 @@ class _KayitState extends State<BepKayitOnizlemeScreen>
                         : 'Kaydedilmemiş önizleme • ${eksik.length} eksik',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
+                  if (k.durum == BepPlanDurumu.arsivlendi &&
+                      k.arsivOncesiDurum != null)
+                    Text('Arşiv öncesi: ${k.arsivOncesiDurum!.ad}'),
                   if (onizleme != null && eksik.isNotEmpty)
                     const Text(
                       'Eksik plan kaydedilebilir. Onay için tüm eksikleri tamamlayın.',

@@ -122,6 +122,111 @@ void main() {
       (await s.kaydet(await s.hazirla([istek()]))).single;
 
   test(
+    'Arşiv seçili revizyonu saklar ve önceki öğretmen onayını geri getirir',
+    () async {
+      final k = await ornekPlan(), o = istek().ogrenci;
+      await s.durumDegistir(o, k, BepPlanDurumu.onaylandi);
+      final onayli = (await s.kayitlar(o, 1)).single;
+      final arsiv = await s.arsivDurumuDegistir(o, onayli, arsivle: true);
+      expect(arsiv.icerik, onayli.icerik);
+      expect(arsiv.arsivOncesiDurum, BepPlanDurumu.onaylandi);
+      expect(arsiv.surum, onayli.surum + 1);
+      expect(await s.kayitlar(o, 1), isEmpty);
+      expect((await s.arsivListele()).single.plan.id, arsiv.id);
+      final sonraki = await s.duzenlemeyiKaydet(
+        o,
+        BepPlanDuzenleme(arsiv),
+        yeniRevizyon: true,
+      );
+      expect(sonraki.revizyon, 2);
+      expect(sonraki.durum, BepPlanDurumu.taslak);
+      final geri = await s.arsivDurumuDegistir(o, arsiv, arsivle: false);
+      expect(geri.id, onayli.id);
+      expect(geri.durum, BepPlanDurumu.onaylandi);
+      expect(geri.icerik, onayli.icerik);
+      expect((await s.kayitlar(o, 1)).map((e) => e.id), [sonraki.id, geri.id]);
+      expect(await s.arsivListele(), isEmpty);
+    },
+  );
+
+  test(
+    'Arşiv, eski sürüm ve kaldırılan ders kapsamıyla değiştirilemez',
+    () async {
+      final k = await ornekPlan(), o = istek().ogrenci;
+      final arsiv = await s.arsivDurumuDegistir(o, k, arsivle: true);
+      await expectLater(
+        s.arsivDurumuDegistir(o, k, arsivle: false),
+        throwsStateError,
+      );
+      await expectLater(
+        s.arsivDurumuDegistir(istek(ogrenci: 2).ogrenci, arsiv, arsivle: false),
+        throwsStateError,
+      );
+      await db.update('DersProgrami', {'Aktif': 0}, where: 'DersId=1');
+      expect(await s.arsivListele(), isEmpty);
+      await expectLater(
+        s.arsivDurumuDegistir(o, arsiv, arsivle: false),
+        throwsStateError,
+      );
+      expect(
+        (await db.query('BepOlusturulanPlan')).single['Durum'],
+        'arsivlendi',
+      );
+    },
+  );
+
+  test(
+    'Önceki durumu bilinmeyen eski arşiv kaydı kendiliğinden onaylanmaz',
+    () async {
+      final k = await ornekPlan(), o = istek().ogrenci;
+      await db.update(
+        'BepOlusturulanPlan',
+        {'Durum': 'arsivlendi'},
+        where: 'PlanId=?',
+        whereArgs: [k.id],
+      );
+      final eski = (await s.arsivListele()).single.plan;
+      expect(eski.arsivOncesiDurum, isNull);
+      final geri = await s.arsivDurumuDegistir(o, eski, arsivle: false);
+      expect(geri.durum, BepPlanDurumu.taslak);
+    },
+  );
+
+  testWidgets('Dar ekranda BEP Arşiv açılır ve kayıt etkin listeye döner', (
+    t,
+  ) async {
+    final k = await ornekPlan(), o = istek().ogrenci;
+    final arsiv = await s.arsivDurumuDegistir(o, k, arsivle: true);
+    t.view.physicalSize = const Size(320, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(const MaterialApp(home: BepPlanlariScreen()));
+    await t.pumpAndSettle();
+    final menu = find.text('Arşiv');
+    await t.ensureVisible(menu);
+    await t.tap(menu);
+    await t.pumpAndSettle();
+    expect(find.text('BEP Arşivi'), findsOneWidget);
+    await t.tap(find.byKey(ValueKey('bep-arsiv-${arsiv.id}')));
+    await t.pumpAndSettle();
+    expect(find.text('Arşiv öncesi: Taslak'), findsOneWidget);
+    await t.tap(find.text('Arşivden çıkar'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'Arşivden çıkar'));
+    await t.pumpAndSettle();
+    expect((await s.kayitlar(o, 1)).single.id, k.id);
+    expect(find.text('Arşive kaldır'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(
+      find.text('Bu yıl erişebildiğiniz arşiv kaydı yok.'),
+      findsOneWidget,
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  test(
     'BEP belge aktarımında güncel revizyon ve öğrenci kapsamı korunur',
     () async {
       final plan = await ornekPlan();

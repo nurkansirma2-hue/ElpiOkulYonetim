@@ -138,12 +138,26 @@ class BepPlanKaydi {
       dersId = row['DersId'] as int,
       kayitId = row['OgrenciSinifKayitId'] as int,
       durum = BepPlanDurumu.values.byName(row['Durum'] as String),
+      guncellemeZamani = DateTime.tryParse(
+        (row['GuncellemeTarihi'] ?? '').toString(),
+      ),
       _json = row['IcerikJson'] as String;
+  static const arsivMetaAnahtari = '_bepArsivV1';
   final int id, surum, revizyon, dersId, kayitId;
   final BepPlanDurumu durum;
+  final DateTime? guncellemeZamani;
   final String _json;
-  Map<String, dynamic> get icerik =>
+  Map<String, dynamic> get _hamIcerik =>
       Map<String, dynamic>.from(jsonDecode(_json) as Map);
+  Map<String, dynamic> get icerik => _hamIcerik..remove(arsivMetaAnahtari);
+
+  BepPlanDurumu? get arsivOncesiDurum {
+    if (durum != BepPlanDurumu.arsivlendi) return null;
+    final deger = _hamIcerik[arsivMetaAnahtari];
+    return BepPlanDurumu.values
+        .where((d) => d != BepPlanDurumu.arsivlendi && d.name == deger)
+        .firstOrNull;
+  }
 }
 
 class BepOtomatikTaslak {
