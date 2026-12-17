@@ -169,10 +169,81 @@ class OgretmenGorusGoogleService {
     return u;
   }
 
-  Future<void> yanitSil(String token, String formId, String responseId) =>
-      BilgiToplamaGoogleService(
-        client: _client,
-      ).googleYanitSil(_dagitim, token, formId, responseId);
+  Future<void> yanitSil(
+    String token,
+    String requestId,
+    String formId,
+    Map<String, dynamic> secilen, {
+    bool Function()? devamEt,
+    Future<void> Function()? hedefKontrol,
+  }) async {
+    final responseId = secilen['responseId'];
+    if (responseId is! String || responseId.isEmpty) {
+      throw const FormatException('Yanıt kimliği geçersiz.');
+    }
+    final servis = BilgiToplamaGoogleService(client: _client);
+    Future<void> kontrol() async {
+      if (devamEt?.call() == false) throw StateError('Silme durduruldu.');
+      await hedefKontrol?.call();
+      if (devamEt?.call() == false) throw StateError('Silme durduruldu.');
+    }
+
+    await kontrol();
+    final native = await servis.googleDogrudanYanitlariOku(
+      _dagitim,
+      token,
+      formId,
+    );
+    final tamKayit = native
+        .where((y) => y['responseId'] == responseId)
+        .singleOrNull;
+    final gorusler = await yanitlar(token, requestId, formId);
+    final guncel = gorusler
+        .where((y) => y['responseId'] == responseId)
+        .singleOrNull;
+    if (tamKayit == null && guncel == null) {
+      await kontrol();
+      return;
+    }
+    if (tamKayit == null ||
+        guncel == null ||
+        tamKayit['submittedTime'] != guncel['tarih'] ||
+        !_ayniGorus(secilen, guncel)) {
+      throw StateError('Seçilen görüş aynı kaynaktan doğrulanamadı.');
+    }
+    await servis.googleDogrudanYanitiSil(
+      _dagitim,
+      token,
+      formId,
+      tamKayit,
+      devamEt: devamEt,
+      hedefKontrol: hedefKontrol,
+    );
+    final kalan = await yanitlar(token, requestId, formId);
+    if (kalan.any((y) => y['responseId'] == responseId)) {
+      throw StateError('Google yanıtının yokluğu doğrulanamadı.');
+    }
+  }
+
+  static bool _ayniGorus(
+    Map<String, dynamic> eski,
+    Map<String, dynamic> guncel,
+  ) {
+    for (final alan in [
+      'responseId',
+      'tarih',
+      'ogretmen',
+      'ders',
+      'sinifGorusu',
+    ]) {
+      if (eski[alan] != guncel[alan]) return false;
+    }
+    final a = eski['ogrenciler'], b = guncel['ogrenciler'];
+    return a is Map &&
+        b is Map &&
+        a.length == b.length &&
+        a.entries.every((e) => b.containsKey(e.key) && b[e.key] == e.value);
+  }
 
   Future<void> yanitAliminiAyarla(String token, String formId, bool acik) =>
       BilgiToplamaGoogleService(
