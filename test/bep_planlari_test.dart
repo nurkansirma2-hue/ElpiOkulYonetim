@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'package:elpi_okul_yonetim/services/bep_sihirbaz_service.dart';
+import 'package:elpi_okul_yonetim/models/bep_otomatik_plan.dart';
+import 'package:elpi_okul_yonetim/services/bep_otomatik_plan_service.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -126,13 +129,14 @@ void main() {
       expect(g.plan!.konu, 1);
       expect(a.girdiler[2]!.kaynaklar, isEmpty);
       g.alanlar['not'] = 'Gözlem';
-      g.destek['Nesne oluşturur'] = BepDestek.kismi;
+      g.destekSec(g.plan!.kazanim.single, BepDestek.kismi);
       await a.kaydet({1, 2});
       await expectLater(b.kaydet({1}), throwsA(anything));
       final c = yeni();
       await c.yukle();
       expect(c.girdiler[1]!.alanlar['not'], 'Gözlem');
-      expect(c.girdiler[1]!.destek.values.single, BepDestek.kismi);
+      final cg = c.girdiler[1]!;
+      expect(cg.destekGetir(cg.plan!.kazanim.single), BepDestek.kismi);
       await c.kaydet({1});
       await expectLater(a.kaydet({2, 1}), throwsStateError);
       expect(
@@ -154,6 +158,115 @@ void main() {
       await expectLater(c.kaydet({1}), throwsStateError);
     },
   );
+  test('Aynı metin farklı plan ve haftalara sessizce taşınmaz', () async {
+    final l = await hazirla();
+    final db = await LocalDatabase.instance.database;
+    final yeniPlan = await db.insert('YillikPlan', {
+      'DersId': 1,
+      'SinifSeviyesi': 10,
+      'OgretmenProfilId': 1,
+      'EgitimOgretimYili': '2026-2027',
+      'Aciklama': 'İkinci plan',
+      'OlusturmaTarihi': 'test',
+    });
+    final ikinciSatir = await db.insert('YillikPlanDetay', {
+      'YillikPlanId': yeniPlan,
+      'HaftaNo': 4,
+      'OlusturmaTarihi': 'test',
+      'Kazanim': 'Nesne oluşturur',
+    });
+    await db.insert('YillikPlanDetay', {
+      'YillikPlanId': yeniPlan,
+      'HaftaNo': 5,
+      'OlusturmaTarihi': 'test',
+      'Kazanim': 'Nesne oluşturur',
+    });
+    BepSihirbazService ac() => BepSihirbazService(l, l.ogrenciler.first);
+    final s = ac();
+    await s.yukle();
+    final g = s.girdiler[1]!;
+    final ilk = g.kaynaklar.first.id;
+    g.planId = ilk;
+    g.alanlar['not'] = 'Öğretmen gözlemi';
+    g.destekSec(g.plan!.kazanim.single, BepDestek.kismi);
+    await s.kaydet({1});
+
+    g.planId = yeniPlan;
+    expect(g.plan!.kazanim, hasLength(2));
+    expect(g.destekGetir(g.plan!.kazanim.first), BepDestek.bilinmiyor);
+    g.destekSec(g.plan!.kazanim.first, BepDestek.yogun);
+    expect(g.destekGetir(g.plan!.kazanim.last), BepDestek.bilinmiyor);
+    await s.kaydet({1});
+    final acilan = ac();
+    await acilan.yukle();
+    final ag = acilan.girdiler[1]!;
+    expect(ag.destekGetir(ag.plan!.kazanim.first), BepDestek.yogun);
+
+    await db.update(
+      'YillikPlanDetay',
+      {'HaftaNo': 6},
+      where: 'YillikPlanDetayId=?',
+      whereArgs: [ikinciSatir],
+    );
+    await expectLater(acilan.kaydet({1}), throwsStateError);
+    final duzeltilen = ac();
+    await duzeltilen.yukle();
+    final dg = duzeltilen.girdiler[1]!;
+    expect(
+      dg.plan!.kazanim.every((k) => dg.destekGetir(k) == BepDestek.bilinmiyor),
+      isTrue,
+    );
+    expect(dg.alanlar['not'], 'Öğretmen gözlemi');
+    dg.planId = ilk;
+    expect(dg.destekGetir(dg.plan!.kazanim.single), BepDestek.kismi);
+  });
+
+  test('Kaynağı belirsiz eski destek otomatik plana aktarılmaz', () async {
+    final l = await hazirla();
+    final db = await LocalDatabase.instance.database;
+    final s = BepSihirbazService(l, l.ogrenciler.first);
+    await s.yukle();
+    final g = s.girdiler[1]!;
+    await db.insert('BepPlanTaslak', {
+      'OgretmenProfilId': 1,
+      'OgrenciSinifKayitId': l.ogrenciler.first.kayitId,
+      'DersId': 1,
+      'YillikPlanId': g.planId,
+      'Surum': 1,
+      'IcerikJson': jsonEncode({
+        'alanlar': {'not': 'Saklanacak not'},
+        'destek': {'Nesne oluşturur': 'bagimsiz'},
+      }),
+    });
+    final acilan = BepSihirbazService(l, l.ogrenciler.first);
+    await acilan.yukle();
+    final ag = acilan.girdiler[1]!;
+    final k = ag.plan!.kazanim.single;
+    expect(ag.eskiGozlemVar, isTrue);
+    expect(ag.destekGetir(k), BepDestek.bilinmiyor);
+    final otomatik = BepOtomatikPlanService(l);
+    Future<String> esik() async {
+      final plan = (await otomatik.hazirla([
+        BepPlanIstegi.sihirbaz(acilan, 1),
+      ])).single;
+      return (plan.icerik['kazanimlar'] as List).single['destek'] as String;
+    }
+
+    expect(await esik(), 'bilinmiyor');
+    ag.destekSec(k, BepDestek.kismi);
+    await acilan.kaydet({1});
+    expect(await esik(), 'kismi');
+    ag.destekSec(k, BepDestek.bilinmiyor);
+    expect(await esik(), 'bilinmiyor');
+    final veri =
+        jsonDecode(
+              (await db.query('BepPlanTaslak')).single['IcerikJson'] as String,
+            )
+            as Map;
+    expect(veri['destek'], {'Nesne oluşturur': 'bagimsiz'});
+    expect(ag.alanlar['not'], 'Saklanacak not');
+  });
+
   testWidgets('Üst, alt ve ders düğmeleri, ileri geri, taslak ve düzenleme', (
     t,
   ) async {
@@ -471,7 +584,8 @@ void main() {
     final service = BepSihirbazService(l, l.ogrenciler.first);
     await service.yukle();
     expect(service.girdiler[1]!.planId, id);
-    expect(service.girdiler[1]!.destek['Örnek çıktı'], BepDestek.bagimsiz);
+    final g = service.girdiler[1]!;
+    expect(g.destekGetir(g.plan!.kazanim.single), BepDestek.bagimsiz);
     expect(t.takeException(), isNull);
   });
   for (final w in [680, 390, 320]) {

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:sqflite/sqflite.dart';
 import '../database/local_database.dart';
 import 'bep_planlari_service.dart';
@@ -23,11 +24,65 @@ enum BepDestek {
   final String etiket;
 }
 
+typedef BepKaynakKazanim = ({
+  String kimlik,
+  String imza,
+  String metin,
+  String hafta,
+});
+List<BepKaynakKazanim> bepKaynakKazanimlari(
+  int planId,
+  Map<String, Object?> satir,
+) {
+  final asil = (satir['Kazanim'] ?? '').toString().trim();
+  final metinler = const LineSplitter()
+      .convert(asil.isEmpty ? (satir['OgrenmeCiktisi'] ?? '').toString() : asil)
+      .map((k) => k.trim())
+      .where((k) => k.isNotEmpty)
+      .toList();
+  final hafta = satir['HaftaNo']?.toString() ?? '';
+  final bas = satir['BaslangicTarihi']?.toString() ?? '';
+  final son = satir['BitisTarihi']?.toString() ?? '';
+  final tarih = bas.isNotEmpty && son.isNotEmpty
+      ? '$bas – $son'
+      : satir['TarihAraligi']?.toString().trim() ?? '';
+  return [
+    for (var no = 0; no < metinler.length; no++)
+      (
+        kimlik: '$planId:${satir['YillikPlanDetayId']}:$no',
+        imza: sha256
+            .convert(
+              utf8.encode(
+                jsonEncode([
+                  planId,
+                  satir['YillikPlanDetayId'],
+                  no,
+                  hafta,
+                  bas,
+                  son,
+                  satir['TarihAraligi'],
+                  satir['Konu'],
+                  satir['IcerikCercevesi'],
+                  satir['GuncellemeTarihi'],
+                  metinler[no],
+                ]),
+              ),
+            )
+            .toString(),
+        metin: metinler[no],
+        hafta: [
+          if (hafta.isNotEmpty) 'Hafta $hafta',
+          if (tarih.isNotEmpty) tarih,
+        ].join(' • '),
+      ),
+  ];
+}
+
 typedef BepKaynak = ({
   int id,
   String ad,
   int konu,
-  List<String> kazanim,
+  List<BepKaynakKazanim> kazanim,
   String tarih,
 });
 
@@ -38,7 +93,24 @@ class BepGirdi {
   int? planId;
   int surum = 0;
   final alanlar = <String, String>{};
-  final destek = <String, BepDestek>{};
+  // Eski metin-temelli gözlemler saklanır fakat yeni kaynağa aktarılmaz.
+  final eskiDestek = <String, String>{};
+  final kaynakliDestek = <String, BepDestek>{};
+  BepDestek destekGetir(BepKaynakKazanim k) =>
+      kaynakliDestek[k.imza] ?? BepDestek.bilinmiyor;
+  void destekSec(BepKaynakKazanim k, BepDestek deger) {
+    if (plan?.kazanim.any((r) => r.imza == k.imza) ?? false) {
+      kaynakliDestek[k.imza] = deger;
+    }
+  }
+
+  bool get eskiGozlemVar =>
+      eskiDestek.isNotEmpty ||
+      kaynakliDestek.entries.any(
+        (e) =>
+            e.value != BepDestek.bilinmiyor &&
+            !(plan?.kazanim.any((r) => r.imza == e.key) ?? false),
+      );
   BepKaynak? get plan => kaynaklar.where((p) => p.id == planId).singleOrNull;
 }
 
@@ -75,8 +147,13 @@ class BepSihirbazService {
             g.planId = row['YillikPlanId'] as int?;
             final veri = jsonDecode(row['IcerikJson'] as String) as Map;
             g.alanlar.addAll(Map<String, String>.from(veri['alanlar']));
-            for (final item in (veri['destek'] as Map).entries) {
-              g.destek[item.key] = BepDestek.values.byName(item.value);
+            g.eskiDestek.addAll(
+              Map<String, String>.from(veri['destek'] as Map? ?? {}),
+            );
+            for (final item in (veri['kaynakliDestek'] as Map? ?? {}).entries) {
+              g.kaynakliDestek[item.key as String] = BepDestek.values.byName(
+                item.value as String,
+              );
             }
           }
         }
@@ -121,7 +198,8 @@ class BepSihirbazService {
           )).where((p) => p.id == g.planId).singleOrNull;
           if (yeni == null ||
               g.plan == null ||
-              jsonEncode(yeni.kazanim) != jsonEncode(g.plan!.kazanim) ||
+              jsonEncode(yeni.kazanim.map((k) => k.imza).toList()) !=
+                  jsonEncode(g.plan!.kazanim.map((k) => k.imza).toList()) ||
               yeni.tarih != g.plan!.tarih) {
             throw StateError('Yıllık plan değişti.');
           }
@@ -131,7 +209,10 @@ class BepSihirbazService {
           'Surum': g.surum + 1,
           'IcerikJson': jsonEncode({
             'alanlar': g.alanlar,
-            'destek': g.destek.map((k, v) => MapEntry(k, v.name)),
+            'destek': g.eskiDestek,
+            'kaynakliDestek': g.kaynakliDestek.map(
+              (k, v) => MapEntry(k, v.name),
+            ),
           }),
         };
         if (g.surum == 0) {
@@ -195,7 +276,7 @@ AND dp.OgretmenProfilId=? AND k.EgitimOgretimYili=?''',
   Future<List<BepKaynak>> _planlar(DatabaseExecutor tx, BepDers d) async {
     final rows = await tx.rawQuery(
       '''
-SELECT p.YillikPlanId,p.Aciklama,p.EgitimOgretimYili,t.Konu,t.IcerikCercevesi,t.Kazanim,t.OgrenmeCiktisi,t.BaslangicTarihi,t.BitisTarihi,t.TarihAraligi
+SELECT p.YillikPlanId,p.Aciklama,p.EgitimOgretimYili,t.YillikPlanDetayId,t.HaftaNo,t.GuncellemeTarihi,t.Konu,t.IcerikCercevesi,t.Kazanim,t.OgrenmeCiktisi,t.BaslangicTarihi,t.BitisTarihi,t.TarihAraligi
 FROM YillikPlan p JOIN YillikPlanDetay t ON t.YillikPlanId=p.YillikPlanId AND t.Aktif=1
 WHERE p.Aktif=1 AND p.DersId=? AND p.OgretmenProfilId=? AND (p.SinifSubeId IS NULL OR p.SinifSubeId=?)
 AND (p.SinifSeviyesi=? OR (p.SinifSeviyesi IS NULL AND p.SinifSubeId=?))
@@ -228,12 +309,9 @@ ORDER BY p.YillikPlanId,t.HaftaNo,t.YillikPlanDetayId''',
         id: e.key,
         ad: ad ?? 'Yıllık plan #${e.key}',
         konu: deger('Konu', 'IcerikCercevesi').length,
-        kazanim: deger('Kazanim', 'OgrenmeCiktisi')
-            .expand((metin) => const LineSplitter().convert(metin))
-            .map((k) => k.trim())
-            .where((k) => k.isNotEmpty)
-            .toSet()
-            .toList(),
+        kazanim: [
+          for (final satir in e.value) ...bepKaynakKazanimlari(e.key, satir),
+        ],
         tarih: ilk.isNotEmpty && son.isNotEmpty
             ? '${ilk.first} – ${son.last}'
             : aralik.isEmpty
