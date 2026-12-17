@@ -1,9 +1,12 @@
 import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
+
 import '../database/local_database.dart';
 import '../database/bep_plan_semasi.dart';
 import '../models/bep_amac.dart';
 import '../models/bep_otomatik_plan.dart';
+import '../models/bep_plan_duzenleme.dart';
 import 'bep_amac_service.dart';
 import 'bep_planlari_service.dart';
 import 'bep_sihirbaz_service.dart';
@@ -233,8 +236,7 @@ class BepOtomatikPlanService {
     int ders,
   ) async => (await tx.query(
     _tablo,
-    where:
-        'OkulId=? AND OgretmenProfilId=? AND OgrenciSinifKayitId=? AND DersId=? AND EgitimOgretimYili=?',
+    where: 'OkulId=? AND OgretmenProfilId=? AND OgrenciSinifKayitId=? AND DersId=? AND EgitimOgretimYili=?',
     whereArgs: [
       liste.baglam.okulId,
       liste.baglam.ogretmenProfilId,
@@ -284,43 +286,105 @@ class BepOtomatikPlanService {
         if (hedef != null && (kayit == null || !kayit.durum.duzenlenebilir)) {
           throw StateError('Onaylı/arşiv plan değiştirilemez.');
         }
-        final zaman = DateTime.now().toIso8601String();
-        final veri = <String, Object?>{
-          'IcerikJson': jsonEncode(t.icerik),
-          'Durum': t.durum.name,
-          'Surum': (kayit?.surum ?? 0) + 1,
-          'GuncellemeTarihi': zaman,
-        };
-        int id;
-        if (kayit != null) {
-          final adet = await tx.update(
-            _tablo,
-            veri,
-            where: 'PlanId=? AND Surum=?',
-            whereArgs: [kayit.id, kayit.surum],
-          );
-          if (adet != 1) throw StateError('Plan başka ekranda değişti.');
-          id = kayit.id;
-        } else {
-          id = await tx.insert(_tablo, {
-            ...veri,
-            'OkulId': liste.baglam.okulId,
-            'OgretmenProfilId': liste.baglam.ogretmenProfilId,
-            'OgrenciSinifKayitId': t.istek.ogrenci.kayitId,
-            'DersId': t.istek.dersId,
-            'EgitimOgretimYili': liste.yil,
-            'Revizyon': (t.mevcut.firstOrNull?.revizyon ?? 0) + 1,
-            'OlusturmaTarihi': zaman,
-          });
-        }
         sonuc.add(
-          BepPlanKaydi(
-            (await tx.query(_tablo, where: 'PlanId=?', whereArgs: [id])).single,
+          await _yaz(
+            tx,
+            t.istek.ogrenci,
+            t.istek.dersId,
+            t.icerik,
+            t.mevcut,
+            kayit,
           ),
         );
       }
       return sonuc;
     });
+  }
+
+  /// Yıllık planı veya havuzu yeniden okumadan kayıtlı kopyayı düzenler.
+  Future<BepPlanKaydi> duzenlemeyiKaydet(
+    BepOgrenci ogrenci,
+    BepPlanDuzenleme degisiklik, {
+    required bool yeniRevizyon,
+  }) async {
+    final kaynak = degisiklik.kayit;
+    final icerik = degisiklik.onizle();
+    final db = await LocalDatabase.instance.database;
+    return db.transaction((tx) async {
+      await BepSihirbazService(liste, ogrenci).dogrula(tx);
+      if (kaynak.kayitId != ogrenci.kayitId ||
+          !liste.dersler.any(
+            (d) => d.sinifId == ogrenci.sinifId && d.dersId == kaynak.dersId,
+          )) {
+        throw StateError('Öğrenci veya ders değişti.');
+      }
+      final mevcut = await _kayitlar(tx, ogrenci.kayitId, kaynak.dersId);
+      final k = mevcut.where((r) => r.id == kaynak.id).singleOrNull;
+      if (k == null ||
+          k.surum != kaynak.surum ||
+          k.durum != kaynak.durum ||
+          k.revizyon != kaynak.revizyon ||
+          jsonEncode(k.icerik) != jsonEncode(kaynak.icerik)) {
+        throw StateError('Plan değişti. Kaydı yeniden açın.');
+      }
+      if (!yeniRevizyon && !k.durum.duzenlenebilir) {
+        throw StateError('Bu plan yalnız yeni revizyon olarak kaydedilebilir.');
+      }
+      return _yaz(
+        tx,
+        ogrenci,
+        k.dersId,
+        icerik,
+        mevcut,
+        yeniRevizyon ? null : k,
+      );
+    });
+  }
+
+  Future<BepPlanKaydi> _yaz(
+    DatabaseExecutor tx,
+    BepOgrenci ogrenci,
+    int dersId,
+    Map<String, dynamic> icerik,
+    List<BepPlanKaydi> mevcut,
+    BepPlanKaydi? kayit,
+  ) async {
+    final zaman = DateTime.now().toIso8601String();
+    final veri = <String, Object?>{
+      'IcerikJson': jsonEncode(icerik),
+      'Durum':
+          (bepPlanEksikleri(icerik).isEmpty
+                  ? BepPlanDurumu.taslak
+                  : BepPlanDurumu.eksik)
+              .name,
+      'Surum': (kayit?.surum ?? 0) + 1,
+      'GuncellemeTarihi': zaman,
+    };
+    int id;
+    if (kayit != null) {
+      final adet = await tx.update(
+        _tablo,
+        veri,
+        where: 'PlanId=? AND Surum=?',
+        whereArgs: [kayit.id, kayit.surum],
+      );
+      if (adet != 1) throw StateError('Plan başka ekranda değişti.');
+      id = kayit.id;
+    } else {
+      id = await tx.insert(_tablo, {
+        ...veri,
+        'OkulId': liste.baglam.okulId,
+        'OgretmenProfilId': liste.baglam.ogretmenProfilId,
+        'OgrenciSinifKayitId': ogrenci.kayitId,
+        'DersId': dersId,
+        'EgitimOgretimYili': liste.yil,
+        'Revizyon': (mevcut.firstOrNull?.revizyon ?? 0) + 1,
+        'OlusturmaTarihi': zaman,
+      });
+    }
+    return BepPlanKaydi(
+      (await tx.query(_tablo, where: 'PlanId=?', whereArgs: [id])).single,
+    );
   }
 
   Future<void> durumDegistir(

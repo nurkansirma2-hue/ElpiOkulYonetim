@@ -44,3 +44,12 @@ Son güncelleme 17 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya de
 - Son hedefli CLI analizi 12 kaynak/test dosyasında temiz; git diff --check temiz. Uygulama ve kayıtlı plan önizlemesi arka plandan döndüğünde kapsam tekrar doğrulanır; değişen kapsamda öğrenci içeriği gizlenir.
 - Flutter MCP ve bağlı debug oturumu yoktu; CLI doğrulaması kullanıldı. Gerçek cihaz, canlı görsel/widget ağacı, Hot Reload, APK ve gerçek kullanıcı verisinde migration/geri yükleme yapılmadı. Sentetik geçici SQLite dosyasında 35→36 geçiş, doğrulanmış geri dönüş yedeği, yeniden açılış ve ZIP geri yükleme testleri geçti.
 - Ayrıntılı teslim, dosyalar ve algoritma: docs/05_Kalite/BEP_OTOMATIK_PLAN_TESLIM.md. Önceki tarihli “05 henüz uygulanmadı” notu bu kayıtla güncellenmiştir. Sonraki aşama 06 kapsamlı plan düzenleyici; Word/PDF ve arşiv yönetimi ayrıca yapılacak. 05 kapsamındaki bu teslim YAZ ile onaylandı; sonraki geliştirmeler için yeni kapsam/onay gerekir.
+
+## 17 Aralık 2026 — 06 Kapsamlı BEP Plan Düzenleyici
+
+- Cloud'da `f44e6fa` tabanında uygulandı. Kullanıcı 06. aşamanın commit ve push işlemini YAZ ile onayladı. Bu not aynı teslim kapsamındadır.
+- BEP Planları → ders satırı → Planı düzenle. Birden fazla kayıt varsa revizyon seçilir. Yalnız sihirbaz girdisi bulunan dersler sihirbazda açılır. Kayıtlı planı önizlerken de düzenlemeye geçilebilir.
+- Öğretmen performans ve plan bilgilerini, destek düzeyini, tarihleri, uzun ve kısa amaçları, ölçüt, yöntem, materyal ve değerlendirmeyi düzenleyebilir. Kaydetmeden önizleme ve değişikliklerden vazgeçme desteği var. Amaç ve materyal değiştiğinde ilgili doğrulama yenilenir.
+- SQLite 36 korundu. Kayıtlı plan kopyası kullanılır. Yıllık kaynak, havuz ve sihirbaz girdileri değiştirilmez. Kayıtta yetki, BEP ataması ve sürüm denetlenir. Onaylı ve arşivlenmiş kayıtlardan yalnız yeni revizyon oluşturulur. Eksik plan onaylanamaz. Öğretmen onayı ayrı adımdır.
+- Flutter 3.50.3 CLI ile geçici kopyada önce 45, sonra 54 BEP testi geçti. Altı Dart dosyasının analizinde hata veya uyarı yok. material.dart için dört kullanımdan kaldırma bildirimi var. Test kopyasında SDK uyumu için test_api 0.7.14 ve listen 1.0.1 kullanıldı. Projenin bağımlılık dosyaları değişmedi.
+- Flutter MCP ve bağlı debug cihazı yoktu. Canlı cihaz, Hot Reload ve APK kontrolü yapılmadı. Word/PDF ve arşiv yönetimi kapsam dışı kaldı.

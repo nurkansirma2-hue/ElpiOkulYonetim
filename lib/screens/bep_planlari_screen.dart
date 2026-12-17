@@ -1,4 +1,5 @@
 import 'bep_sihirbaz_screen.dart';
+
 import 'package:flutter/material.dart';
 
 import '../services/bep_planlari_service.dart';
@@ -128,12 +129,10 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
     if (mounted && !_gizli && kaydedildi == true) await _yukle(liste.yil);
   }
 
-  Future<void> _otomatik([BepSatir? satir]) async {
+  Future<void> _otomatik() async {
     final l = _liste;
     if (l == null || _gizli) return;
-    final secimler = satir == null
-        ? _secim
-        : {(satir.ogrenciId, satir.ders.sinifId, satir.ders.dersId)};
+    final secimler = {..._secim};
     if (secimler.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Öğrenci ve ders satırlarını seçin.')),
@@ -148,10 +147,6 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
           (o) => o.id == secim.$1 && o.sinifId == secim.$2 && o.bep,
         );
         final kayitlar = await servis.kayitlar(o, secim.$3);
-        if (satir != null && kayitlar.isEmpty) {
-          if (mounted) await _plan(satir);
-          return;
-        }
         istekler.add(
           kayitlar.isEmpty
               ? BepPlanIstegi(ogrenci: o, dersId: secim.$3)
@@ -175,58 +170,47 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
     }
   }
 
-  Future<void> _onizle(BepSatir r) async {
+  Future<void> _onizle(BepSatir r, {bool duzenle = false}) async {
     final l = _liste;
     if (l == null) return;
     try {
       final o = l.ogrenciler.firstWhere(
         (o) => o.id == r.ogrenciId && o.sinifId == r.ders.sinifId,
       );
-      final kayitlar = await BepOtomatikPlanService(
-        l,
-      ).kayitlar(o, r.ders.dersId);
+      final kayitlar = await BepOtomatikPlanService(l)
+          .kayitlar(o, r.ders.dersId);
       if (!mounted) return;
       if (kayitlar.isEmpty) {
         await _plan(r);
         return;
       }
-      for (final k in kayitlar) {
-        if (!mounted) return;
-        // Birden çok revizyon için kullanıcı açıkça bir kayıt seçer.
-        if (kayitlar.length > 1) {
-          final secim = await showDialog<BepPlanKaydi>(
-            context: context,
-            builder: (ctx) => SimpleDialog(
-              title: const Text('Plan revizyonları'),
-              children: [
-                for (final p in kayitlar)
-                  SimpleDialogOption(
-                    onPressed: () => Navigator.pop(ctx, p),
-                    child: Text('Revizyon ${p.revizyon} • ${p.durum.ad}'),
-                  ),
-              ],
-            ),
-          );
-          if (secim != null && mounted) {
-            await Navigator.push<void>(
-              context,
-              MaterialPageRoute(
-                builder: (_) =>
-                    BepKayitOnizlemeScreen(liste: l, ogrenci: o, kayit: secim),
+      final secim = kayitlar.length == 1
+          ? kayitlar.single
+          : await showDialog<BepPlanKaydi>(
+              context: context,
+              builder: (ctx) => SimpleDialog(
+                title: const Text('Plan revizyonları'),
+                children: [
+                  for (final p in kayitlar)
+                    SimpleDialogOption(
+                      onPressed: () => Navigator.pop(ctx, p),
+                      child: Text('Revizyon ${p.revizyon} • ${p.durum.ad}'),
+                    ),
+                ],
               ),
             );
-          }
-        } else {
-          await Navigator.push<void>(
-            context,
-            MaterialPageRoute(
-              builder: (_) =>
-                  BepKayitOnizlemeScreen(liste: l, ogrenci: o, kayit: k),
-            ),
-          );
-        }
-        break;
-      }
+      if (secim == null || !mounted || _gizli || l != _liste) return;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => BepKayitOnizlemeScreen(
+            liste: l,
+            ogrenci: o,
+            kayit: secim,
+            duzenle: duzenle,
+          ),
+        ),
+      );
       if (mounted) await _yukle(l.yil);
     } catch (_) {
       if (mounted) {
@@ -668,7 +652,7 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
         else ...[
           IconButton(
             tooltip: 'Planı düzenle',
-            onPressed: () => _otomatik(r),
+            onPressed: () => _onizle(r, duzenle: true),
             icon: const Icon(Icons.edit_outlined),
           ),
           IconButton(

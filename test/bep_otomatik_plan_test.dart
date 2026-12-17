@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
+
 import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,8 @@ import 'package:sqflite/sqflite.dart';
 import 'package:elpi_okul_yonetim/database/local_database.dart';
 import 'package:elpi_okul_yonetim/core/calisma_modu.dart';
 import 'package:elpi_okul_yonetim/models/bep_amac.dart';
+import 'package:elpi_okul_yonetim/models/bep_plan_duzenleme.dart';
+import 'package:elpi_okul_yonetim/screens/bep_planlari_screen.dart';
 import 'package:elpi_okul_yonetim/models/bep_otomatik_plan.dart';
 import 'package:elpi_okul_yonetim/screens/bep_otomatik_plan_screen.dart';
 import 'package:elpi_okul_yonetim/services/bep_amac_service.dart';
@@ -15,6 +18,7 @@ import 'package:elpi_okul_yonetim/services/bep_otomatik_plan_service.dart';
 import 'package:elpi_okul_yonetim/services/bep_planlari_service.dart';
 import 'package:elpi_okul_yonetim/services/bep_sihirbaz_service.dart';
 import 'package:elpi_okul_yonetim/services/bireysel_bakim_service.dart';
+
 import 'support/windows_memory_database.dart';
 
 void main() {
@@ -110,6 +114,256 @@ void main() {
         destek: destek ? {gain: BepDestek.kismi} : {},
         materyallerDogrulandi: true,
       );
+
+  Future<BepPlanKaydi> ornekPlan() async =>
+      (await s.kaydet(await s.hazirla([istek()]))).single;
+
+  test(
+    'Düzenleme kayıtlı kaynağı korur, havuzu veya sihirbazı değiştirmez',
+    () async {
+      final k = await ornekPlan();
+      final once = k.icerik;
+      await db.update('YillikPlanDetay', {'Kazanim': 'Yeni kaynak'});
+      await db.update('BepAmac', {'UzunAmac': 'Havuzda yeni amaç'});
+      final d = BepPlanDuzenleme(k);
+      expect(d.onizle(), once);
+      d.alanlar['performans'] = 'İki denemede başardı.';
+      d.alanlar['not'] = 'Tekrar gözlem yapılacak.';
+      final r = d.satirlar.single;
+      r.uzun = 'Şiirdeki temayı ayırt eder.';
+      r.baslangic = '2026-09-15';
+      r.bitis = '2026-09-30';
+      r.kisalar.first.alanlar['Olcut'] = 'Dört denemenin üçünde';
+      r.kisalar.add(
+        BepKisaDuzenleme({
+          'Metin': 'Temayı örneklendirir.',
+          'Olcut': 'İki örnek',
+          'Yontem': 'Model olma',
+          'Materyal': 'Kart',
+          'Degerlendirme': 'Gözlem',
+        }),
+      );
+      final onizleme = d.onizle();
+      expect((await s.kayitlar(istek().ogrenci, 1)).single.icerik, once);
+      final kayit = await s.duzenlemeyiKaydet(
+        istek().ogrenci,
+        d,
+        yeniRevizyon: false,
+      );
+      expect(kayit.icerik, onizleme);
+      expect(kayit.icerik['kaynakDetaylari'], once['kaynakDetaylari']);
+      expect(kayit.icerik['kazanimlar'][0]['kazanim'], gain);
+      expect(
+        kayit.icerik['kazanimlar'][0]['amac']['KisaAmaclar'],
+        hasLength(2),
+      );
+      expect(kayit.icerik['kazanimlar'][0]['amac']['AmacId'], isNull);
+      expect(kayit.surum, k.surum + 1);
+      expect(kayit.id, k.id);
+      expect(
+        (await db.query('BepAmac')).single['UzunAmac'],
+        'Havuzda yeni amaç',
+      );
+      expect(await db.query('BepPlanTaslak'), isEmpty);
+      expect(
+        BepPlanIstegi.kayittan(
+          istek().ogrenci,
+          kayit,
+        ).secimler.values.single.manuel!.kisalar,
+        hasLength(2),
+      );
+      await expectLater(
+        s.duzenlemeyiKaydet(istek().ogrenci, d, yeniRevizyon: false),
+        throwsStateError,
+      );
+    },
+  );
+
+  test('Onaylı planın içeriği yalnız yeni revizyona yazılır', () async {
+    final k = await ornekPlan(), o = istek().ogrenci;
+    await s.durumDegistir(o, k, BepPlanDurumu.onaylandi);
+    final onayli = (await s.kayitlar(o, 1)).single;
+    final d = BepPlanDuzenleme(onayli);
+    d.alanlar['performans'] = 'Yeni gözlem';
+    await expectLater(
+      s.duzenlemeyiKaydet(o, d, yeniRevizyon: false),
+      throwsStateError,
+    );
+    final yeni = await s.duzenlemeyiKaydet(o, d, yeniRevizyon: true);
+    expect(yeni.revizyon, 2);
+    expect(yeni.durum, BepPlanDurumu.taslak);
+    final liste = await s.kayitlar(o, 1);
+    expect(liste.last.icerik, k.icerik);
+    expect(liste.last.durum, BepPlanDurumu.onaylandi);
+    expect(liste.first.icerik['alanlar']['performans'], 'Yeni gözlem');
+  });
+
+  test('Geçersiz tarih ve eksik kısa amaç onaya engeldir', () async {
+    final k = await ornekPlan(), o = istek().ogrenci;
+    final d = BepPlanDuzenleme(k);
+    d.satirlar.single.bitis = '2026-09-01';
+    d.satirlar.single.kisalar.clear();
+    final yeni = await s.duzenlemeyiKaydet(o, d, yeniRevizyon: false);
+    expect(yeni.durum, BepPlanDurumu.eksik);
+    expect(bepPlanEksikleri(yeni.icerik), hasLength(2));
+    await expectLater(
+      s.durumDegistir(o, yeni, BepPlanDurumu.onaylandi),
+      throwsStateError,
+    );
+  });
+
+  test('Farklı öğrenciye veya kaldırılan atamaya düzenleme yazılmaz', () async {
+    final k = await ornekPlan();
+    final d = BepPlanDuzenleme(k);
+    await expectLater(
+      s.duzenlemeyiKaydet(istek(ogrenci: 2).ogrenci, d, yeniRevizyon: true),
+      throwsStateError,
+    );
+    await db.update('OgrenciSinifKayit', {'BepMi': 0});
+    await expectLater(
+      s.duzenlemeyiKaydet(istek().ogrenci, d, yeniRevizyon: false),
+      throwsStateError,
+    );
+    expect((await db.query('BepOlusturulanPlan')).single['Surum'], 1);
+  });
+
+  testWidgets('Ders satırından düzenleme, önizleme, kayıt ve vazgeçme', (
+    t,
+  ) async {
+    await ornekPlan();
+    await t.binding.setSurfaceSize(const Size(390, 840));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(const MaterialApp(home: BepPlanlariScreen()));
+    await t.pumpAndSettle();
+    Future<void> bas(Finder f) async {
+      await t.ensureVisible(f);
+      await t.pumpAndSettle();
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    await bas(find.byTooltip('Planı düzenle').first);
+    expect(find.text('BEP Plan Düzenleyici'), findsOneWidget);
+    await bas(find.text('Performans ve plan bilgileri'));
+    await t.enterText(find.byType(TextFormField).first, 'Yeni performans');
+    await t.pumpAndSettle();
+    await bas(find.text('Önizle'));
+    expect(find.textContaining('Yeni performans'), findsOneWidget);
+    expect(find.text('Öğretmen olarak onayla'), findsNothing);
+    await bas(find.text('Düzenlemeye dön'));
+    await bas(find.text('Taslağı kaydet'));
+    expect(
+      (await s.kayitlar(
+        istek().ogrenci,
+        1,
+      )).single.icerik['alanlar']['performans'],
+      'Yeni performans',
+    );
+    await bas(find.text('Planı düzenle'));
+    if (find.byType(TextFormField).evaluate().isEmpty) {
+      await bas(find.text('Performans ve plan bilgileri'));
+    }
+    await t.enterText(find.byType(TextFormField).first, 'Kaydedilmemeli');
+    await t.pumpAndSettle();
+    await bas(find.text('İptal'));
+    await bas(find.text('Vazgeç'));
+    expect(find.textContaining('Yeni performans'), findsOneWidget);
+    expect(find.textContaining('Kaydedilmemeli'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Dar koyu ekranda amaç ve materyal düzenleme onayları yeniler', (
+    t,
+  ) async {
+    final k = await ornekPlan();
+    await t.binding.setSurfaceSize(const Size(320, 760));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: BepKayitOnizlemeScreen(
+          liste: l,
+          ogrenci: istek().ogrenci,
+          kayit: k,
+          duzenle: true,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byType(ExpansionTile).last);
+    await t.pumpAndSettle();
+    final materyal = find.widgetWithText(TextFormField, 'Materyal').first;
+    await t.ensureVisible(materyal);
+    await t.enterText(materyal, 'Yeni materyal');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Taslağı kaydet'));
+    await t.pumpAndSettle();
+    final yeni = (await s.kayitlar(istek().ogrenci, 1)).single;
+    expect(yeni.icerik['materyallerDogrulandi'], false);
+    expect(yeni.icerik['kazanimlar'][0]['secimOnayi'], false);
+    expect(yeni.durum, BepPlanDurumu.eksik);
+    expect(t.takeException(), isNull);
+  });
+  test('Eksik kazanıma manuel amaç eklenir ve tekrar kaldırılabilir', () async {
+    final k = (await s.kaydet(await s.hazirla([istek(destek: false)]))).single;
+    final d = BepPlanDuzenleme(k);
+    final r = d.satirlar.single;
+    expect(r.amacVar, isFalse);
+    r.destek = BepDestek.kismi;
+    r.uzun = 'Metni yorumlar.';
+    r.kisalar.add(BepKisaDuzenleme(amac().kisalar.first.toMap()));
+    r.onay = true;
+    final o = istek().ogrenci;
+    final tamam = await s.duzenlemeyiKaydet(o, d, yeniRevizyon: false);
+    expect(tamam.durum, BepPlanDurumu.taslak);
+    final tekrar = BepPlanDuzenleme(tamam);
+    tekrar.satirlar.single.uzun = '';
+    tekrar.satirlar.single.kisalar.clear();
+    final eksik = await s.duzenlemeyiKaydet(o, tekrar, yeniRevizyon: true);
+    expect(eksik.icerik['kazanimlar'][0]['amac'], isNull);
+    expect(eksik.durum, BepPlanDurumu.eksik);
+    expect((await s.kayitlar(o, 1)).last.icerik, tamam.icerik);
+  });
+
+  test('Onay bekleyen plan düzenlenince yeniden taslak olur', () async {
+    final k = await ornekPlan(), o = istek().ogrenci;
+    await s.durumDegistir(o, k, BepPlanDurumu.onayBekliyor);
+    final bekleyen = (await s.kayitlar(o, 1)).single;
+    final d = BepPlanDuzenleme(bekleyen);
+    d.alanlar['not'] = 'Yeni açıklama';
+    final yeni = await s.duzenlemeyiKaydet(o, d, yeniRevizyon: false);
+    expect(yeni.durum, BepPlanDurumu.taslak);
+    await expectLater(
+      s.durumDegistir(o, bekleyen, BepPlanDurumu.onaylandi),
+      throwsStateError,
+    );
+  });
+
+  testWidgets('Onaylı plan yeni revizyonla düzenlenir ve eski kayıt açılabilir', (t) async {
+    final k = await ornekPlan(), o = istek().ogrenci;
+    await s.durumDegistir(o, k, BepPlanDurumu.onaylandi);
+    await t.binding.setSurfaceSize(const Size(420, 960));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(const MaterialApp(home: BepPlanlariScreen()));
+    await t.pumpAndSettle();
+    Future<void> bas(Finder f) async {
+      await t.ensureVisible(f);
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+    await bas(find.byTooltip('Planı önizle').first);
+    await bas(find.text('Yeni revizyon oluştur'));
+    expect(find.text('Taslağı kaydet'), findsNothing);
+    await bas(find.text('Yeni revizyon kaydet'));
+    expect(find.textContaining('Revizyon 2 • Taslak'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await bas(find.byTooltip('Planı önizle').first);
+    await bas(find.text('Revizyon 1 • Onaylandı'));
+    expect(find.text('Yeni revizyon oluştur'), findsOneWidget);
+    expect((await s.kayitlar(o, 1)).last.icerik, k.icerik);
+    expect(t.takeException(), isNull);
+  });
 
   test(
     'Kesin eşleşme, destek filtresi, tarihler ve deterministik üretim',

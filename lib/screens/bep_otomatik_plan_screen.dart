@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../models/bep_amac.dart';
+import '../models/bep_plan_duzenleme.dart';
+import 'bep_plan_duzenleyici.dart';
 import '../models/bep_otomatik_plan.dart';
 import '../services/bep_otomatik_plan_service.dart';
 import '../services/bep_planlari_service.dart';
@@ -583,7 +586,9 @@ class BepKayitOnizlemeScreen extends StatefulWidget {
     required this.liste,
     required this.ogrenci,
     required this.kayit,
+    this.duzenle = false,
   });
+  final bool duzenle;
   final BepListe liste;
   final BepOgrenci ogrenci;
   final BepPlanKaydi kayit;
@@ -593,6 +598,10 @@ class BepKayitOnizlemeScreen extends StatefulWidget {
 
 class _KayitState extends State<BepKayitOnizlemeScreen>
     with WidgetsBindingObserver {
+  BepPlanDuzenleme? taslak;
+  Map<String, dynamic>? onizleme;
+  bool degisti = false, yeniRevizyon = false, ilk = true;
+  int kontrolNo = 0;
   late BepPlanKaydi k = widget.kayit;
   bool bekle = false;
   bool onaySoruluyor = false;
@@ -615,6 +624,7 @@ class _KayitState extends State<BepKayitOnizlemeScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
+      kontrolNo++;
       setState(() => gizli = true);
     }
     if (state == AppLifecycleState.resumed && gizli) {
@@ -623,18 +633,28 @@ class _KayitState extends State<BepKayitOnizlemeScreen>
   }
 
   Future<void> kontrol() async {
+    final no = ++kontrolNo;
     try {
       final yeni = (await BepOtomatikPlanService(
         widget.liste,
       ).kayitlar(widget.ogrenci, k.dersId)).firstWhere((r) => r.id == k.id);
-      if (mounted) {
+      if (mounted && no == kontrolNo) {
+        if (taslak != null && taslak!.kayit.surum != yeni.surum) {
+          setState(() => hata = 'Plan değişti. Lütfen kaydı yeniden açın.');
+          return;
+        }
         setState(() {
           k = yeni;
+          if (ilk && widget.duzenle) {
+            baslat();
+          }
+          ilk = false;
+          hata = null;
           gizli = false;
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && no == kontrolNo) {
         setState(() => hata = 'Kapsam değişti. BEP listesini yeniden açın.');
       }
     }
@@ -642,6 +662,7 @@ class _KayitState extends State<BepKayitOnizlemeScreen>
 
   Future<void> durum(BepPlanDurumu d) async {
     if (bekle || gizli || onaySoruluyor) return;
+    final hedef = k;
     onaySoruluyor = true;
     final ok = await showDialog<bool>(
       context: context,
@@ -663,11 +684,11 @@ class _KayitState extends State<BepKayitOnizlemeScreen>
       ),
     );
     onaySoruluyor = false;
-    if (!mounted || ok != true) return;
+    if (!mounted || ok != true || gizli || hedef.surum != k.surum) return;
     setState(() => bekle = true);
     try {
       final s = BepOtomatikPlanService(widget.liste);
-      await s.durumDegistir(widget.ogrenci, k, d);
+      await s.durumDegistir(widget.ogrenci, hedef, d);
       final yeni = (await s.kayitlar(
         widget.ogrenci,
         k.dersId,
@@ -686,88 +707,256 @@ class _KayitState extends State<BepKayitOnizlemeScreen>
     }
   }
 
+  void baslat() {
+    taslak = BepPlanDuzenleme(k);
+    yeniRevizyon = !k.durum.duzenlenebilir;
+    degisti = false;
+    hata = null;
+    onizleme = null;
+  }
+
+  Future<void> vazgec() async {
+    if (bekle || onaySoruluyor) return;
+    if (onizleme != null) {
+      setState(() => onizleme = null);
+      return;
+    }
+    if (degisti) {
+      onaySoruluyor = true;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Değişiklikler kaydedilmedi'),
+          content: const Text(
+            'Yaptığınız değişikliklerden vazgeçmek istiyor musunuz?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Düzenlemeye dön'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Vazgeç'),
+            ),
+          ],
+        ),
+      );
+      onaySoruluyor = false;
+      if (!mounted || ok != true) return;
+    }
+    setState(() {
+      taslak = null;
+      hata = null;
+    });
+  }
+
+  void goster() {
+    try {
+      final p = taslak!.onizle();
+      setState(() {
+        onizleme = p;
+        hata = null;
+      });
+    } on StateError catch (e) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  Future<void> kaydet() async {
+    if (bekle || gizli || onaySoruluyor) return;
+    final t = taslak!;
+    setState(() => bekle = true);
+    try {
+      final yeni = await BepOtomatikPlanService(widget.liste)
+          .duzenlemeyiKaydet(widget.ogrenci, t, yeniRevizyon: yeniRevizyon);
+      if (!mounted) return;
+      setState(() {
+        k = yeni;
+        taslak = null;
+        onizleme = null;
+        hata = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Revizyon ${yeni.revizyon} kaydedildi.')),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e is StateError
+                  ? e.message
+                  : 'Plan kaydedilemedi. Değişiklikleriniz ekranda korunuyor.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => bekle = false);
+      }
+    }
+  }
+
+  Widget islemler(bool tam) {
+    final t = taslak;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 6,
+      children: [
+        if (t == null) ...[
+          OutlinedButton(
+            onPressed: bekle ? null : () => setState(baslat),
+            child: Text(
+              k.durum.duzenlenebilir
+                  ? 'Planı düzenle'
+                  : 'Yeni revizyon oluştur',
+            ),
+          ),
+          if (k.durum.duzenlenebilir && tam) ...[
+            if (k.durum != BepPlanDurumu.onayBekliyor)
+              TextButton(
+                onPressed: bekle
+                    ? null
+                    : () => durum(BepPlanDurumu.onayBekliyor),
+                child: const Text('Onaya gönder'),
+              ),
+            FilledButton(
+              onPressed: bekle ? null : () => durum(BepPlanDurumu.onaylandi),
+              child: const Text('Öğretmen olarak onayla'),
+            ),
+          ],
+        ] else ...[
+          TextButton(
+            onPressed: bekle ? null : vazgec,
+            child: Text(onizleme == null ? 'İptal' : 'Düzenlemeye dön'),
+          ),
+          if (onizleme == null)
+            OutlinedButton(
+              onPressed: bekle ? null : goster,
+              child: const Text('Önizle'),
+            ),
+          FilledButton(
+            onPressed: bekle || (!degisti && !yeniRevizyon) ? null : kaydet,
+            child: Text(
+              yeniRevizyon ? 'Yeni revizyon kaydet' : 'Taslağı kaydet',
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final p = k.icerik, eksik = bepPlanEksikleri(p);
-    return OrtakSayfa(
-      appBar: const ModulUstBar(
-        baslikOncelikli: true,
-        title: Text('BEP Planı Önizleme'),
-      ),
-      body: gizli
-          ? Center(child: Text(hata ?? 'Kapsam doğrulanıyor.'))
-          : ListView(
-              padding: const EdgeInsets.all(12),
-              children: [
-                if (bekle) const LinearProgressIndicator(),
-                if (hata != null) Text(hata!),
-                Text(
-                  'Revizyon ${k.revizyon} • ${k.durum.ad}',
-                  style: Theme.of(context).textTheme.titleLarge,
+    final form = taslak != null && onizleme == null;
+    final p = onizleme ?? k.icerik;
+    final eksik = bepPlanEksikleri(p);
+    return PopScope<void>(
+      canPop: !bekle && (taslak == null || gizli),
+      onPopInvokedWithResult: (pop, _) {
+        if (!pop && taslak != null) {
+          vazgec();
+        }
+      },
+      child: OrtakSayfa(
+        appBar: ModulUstBar(
+          baslikOncelikli: true,
+          title: Text(form ? 'BEP Plan Düzenleyici' : 'BEP Planı Önizleme'),
+        ),
+        body: gizli
+            ? Center(child: Text(hata ?? 'Kapsam doğrulanıyor.'))
+            : form
+            ? AbsorbPointer(
+                absorbing: bekle,
+                child: BepPlanDuzenleyici(
+                  plan: taslak!,
+                  degisti: () {
+                    if (!degisti) {
+                      setState(() => degisti = true);
+                    }
+                  },
                 ),
-                for (final key in [
-                  'okul',
-                  'mudur',
-                  'ogretmen',
-                  'yil',
-                  'ogrenci',
-                  'no',
-                  'sinif',
-                  'ders',
-                ])
-                  Text('$key: ${p[key]}'),
-                for (final e in (p['alanlar'] as Map).entries)
-                  Text('${bepAlanlar[e.key] ?? e.key}: ${e.value}'),
-                for (final r in p['kazanimlar'] as List)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(r['kazanim'] as String),
-                          Text(
-                            '${r['baslangic']} – ${r['bitis']} • ${r['destek']}',
-                          ),
-                          Text(
-                            (r['amac'] as Map?)?['UzunAmac']?.toString() ??
-                                'Amaç eksik',
-                          ),
-                          for (final a
-                              in ((r['amac'] as Map?)?['KisaAmaclar']
-                                      as List? ??
-                                  []))
+              )
+            : ListView(
+                key: ValueKey((k.id, onizleme != null)),
+                padding: const EdgeInsets.all(12),
+                children: [
+                  if (hata != null) Text(hata!),
+                  Text(
+                    onizleme == null
+                        ? 'Revizyon ${k.revizyon} • ${k.durum.ad}'
+                        : 'Kaydedilmemiş önizleme • ${eksik.length} eksik',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  if (onizleme != null && eksik.isNotEmpty)
+                    const Text(
+                      'Eksik plan kaydedilebilir. Onay için tüm eksikleri tamamlayın.',
+                    ),
+                  for (final e in const {
+                    'okul': 'Okul',
+                    'mudur': 'Okul müdürü',
+                    'ogretmen': 'Öğretmen',
+                    'yil': 'Eğitim yılı',
+                    'ogrenci': 'Öğrenci',
+                    'no': 'Okul numarası',
+                    'sinif': 'Sınıf / Şube',
+                    'ders': 'Ders',
+                  }.entries)
+                    Text('${e.value}: ${p[e.key]}'),
+                  for (final e in (p['alanlar'] as Map).entries)
+                    Text('${bepAlanlar[e.key] ?? e.key}: ${e.value}'),
+                  for (final r in p['kazanimlar'] as List)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(r['kazanim'] as String),
                             Text(
-                              '${a['Metin']}\nÖlçüt: ${a['Olcut']}\nYöntem: ${a['Yontem']}\nMateryal: ${a['Materyal']}\nDeğerlendirme: ${a['Degerlendirme']}',
+                              '${r['baslangic']} – ${r['bitis']} • ${BepDestek.values.byName(r['destek']).etiket}',
                             ),
-                        ],
+                            Text(
+                              (r['amac'] as Map?)?['UzunAmac']?.toString() ??
+                                  'Amaç eksik',
+                            ),
+                            for (final a
+                                in ((r['amac'] as Map?)?['KisaAmaclar']
+                                        as List? ??
+                                    []))
+                              Text(
+                                '${a['Metin']}\nÖlçüt: ${a['Olcut']}\nYöntem: ${a['Yontem']}\nMateryal: ${a['Materyal']}\nDeğerlendirme: ${a['Degerlendirme']}',
+                              ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                for (final e in eksik) Text(e),
-              ],
-            ),
-      bottomNavigationBar: !gizli && k.durum.duzenlenebilir && eksik.isEmpty
-          ? SafeArea(
-              child: Wrap(
-                alignment: WrapAlignment.center,
-                children: [
-                  TextButton(
-                    onPressed: bekle
-                        ? null
-                        : () => durum(BepPlanDurumu.onayBekliyor),
-                    child: const Text('Onaya gönder'),
-                  ),
-                  FilledButton(
-                    onPressed: bekle
-                        ? null
-                        : () => durum(BepPlanDurumu.onaylandi),
-                    child: const Text('Öğretmen olarak onayla'),
-                  ),
+                  for (final e in eksik) Text(e),
                 ],
               ),
-            )
-          : null,
+        bottomNavigationBar: gizli
+            ? null
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (bekle) const LinearProgressIndicator(),
+                  if (taslak != null && k.durum.duzenlenebilir)
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Yeni revizyon olarak kaydet'),
+                      value: yeniRevizyon,
+                      onChanged: bekle
+                          ? null
+                          : (v) => setState(() => yeniRevizyon = v == true),
+                    ),
+                  islemler(eksik.isEmpty),
+                ],
+              ),
+      ),
     );
   }
 }
