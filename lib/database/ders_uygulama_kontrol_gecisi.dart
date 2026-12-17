@@ -1,29 +1,16 @@
 import 'package:sqflite/sqflite.dart';
 
+import 'sqlite_gecis_yedegi.dart';
+
 /// Eski kayıtları değiştirmeden uygulamaya özel kontrol tablolarını hazırlar.
 /// V32 geçişi; kaynak tablolar arşiv olarak korunur.
 class DersUygulamaKontrolGecisi {
   /// SQLite tutarlı bir kopya üretir; doğrulanamayan yedekte yükseltme başlamaz.
-  static Future<void> yedekle(Database kaynak, String hedef,
-      {Future<Database> Function(String)? yedegiAc}) async {
-    await kaynak.execute('VACUUM INTO ?', [hedef]);
-    final yedek = await (yedegiAc?.call(hedef) ??
-        openDatabase(hedef, readOnly: true, singleInstance: false));
-    try {
-      if ((await yedek.rawQuery('PRAGMA integrity_check')).single.values.single != 'ok' ||
-          (await yedek.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
-        throw StateError('V32 geri dönüş yedeği doğrulanamadı.');
-      }
-      final tablolar = await kaynak.rawQuery("SELECT name FROM sqlite_master WHERE type='table'");
-      for (final tablo in tablolar) {
-        final ad = (tablo['name'] as String).replaceAll('"', '""');
-        if (Sqflite.firstIntValue(await kaynak.rawQuery('SELECT COUNT(*) FROM "$ad"')) !=
-            Sqflite.firstIntValue(await yedek.rawQuery('SELECT COUNT(*) FROM "$ad"'))) {
-          throw StateError('V32 yedek kayıt sayıları eşleşmiyor.');
-        }
-      }
-    } finally { await yedek.close(); }
-  }
+  static Future<void> yedekle(
+    Database kaynak,
+    String hedef, {
+    Future<Database> Function(String)? yedegiAc,
+  }) => SqliteGecisYedegi.olustur(kaynak, hedef, yedegiAc: yedegiAc);
 
   static const tablolar = ['OdevUygulamaKontrol', 'OdevUygulamaKontrolSonuc'];
   static Future<({int kontroller, int sonuclar, int eslesmeyenKontroller})>
