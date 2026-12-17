@@ -1228,6 +1228,14 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
       ? const SizedBox.expand()
       : MesajlasmaGorunumu(child: Builder(builder: _ekran));
 
+  String get _mesajBasligi => widget.eksikTelefonlariSor
+      ? 'Form paylaşımı • ${widget.ogrenciTelefonu ? 'Öğrenci' : 'Veli'}'
+      : 'Mesajlaşma';
+
+  bool _gecmisDar(BuildContext context) =>
+      MediaQuery.sizeOf(context).width <= 360 ||
+      MediaQuery.textScalerOf(context).scale(1) >= 1.4;
+
   Widget _ekran(BuildContext context) => PopScope(
     canPop: !_busy && !_gonderimBasliyor && (!_duzenlendi || _cikisOnaylandi),
     onPopInvokedWithResult: (didPop, _) async {
@@ -1261,13 +1269,13 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
           ? _gecmisOnayDugmesi()
           : null,
       appBar: ModulUstBar(
+        baslikOncelikli: true,
+        darBaslikMetni: _mesajBasligi,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              widget.eksikTelefonlariSor
-                  ? 'Form paylaşımı • ${widget.ogrenciTelefonu ? 'Öğrenci' : 'Veli'}'
-                  : 'Mesajlaşma',
+              _mesajBasligi,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -1400,7 +1408,7 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
                 child: Card(
                   margin: EdgeInsets.zero,
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: EdgeInsets.all(_gecmisDar(context) ? 8 : 12),
                     child: Row(
                       children: [
                         Icon(
@@ -1408,19 +1416,18 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
                           color: Theme.of(context).colorScheme.primary,
                         ),
                         const SizedBox(width: 12),
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
+                              const Text(
                                 'Gönderim Geçmişi',
                                 style: TextStyle(fontWeight: FontWeight.w700),
                               ),
-                              SizedBox(height: 4),
-                              Text(
-                                'Alıcıları, kanalları ve gönderim durumlarını '
-                                'mevcut kayıtlarınızdan inceleyin.',
-                              ),
+                              if (!_gecmisDar(context)) ...const [
+                                SizedBox(height: 4),
+                                Text('Alıcıları, kanalları ve gönderim durumlarını mevcut kayıtlarınızdan inceleyin.'),
+                              ],
                             ],
                           ),
                         ),

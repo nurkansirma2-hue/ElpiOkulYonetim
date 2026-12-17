@@ -97,6 +97,9 @@ class _BepArsivState extends State<BepArsivScreen> with WidgetsBindingObserver {
   String _ara(String s) =>
       s.trim().replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
 
+  String _tarihYaz(DateTime tarih) =>
+      '${tarih.day.toString().padLeft(2, '0')}.${tarih.month.toString().padLeft(2, '0')}.${tarih.year}';
+
   @override
   Widget build(BuildContext context) {
     final sorgu = _ara(_arama.text);
@@ -110,6 +113,7 @@ class _BepArsivState extends State<BepArsivScreen> with WidgetsBindingObserver {
     return OrtakSayfa(
       appBar: const ModulUstBar(
         title: Text('BEP Arşivi'),
+        darBaslikMetni: 'BEP Arşivi',
         baslikOncelikli: true,
       ),
       ustIslemler: _gizli
@@ -199,7 +203,7 @@ class _BepArsivState extends State<BepArsivScreen> with WidgetsBindingObserver {
                                     'Revizyon ${p.revizyon}',
                                     if (onceki != null) 'Önceki durum: $onceki',
                                     if (tarih != null)
-                                      'Arşiv: ${MaterialLocalizations.of(ctx).formatCompactDate(tarih)}',
+                                      'Arşiv: ${_tarihYaz(tarih)}',
                                   ].join('\n'),
                                 ),
                                 trailing: const Icon(Icons.chevron_right),

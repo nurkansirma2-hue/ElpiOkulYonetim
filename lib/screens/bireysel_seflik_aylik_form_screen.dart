@@ -1,4 +1,5 @@
 import '../widgets/modul_ust_bar.dart';
+import '../widgets/ortak_ui.dart';
 import 'package:flutter/material.dart';
 import '../services/bireysel_seflik_yillik_plan_service.dart';
 import '../services/seflik_aylik_disari_aktar_service.dart';
@@ -102,7 +103,7 @@ class _BireyselSeflikAylikFormScreenState
               color: _aktariliyor ? Theme.of(context).disabledColor
                 : Theme.of(context).colorScheme.primary),
             const SizedBox(height: 4),
-            Text(baslik, maxLines: 1, overflow: TextOverflow.ellipsis,
+            Text(baslik, maxLines: 2, overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 11)),
           ]),
@@ -127,8 +128,26 @@ class _BireyselSeflikAylikFormScreenState
       haftalar.update(anahtar, (s) => s + 1, ifAbsent: () => 1);
     }
 
-    return Scaffold(
-      appBar: const ModulUstBar(title: Text('Aylık Şeflik Çalışma Formu')),
+    final dar = MediaQuery.sizeOf(context).width < 365 ||
+        MediaQuery.textScalerOf(context).scale(1) >= 1.35;
+    final indir = [
+      _altIslem(Icons.picture_as_pdf_outlined, 'PDF indir',
+        () => _aktar('pdf', belgelerime: false)),
+      _altIslem(Icons.table_chart_outlined, 'Excel indir',
+        () => _aktar('xlsx', belgelerime: false)),
+    ];
+    final kaydet = [
+      _altIslem(Icons.folder_copy_outlined, 'PDF kaydet',
+        () => _aktar('pdf', belgelerime: true)),
+      _altIslem(Icons.create_new_folder_outlined, 'Excel kaydet',
+        () => _aktar('xlsx', belgelerime: true)),
+    ];
+    return OrtakSayfa(
+      appBar: const ModulUstBar(
+        title: Text('Aylık Şeflik Formu'),
+        baslikOncelikli: true,
+        darBaslikMetni: 'Aylık Şeflik Formu',
+      ),
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(
@@ -138,19 +157,15 @@ class _BireyselSeflikAylikFormScreenState
               color: Theme.of(context).colorScheme.outlineVariant)),
           ),
           padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-          child: Row(children: [
-            _altIslem(Icons.picture_as_pdf_outlined, 'PDF indir',
-              () => _aktar('pdf', belgelerime: false)),
-            _altIslem(Icons.table_chart_outlined, 'Excel indir',
-              () => _aktar('xlsx', belgelerime: false)),
-            _altIslem(Icons.folder_copy_outlined, 'PDF kaydet',
-              () => _aktar('pdf', belgelerime: true)),
-            _altIslem(Icons.create_new_folder_outlined, 'Excel kaydet',
-              () => _aktar('xlsx', belgelerime: true)),
-          ]),
+          child: dar
+              ? Column(mainAxisSize: MainAxisSize.min, children: [
+                  Row(children: indir),
+                  Row(children: kaydet),
+                ])
+              : Row(children: [...indir, ...kaydet]),
         ),
       ),
-      body: Column(children: [
+      body: ListView(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
           child: Card(
@@ -220,6 +235,7 @@ class _BireyselSeflikAylikFormScreenState
                   const SizedBox(height: 10),
                   DropdownButtonFormField<int>(
                     key: ValueKey('${_seciliAy.year}-${_seciliAy.month}'),
+                    isExpanded: true,
                     initialValue: _donemAylar.indexWhere((a) =>
                       a.year == _seciliAy.year && a.month == _seciliAy.month),
                     decoration: const InputDecoration(
@@ -228,7 +244,7 @@ class _BireyselSeflikAylikFormScreenState
                     items: [
                       for (var i = 0; i < _donemAylar.length; i++)
                         DropdownMenuItem(value: i,
-                          child: Text('${_aylar[_donemAylar[i].month]} ${_donemAylar[i].year}')),
+                          child: Text('${_aylar[_donemAylar[i].month]} ${_donemAylar[i].year}', maxLines: 1, overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (i) {
                       if (i != null) setState(() => _seciliAy = _donemAylar[i]);
@@ -240,8 +256,7 @@ class _BireyselSeflikAylikFormScreenState
           ),
         ),
         if (_aktariliyor) const LinearProgressIndicator(),
-        Expanded(child: ListView(children: [
-          Card(margin: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+        Card(margin: const EdgeInsets.fromLTRB(12, 4, 12, 16),
             child: Padding(padding: const EdgeInsets.all(16), child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -308,7 +323,6 @@ class _BireyselSeflikAylikFormScreenState
                 style: const TextStyle(fontSize: 12)),
             ],
           ))),
-        ])),
       ]),
     );
   }

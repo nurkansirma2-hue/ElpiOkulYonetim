@@ -580,7 +580,11 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
     return OrtakSayfa(
       appBar: widget.sekmeIcinde
           ? null
-          : const ModulUstBar(title: Text('Öğrencilerim')),
+          : const ModulUstBar(
+              title: Text('Raporlar'),
+              baslikOncelikli: true,
+              darBaslikMetni: 'Raporlar',
+            ),
       ustIslemler: widget.sekmeIcinde ? null : [_araclar(ustte: true)],
       body: SafeArea(
         top: false,
@@ -628,6 +632,44 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
     else { await _importAc(fotograf: secim == 'foto'); }
   }
 
+  Future<void> _ogrenciVeVeliIslemleri({
+    required bool ogrenciVar,
+    required bool silinebilir,
+  }) async {
+    final secim = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Öğrenci ve veli işlemleri'),
+        children: [
+          SimpleDialogOption(
+            onPressed: ogrenciVar ? () => Navigator.pop(ctx, 'ekle') : null,
+            child: const Text('Öğrenci Ekle'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, 'detay'),
+            child: const Text('Öğrenci Detayı / Düzenle'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, 'veli'),
+            child: const Text('Veli Bilgileri'),
+          ),
+          SimpleDialogOption(
+            onPressed: silinebilir ? () => Navigator.pop(ctx, 'sil') : null,
+            child: const Text('Öğrenciyi Sınıftan Çıkar'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || _bekle) return;
+    switch (secim) {
+      case 'ekle': await _ogrenciEkle();
+      case 'detay': _seciliDetay();
+      case 'veli': await _veliAc();
+      case 'sil': _ogrenciSil();
+      default: break;
+    }
+  }
+
   Widget _araclar({bool ustte = false}) {
     final renk = Theme.of(context).colorScheme;
     final ogrenciVar = _oturum != null && _oturum!.siniflar.isNotEmpty;
@@ -660,8 +702,11 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
                 await _veliAc();
               case 'aktar':
                 await _aktarimMenusu();
-              case 'ogrenci-aktar':
-                await _importAc();
+              case 'yonetim':
+                await _ogrenciVeVeliIslemleri(
+                  ogrenciVar: ogrenciVar,
+                  silinebilir: silinebilir,
+                );
               case 'sablon-kaydet':
                 if (_bolum == 1 && !_bekle) await _kaydet();
               case 'fotograf':
@@ -672,7 +717,20 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
                 _bolumSec(1);
             }
           },
-          itemBuilder: (_) => [
+          itemBuilder: (_) => ustte ? [
+            const PopupMenuItem(value: 'rapor', child: Text('Rapor tasarımı')),
+            const PopupMenuItem(value: 'disa', child: Text('Dışa Aktar / Yazdır')),
+            if (_bolum == 1)
+              const PopupMenuItem(value: 'sablon-kaydet', child: Text('Şablonu kaydet')),
+            const PopupMenuDivider(),
+            const PopupMenuItem(value: 'liste', child: Text('Öğrenci Listesi')),
+            const PopupMenuItem(value: 'kart', child: Text('Detay Kartları')),
+            const PopupMenuItem(value: 'sirala', child: Text('Okul No Sıralamasını Değiştir')),
+            const PopupMenuItem(value: 'yenile', child: Text('Yenile')),
+            const PopupMenuDivider(),
+            const PopupMenuItem(value: 'aktar', child: Text('İçe Aktar')),
+            const PopupMenuItem(value: 'yonetim', child: Text('Öğrenci ve veli işlemleri')),
+          ] : [
             const PopupMenuItem(value: 'liste', child: ListTile(
                 dense: true, leading: Icon(Icons.format_list_bulleted),
                 title: Text('Öğrenci Listesi'))),
@@ -706,12 +764,6 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
             const PopupMenuItem(value: 'aktar', child: ListTile(
                 dense: true, leading: Icon(Icons.table_view),
                 title: Text('İçe Aktar'))),
-            if (ustte) const PopupMenuItem(value: 'ogrenci-aktar', child: ListTile(
-                dense: true, leading: Icon(Icons.file_upload_outlined),
-                title: Text('Öğrenci Aktar'))),
-            if (ustte && _bolum == 1) const PopupMenuItem(value: 'sablon-kaydet', child: ListTile(
-                dense: true, leading: Icon(Icons.save_outlined),
-                title: Text('Şablonu kaydet'))),
             const PopupMenuItem(value: 'fotograf', child: ListTile(
                 dense: true, leading: Icon(Icons.add_photo_alternate_outlined),
                 title: Text('Fotoğraf Aktar'))),

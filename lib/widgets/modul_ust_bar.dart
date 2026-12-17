@@ -66,6 +66,7 @@ class ModulUstBar extends StatelessWidget implements PreferredSizeWidget {
     this.kompakt = false,
     this.toolbarHeight,
     this.baslikOncelikli = false,
+    this.darBaslikMetni,
   });
 
   final Widget? title, leading, flexibleSpace;
@@ -74,6 +75,7 @@ class ModulUstBar extends StatelessWidget implements PreferredSizeWidget {
   final bool automaticallyImplyLeading;
   final bool kompakt;
   final bool baslikOncelikli;
+  final String? darBaslikMetni;
   final double? toolbarHeight;
 
   @override
@@ -95,7 +97,8 @@ class ModulUstBar extends StatelessWidget implements PreferredSizeWidget {
       color: Colors.white,
       letterSpacing: 0,
     );
-    final baslikMetni = title is Text ? (title as Text).data ?? '' : '';
+    final baslikMetni =
+        darBaslikMetni ?? (title is Text ? (title as Text).data ?? '' : '');
     final baslikOlcusu = TextPainter(
       text: TextSpan(text: baslikMetni, style: baslikStili),
       textDirection: Directionality.of(context),
@@ -105,21 +108,29 @@ class ModulUstBar extends StatelessWidget implements PreferredSizeWidget {
         leading != null ||
         (automaticallyImplyLeading &&
             (Navigator.maybeOf(context)?.canPop() ?? false));
-    final bildirimMenuye =
-        baslikOncelikli &&
-        kompakt &&
-        baslikOlcusu.width >
-            MediaQuery.sizeOf(context).width - (geriVar ? 48 : 0) - 144 - 16;
+    final genislik = MediaQuery.sizeOf(context).width;
+    // Dar başlık pilotunda sayfaya özgü İşlemler her zaman üstte kalır.
+    // Başlık için yer gerektiğinde genel eylemler kaybolmaz, menüye taşınır.
+    final temelAlan = genislik - (geriVar ? 48 : 0) - 16;
+    final darPilotta = kompakt && darBaslikMetni != null;
+    final pilotaKalan = temelAlan - (actions?.length ?? 0) * 48;
+    final baslikGenisligi = baslikOlcusu.width;
+    baslikOlcusu.dispose();
+    final bildirimMenuye = darPilotta
+        ? baslikGenisligi > pilotaKalan - 144
+        : baslikOncelikli && kompakt && baslikGenisligi > temelAlan - 144;
+    final anaSayfaMenuye = darPilotta && baslikGenisligi > pilotaKalan - 96;
     final genelIslemler = <Widget>[
-      IconButton(
-        tooltip: 'Ana Sayfa',
-        color: Colors.white,
-        disabledColor: Colors.white54,
-        onPressed: baglanti == null
-            ? null
-            : () => moduldenAnaSayfayaDon(context),
-        icon: const Icon(Icons.home_rounded),
-      ),
+      if (!anaSayfaMenuye)
+        IconButton(
+          tooltip: 'Ana Sayfa',
+          color: Colors.white,
+          disabledColor: Colors.white54,
+          onPressed: baglanti == null
+              ? null
+              : () => moduldenAnaSayfayaDon(context),
+          icon: const Icon(Icons.home_rounded),
+        ),
       if (!bildirimMenuye)
         IconButton(
           tooltip: 'Bildirimler',
@@ -133,11 +144,16 @@ class ModulUstBar extends StatelessWidget implements PreferredSizeWidget {
         iconColor: Colors.white,
         enabled: baglanti != null,
         onSelected: (secim) async {
+          if (secim == 'ana-sayfa' && baglanti != null) {
+            await moduldenAnaSayfayaDon(context);
+          }
           if (secim == 'bildirimler') await baglanti?.bildirimler();
           if (secim == 'ayarlar') await baglanti?.ayarlar();
           if (secim == 'profil') await baglanti?.profil();
         },
         itemBuilder: (_) => [
+          if (anaSayfaMenuye)
+            const PopupMenuItem(value: 'ana-sayfa', child: Text('Ana Sayfa')),
           if (bildirimMenuye)
             const PopupMenuItem(
               value: 'bildirimler',
@@ -153,7 +169,7 @@ class ModulUstBar extends StatelessWidget implements PreferredSizeWidget {
           ? null
           : DefaultTextStyle.merge(
               style: baslikOncelikli ? baslikStili : null,
-              maxLines: 1,
+              maxLines: darPilotta ? 2 : 1,
               overflow: TextOverflow.ellipsis,
               child: title!,
             ),
