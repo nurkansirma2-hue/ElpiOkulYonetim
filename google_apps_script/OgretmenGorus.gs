@@ -84,18 +84,66 @@ function okulOgretmenGorusFormOlustur(istek) {
   }
 }
 
-/** Uygulamadaki ön izleme/onaydan sonra ayrıca çağrılır; mesaj göndermez. */
-function okulOgretmenGorusYayinla(requestId, beklenenFormId) {
+/** Drive'da elle seçilmiş, yayımlanmış görünüme özgü kullanıcı izinleri. */
+function ogDogrulanmisAlicilar_(formId) {
+  const result = Drive.Permissions.list(formId, {
+    includePermissionsForView: 'published',
+    supportsAllDrives: true,
+    pageSize: 100,
+    fields: 'nextPageToken,permissions(type,role,view,emailAddress,deleted)'
+  });
+  if (!result || result.nextPageToken || !Array.isArray(result.permissions)) {
+    throw new Error('Form erişimi eksiksiz doğrulanamadı.');
+  }
+  const mail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const alicilar = new Set();
+  for (const p of result.permissions) {
+    if (p.deleted === true) throw new Error('Form erişiminde belirsiz hesap var.');
+    if (p.type === 'user' && p.role === 'owner' && !p.view) continue;
+    if (p.view !== 'published' || p.role !== 'reader' || p.type !== 'user' ||
+        typeof p.emailAddress !== 'string' || !mail.test(p.emailAddress.trim())) {
+      throw new Error('Form erişimi yalnız tek tek seçilen hesaplarla kısıtlanmalıdır.');
+    }
+    alicilar.add(p.emailAddress.trim().toLowerCase());
+  }
+  if (!alicilar.size) throw new Error('Önce Google Form’da öğretmen hesaplarını ekleyin.');
+  return Array.from(alicilar).sort();
+}
+
+function okulOgretmenGorusErisimi(requestId, beklenenFormId) {
+  const kayit = ogKayit_(requestId, beklenenFormId);
+  return {protocol: 'okul-ogretmen-gorus/v1', requestId: requestId,
+    formId: kayit.formId, alicilar: ogDogrulanmisAlicilar_(kayit.formId)};
+}
+
+/** Erişim listesi önce kullanıcıya gösterilir ve yayın sınırında yeniden okunur. */
+function okulOgretmenGorusYayinla(requestId, beklenenFormId, onayliAlicilar) {
   const lock = LockService.getUserLock();
   lock.waitLock(10000);
   try {
     const kayit = ogKayit_(requestId, beklenenFormId);
+    const alicilar = ogDogrulanmisAlicilar_(kayit.formId);
+    if (!Array.isArray(onayliAlicilar) ||
+        JSON.stringify(onayliAlicilar.slice().sort()) !== JSON.stringify(alicilar)) {
+      throw new Error('Öğretmen erişim listesi onaydan sonra değişti veya onaylanmadı.');
+    }
     const form = FormApp.openById(kayit.formId);
     ogSinifGorusuZorunlu_(kayit, form);
+    const onceYayinda = form.isPublished();
+    const onceAcik = form.isAcceptingResponses();
     form.setPublishingSummary(false);
-    form.setPublished(true);
-    form.setAcceptingResponses(true);
-    return ogSonuc_(requestId, kayit, form);
+    try {
+      if (!onceYayinda) form.setPublished(true);
+      if (!onceAcik) form.setAcceptingResponses(true);
+      if (JSON.stringify(ogDogrulanmisAlicilar_(kayit.formId)) !== JSON.stringify(alicilar)) {
+        throw new Error('Yayımlama sırasında erişim listesi değişti.');
+      }
+    } catch (e) {
+      if (!onceYayinda) form.setPublished(false);
+      else if (!onceAcik) form.setAcceptingResponses(false);
+      throw e;
+    }
+    return Object.assign(ogSonuc_(requestId, kayit, form), {dogrulananAlicilar: alicilar});
   } finally {
     lock.releaseLock();
   }
