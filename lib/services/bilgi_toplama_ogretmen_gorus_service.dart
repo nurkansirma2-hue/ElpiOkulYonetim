@@ -92,7 +92,15 @@ class BilgiToplamaOgretmenGorusService {
       hassasOnay: hassasOnay,
     );
     final sabitIstek = Map<String, dynamic>.from(kayit['istek'] as Map);
-    final sonuc = await google.olustur(token, sabitIstek);
+    // Kısıtlı yanıtlayıcı erişimi hazır olmayan taslakta fotoğraf gönderilmez.
+    final googleIstegi = {
+      ...sabitIstek,
+      'ogrenciler': [
+        for (final o in sabitIstek['ogrenciler'] as List)
+          Map<String, dynamic>.from(o as Map)..remove('foto'),
+      ],
+    };
+    final sonuc = await google.olustur(token, googleIstegi);
     await _sonucKaydet(hesap, '${sabitIstek['requestId']}', sonuc);
     return sonuc;
   }
@@ -137,11 +145,23 @@ class BilgiToplamaOgretmenGorusService {
     return kayit;
   }
 
+  Future<List<String>> yayinaErisimiDogrula(
+    String token,
+    String hesap,
+    String requestId,
+    String formId,
+  ) async {
+    await _kontrol(yazma: true);
+    await _kaydiDogrula(requestId, formId, hesap: hesap);
+    return google.erisimiDogrula(token, requestId, formId);
+  }
+
   Future<Map<String, dynamic>> yayinaHazirla(
     String token,
     String hesap,
     String requestId,
     String formId,
+    List<String> onayliAlicilar,
   ) async {
     await _kontrol(yazma: true);
     await _kaydiDogrula(requestId, formId, hesap: hesap);
@@ -157,7 +177,12 @@ class BilgiToplamaOgretmenGorusService {
         (kayit['yonetim'] as Map?)?['arsiv'] == true) {
       throw StateError('Önce formun yanıt alımını açın.');
     }
-    final sonuc = await google.yayinla(token, requestId, formId);
+    final sonuc = await google.yayinla(
+      token,
+      requestId,
+      formId,
+      onayliAlicilar,
+    );
     // Adaptörün kontrolüne ek olarak mesajlaşma geçidinde de zorunlu doğrulama.
     if (sonuc['published'] != true || sonuc['acceptingResponses'] != true) {
       throw StateError('Form yayımlanmadı; mesajlaşma açılmadı.');
@@ -222,15 +247,18 @@ class BilgiToplamaOgretmenGorusService {
     String token,
     String requestId,
     String formId,
-    String islem,
-  ) async {
+    String islem, {
+    List<String> onayliAlicilar = const [],
+  }) async {
     await _kontrol(yazma: true);
     await _kaydiDogrula(requestId, formId);
     if (islem == 'Tamamla' || islem == 'Arşivle') {
       await yanitlar(token, requestId, formId);
     }
-    if (islem == 'Aç' || islem == 'Kapat') {
-      await google.yanitAliminiAyarla(token, formId, islem == 'Aç');
+    if (islem == 'Aç') {
+      await google.yayinla(token, requestId, formId, onayliAlicilar);
+    } else if (islem == 'Kapat') {
+      await google.yanitAliminiAyarla(token, formId, false);
     }
     await _kontrol(yazma: true);
     await kaynak.ogretmenGorusYonet(
