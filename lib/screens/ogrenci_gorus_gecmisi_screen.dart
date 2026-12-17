@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import '../services/ogretmen_gorus_rapor_service.dart';
 import '../services/bireysel_rehberlik_service.dart';
 import '../widgets/modul_ust_bar.dart';
+import '../widgets/ortak_ui.dart';
 
 class OgrenciGorusGecmisiScreen extends StatefulWidget {
   const OgrenciGorusGecmisiScreen({
@@ -295,8 +296,12 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
       for (final o in widget.ogrenciler)
         o['OgrenciId'] as int: "${o['OkulNo']} • ${o['Ad']} ${o['Soyad']}",
     };
-    return Scaffold(
-      appBar: ModulUstBar(kompakt: true, title: Text(_baslik)),
+    return OrtakSayfa(
+      appBar: ModulUstBar(
+        title: Text(_baslik),
+        baslikOncelikli: true,
+        darBaslikMetni: _baslik,
+      ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),

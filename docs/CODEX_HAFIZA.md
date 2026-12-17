@@ -65,3 +65,10 @@ Son güncelleme 17 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya de
 - BEP Planları → Arşiv. Eğitim yılına göre listelenir; öğrenci, okul numarası, ders veya sınıf aranabilir. Kayıtlı plan önizlemesinden seçili revizyon arşive kaldırılabilir veya geri alınabilir. Başka kayıt silinmez ya da değiştirilmez.
 - Arşiv öncesi durum ve plan içeriği korunur; geçerli öğretmen onayı arşivden dönünce korunur. Durumu bilinmeyen eski arşiv kaydına onay verilmez. Okul, öğretmen, ders, BEP ataması ve sürüm denetlenir. SQLite şeması ve bağımlılıklar değişmedi.
 - 64 BEP Flutter testi geçti; 320 px ekranda geri alma akışı dahil. Gerçek cihaz ve APK testi yapılmadı. Ayrıntılar: docs/05_Kalite/BEP_ARSIV_TESLIM.md.
+
+## 17 Aralık 2026 — Görsel denetim düzeltmeleri
+
+- Dar başlık pilotunda sayfaya özgü İşlemler üstte kalır. Alan yetmezse Bildirimler ve gerekirse Ana Sayfa mevcut genel menüye taşınır. BEP'te kopya plan/atama düğmeleri kaldırıldı; arşiv tarihi Türkçe gün.ay.yıl.
+- Raporlar başlığı girişle aynı; rapor işlemleri önde ve aktarım ile öğrenci/veli işleri ayrı. Gömülü Öğrenci İşlemleri davranışı korunur. Mesajlaşma Geçmişi açıklaması dar ekranda daha az yer kaplar.
+- Aylık Şeflik ve Öğrenci Görüş Geçmişi ortak sayfa kabına alındı. Aylık form kaydırılabilir, dar ekranda dört çıktı eylemi iki sıra. Veri şeması, gönderim, ihracat ve öğrenci gizlilik akışı değişmedi.
+- 24 hedefli test ve üç görsel örnek senaryosu geçti. Geniş kontrolde beş önceden mevcut rapor/liste testi aynı şekilde başarısız; ortak sayfa iskeleti artık geçiyor. Cihaz ve APK testi yapılmadı. Ayrıntılar: docs/05_Kalite/GORSEL_DUZELTMELER_17_ARALIK.md.

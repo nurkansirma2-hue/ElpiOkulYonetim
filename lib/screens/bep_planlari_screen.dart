@@ -322,6 +322,7 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
     appBar: const ModulUstBar(
       baslikOncelikli: true,
       title: Text('BEP Planları'),
+      darBaslikMetni: 'BEP Planları',
     ),
     ustIslemler: [
       PopupMenuButton<String>(
@@ -434,7 +435,7 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
       padding: EdgeInsets.all(kompakt ? 9 : 14),
       itemCount: 4 + (ogrenciler.isEmpty ? 1 : ogrenciler.length),
       itemBuilder: (ctx, i) {
-        if (i == 0) return _BepSekmeler(_ata, _plan, _arsivAc);
+        if (i == 0) return _BepSekmeler(_arsivAc);
         if (i == 1) return _filtreler(ctx, liste, kompakt);
         if (i == 2) {
           return Container(
@@ -793,8 +794,8 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
 }
 
 class _BepSekmeler extends StatelessWidget {
-  const _BepSekmeler(this.ata, this.plan, this.arsiv);
-  final VoidCallback ata, plan, arsiv;
+  const _BepSekmeler(this.arsiv);
+  final VoidCallback arsiv;
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context), c = t.colorScheme;
@@ -802,29 +803,19 @@ class _BepSekmeler extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 6),
       child: LayoutBuilder(
         builder: (context, limits) {
-          final dar =
-              limits.maxWidth < 330 * MediaQuery.textScalerOf(context).scale(1);
           return Wrap(
             runSpacing: 4,
             children: [
               for (final (ad, ikon) in const [
                 ('BEP Planları', Icons.description_outlined),
-                ('BEP Öğrenci Ata', Icons.people_outline),
-                ('Plan Oluştur', Icons.note_add_outlined),
                 ('Arşiv', Icons.inventory_2_outlined),
               ])
                 SizedBox(
-                  width: limits.maxWidth / (dar ? 2 : 4),
+                  width: limits.maxWidth / 2,
                   child: Semantics(
                     selected: ad == 'BEP Planları',
                     child: InkWell(
-                      onTap: ad == 'BEP Öğrenci Ata'
-                          ? ata
-                          : ad == 'Plan Oluştur'
-                          ? plan
-                          : ad == 'Arşiv'
-                          ? arsiv
-                          : null,
+                      onTap: ad == 'Arşiv' ? arsiv : null,
                       child: Container(
                         margin: const EdgeInsets.symmetric(horizontal: 1),
                         padding: const EdgeInsets.symmetric(

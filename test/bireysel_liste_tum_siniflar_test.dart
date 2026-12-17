@@ -196,6 +196,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> raporIceAktar(WidgetTester tester, String ad) async {
+    await raporIslemiSec(tester, 'İçe Aktar');
+    final oge = find.text(ad);
+    await tester.ensureVisible(oge);
+    await tester.tap(oge);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> sinifSec(WidgetTester tester, String ad) async {
     await tester.tap(sinifSecimi());
     await tester.pumpAndSettle();
@@ -576,6 +584,7 @@ void main() {
     final menu = find.descendant(
       of: find.byType(AppBar), matching: find.byTooltip('İşlemler'),
     );
+    expect(find.widgetWithText(AppBar, 'Raporlar'), findsOneWidget);
     expect(menu, findsOneWidget);
     expect(find.text('Öğrenci Aktar'), findsNothing);
     await raporIslemiSec(tester, 'Okul No Sıralamasını Değiştir');
@@ -857,7 +866,7 @@ void main() {
   testWidgets('Import dönüşü tüm sınıflar seçimini korur ve yeni öğrenciyi yükler',
       (tester) async {
     await ekraniAc(tester);
-    await raporIslemiSec(tester, 'Öğrenci Aktar');
+    await raporIceAktar(tester, 'Öğrenci Excel dosyası');
     await tester.pumpAndSettle();
     expect(find.byType(AdminImportScreen), findsOneWidget);
     await ogrenciEkle(30, '3', 'Cem', 2, soyad: 'Yeni');
@@ -889,7 +898,7 @@ void main() {
       (tester) async {
     await db.update('Ogrenci', {'Aktif': 0});
     await ekraniAc(tester);
-    await raporIslemiSec(tester, 'Fotoğraf Aktar');
+    await raporIceAktar(tester, 'Fotoğraf aktar');
     await tester.pumpAndSettle();
     expect(find.byType(AdminImportScreen), findsNothing);
     expect(find.text('Fotoğraf eklemek için önce Öğrenci Import ile öğrencileri yükleyin.'), findsOneWidget);
@@ -903,7 +912,7 @@ void main() {
     await ekraniAc(tester);
     await sinifSec(tester, '9-D');
     expect(find.text('0 öğrenci'), findsOneWidget);
-    await raporIslemiSec(tester, 'Fotoğraf Aktar');
+    await raporIceAktar(tester, 'Fotoğraf aktar');
     await tester.pumpAndSettle();
     final import = tester.widget<AdminImportScreen>(find.byType(AdminImportScreen));
     expect(import.bireyselFoto, isTrue);

@@ -25,6 +25,7 @@ Bu belge, yeni ve değiştirilen Flutter ekranlarının ortak tasarım kaynağı
 - Sağda mevcut işlevlere bağlı Ana Sayfa, Bildirim ve Daha Fazla (`⋮`) yer alır. Ana sayfanın kendisinde Ana Sayfa ikonu gösterilmez. Bildirim rozeti gerçek veriden gelir.
 - `⋮` yalnız uygulama genelindeki mevcut ayarlar, profil, görünüm ve benzeri işlemleri içerir.
 - Sayfaya özgü filtre, sıralama, yenileme, dışa aktarma, not hesaplama, öğrenci seçimi ve toplu işlemler, AppBar'da Ana Sayfa düğmesinin solundaki tek `tune` (İşlemler) simgesinin açtığı menüde sunulur. İşlemler simgesi yalnız ikon olarak gösterilir; tooltip/semantik etiketi “İşlemler” olur. Sıra: başlık → İşlemler → Ana Sayfa → Bildirimler → genel `⋮`. Sağdaki üç genel düğmenin görevi korunur; sayfaya özgü komutlar genel `⋮` menüsüne karıştırılmaz. İşlemi olmayan sayfada boş simge gösterilmez. Kaydet gibi ana eylemler alt alanda kalır. Geçiş yalnız kullanıcı tarafından istenen modüllere aşamalı uygulanır; bu kural tek başına bütün modülleri değiştirme yetkisi vermez.
+- Dar başlık pilotunda başlık, geri düğmesi ve sayfaya özgü İşlemler görünür kalır. Genişlik veya büyük yazı nedeniyle yer yetmezse önce Bildirimler, gerekirse Ana Sayfa genel `⋮` menüsüne taşınır; mevcut işlevleri ve geri dönüş koruması değişmez. Bu davranış yalnız dar başlık ölçüsü verilmiş ekranlarda uygulanır.
 - İçerik ve alt alan SafeArea ile korunur. Son liste öğesi sabit çubuğun altında kalmaz; ekranın kaydırma sahipliği açıkça belirlenir.
 
 ## 4. Sabit alt işlem çubuğu ve butonlar

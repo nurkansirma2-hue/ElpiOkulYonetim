@@ -368,7 +368,7 @@ void main() {
     },
   );
 
-  testWidgets('Üst, alt ve ders düğmeleri, ileri geri, taslak ve düzenleme', (
+  testWidgets('Tek ana plan düğmesi ve ders düğmesi, taslak ve düzenleme', (
     t,
   ) async {
     await hazirla();
@@ -389,7 +389,8 @@ void main() {
     }
 
     final ileri = find.text('İleri');
-    await bas(find.text('Plan Oluştur').first);
+    expect(find.text('Plan Oluştur'), findsOneWidget);
+    await bas(find.text('Plan Oluştur'));
     expect(find.textContaining('Adım 1/5'), findsOneWidget);
     await t.enterText(find.byType(TextField), '101');
     await t.pumpAndSettle();
@@ -400,7 +401,7 @@ void main() {
     expect(find.text('Yıllık plan yükle'), findsOneWidget);
     await bas(find.text('İptal'));
     await bas(find.byType(Checkbox).first);
-    await bas(find.text('Plan Oluştur').last);
+    await bas(find.text('Plan Oluştur'));
     await bas(ileri);
     expect(
       t.widget<CheckboxListTile>(find.byType(CheckboxListTile).first).value,
@@ -510,7 +511,7 @@ void main() {
   });
 
   for (final w in [320, 390, 680]) {
-    testWidgets('$w iki atama düğmesi, iptal, kaydet ve kaldır', (t) async {
+    testWidgets('$w tek atama düğmesi, iptal, kaydet ve kaldır', (t) async {
       await t.binding.setSurfaceSize(Size(w.toDouble(), 1000));
       addTearDown(() => t.binding.setSurfaceSize(null));
       await t.pumpWidget(
@@ -530,7 +531,8 @@ void main() {
       }
 
       expect(find.textContaining('0 BEP öğrencisi'), findsOneWidget);
-      await bas('BEP Öğrenci Ata');
+      expect(find.text('Öğrenci Ata'), findsOneWidget);
+      await bas('Öğrenci Ata');
       await bas('Tümünü seç');
       expect(find.textContaining('3 öğrenci seçili'), findsOneWidget);
       await bas('İptal');
@@ -547,7 +549,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('No: 101'), findsOneWidget);
-      await bas('BEP Öğrenci Ata');
+      expect(find.text('Öğrenci Ata'), findsOneWidget);
+      await bas('Öğrenci Ata');
       expect(
         t.widget<CheckboxListTile>(find.byKey(const ValueKey(1))).value,
         isTrue,

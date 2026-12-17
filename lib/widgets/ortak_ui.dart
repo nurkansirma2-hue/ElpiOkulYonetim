@@ -146,6 +146,7 @@ class OrtakSayfa extends StatelessWidget {
               ? ModulUstBar(
                   title: baslik.title,
                   baslikOncelikli: baslik.baslikOncelikli,
+                  darBaslikMetni: baslik.darBaslikMetni,
                   leading: baslik.leading,
                   centerTitle: baslik.centerTitle,
                   automaticallyImplyLeading: baslik.automaticallyImplyLeading,
