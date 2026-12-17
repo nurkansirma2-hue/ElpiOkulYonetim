@@ -282,8 +282,9 @@ class _BireyselYedeklemeScreenState extends State<BireyselYedeklemeScreen> {
                 ),
                 const SizedBox(height: 12),
                 const Text(
-                  'Yedek öğrenci bilgileri içerir; kendi hesabınızda veya güvenli bir klasörde saklayın. '
-                  '512 MB toplam içerik sınırı vardır.',
+                  'Bu ZIP şifrelenmez. Öğrenci bilgileri, fotoğraflar ve ekler içerebilir. '
+                  'Yalnız erişimi size ait bir hesap veya güvenli klasör seçin; '
+                  'paylaşımlı klasöre kaydetmeyin. 512 MB toplam içerik sınırı vardır.',
                 ),
                 const SizedBox(height: 24),
                 FilledButton.icon(
