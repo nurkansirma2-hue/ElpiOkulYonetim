@@ -398,6 +398,57 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
     return onay && mounted && !_gizli ? alicilar : null;
   }
 
+  Future<Set<String>?> _belirsizAlicilariSec(
+    List<MesajKisi> adaylar,
+  ) => showDialog<Set<String>>(
+    context: context,
+    builder: (c) {
+      final secim = <String>{};
+      return StatefulBuilder(
+        builder: (_, setSecim) => AlertDialog(
+          scrollable: true,
+          title: const Text('Aynı adlı öğretmenler'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Bu adlarla yanıt var ama yanıtlayan hesap doğrulanmadı. '
+                'Hatırlatmaya eklemek istediklerini seç.',
+              ),
+              for (final k in adaylar)
+                CheckboxListTile(
+                  value: secim.contains(k.kisiId),
+                  title: Text(k.ad),
+                  subtitle: Text(
+                    '${k.aciklama} • Tel. sonu '
+                    '${k.telefon.length < 4 ? 'belirtilmedi' : k.telefon.substring(k.telefon.length - 4)}',
+                  ),
+                  onChanged: (v) => setSecim(() {
+                    if (v == true) {
+                      secim.add(k.kisiId);
+                    } else {
+                      secim.remove(k.kisiId);
+                    }
+                  }),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('İptal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, secim),
+              child: const Text('Seçimle devam et'),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
   Future<void> _gonder({bool hatirlat = false}) => _is(() async {
     await _kapsam(yazma: true);
     final mb = await _mesaj.hazirla();
@@ -435,7 +486,11 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
     final hedefler = hatirlat
         ? kisiler.map((k) => k.kisiId).toSet()
         : Set<String>.of(_seciliOgretmenler);
-    Future<void> yanitlariYenile() async {
+    final onayliBelirsiz = <String>{};
+    var aliciSecimiIptal = false;
+    Set<(String, String, String)>? belirsizSecimAnlik;
+
+    Future<void> yanitlariYenile({bool ilk = false}) async {
       _asamaGoster('Yanıtlayan öğretmenler kontrol ediliyor…');
       final yanitlar = await _formlar.yanitlar(
         v.token,
@@ -449,21 +504,62 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
           _yanitOkundu = true;
         });
       }
-      hedefler.removeAll(
-        BilgiToplamaOgretmenGorusService.yanitlayanOgretmenIdleri(
-          kisiler,
-          yanitlar,
-        ),
+      final guncelKisiler = await _mesaj.aliciAdaylari(
+        mb,
+        tur: MesajKisiTuru.ogretmen,
+        sinifId: _durum!['SinifSubeId'] as int,
       );
+      final eskiKimlikler = {
+        for (final k in kisiler) k.kisiId: (k.ad, k.telefon),
+      };
+      final yeniKimlikler = {
+        for (final k in guncelKisiler) k.kisiId: (k.ad, k.telefon),
+      };
+      if (eskiKimlikler.length != yeniKimlikler.length ||
+          eskiKimlikler.entries.any((e) => yeniKimlikler[e.key] != e.value)) {
+        throw StateError(
+          'Öğretmen listesi değişti. Hatırlat ekranını yeniden açın.',
+        );
+      }
+      final eslesme = BilgiToplamaOgretmenGorusService.hatirlatmaEslesmesi(
+        guncelKisiler,
+        yanitlar,
+      );
+      hedefler.removeAll(eslesme.tekil);
+      final anlik = {
+        for (final y in yanitlar)
+          ('${y['responseId']}', '${y['tarih']}', '${y['ogretmen']}'),
+      };
+      if (!ilk &&
+          onayliBelirsiz.isNotEmpty &&
+          (belirsizSecimAnlik?.length != anlik.length ||
+              !anlik.containsAll(belirsizSecimAnlik ?? const {}))) {
+        throw StateError(
+          'Yanıtlar değişti. Aynı adlı öğretmenleri yeniden seçin.',
+        );
+      }
+      if (ilk && eslesme.belirsiz.isNotEmpty && mounted && !_gizli) {
+        final secim = await _belirsizAlicilariSec([
+          for (final k in guncelKisiler)
+            if (eslesme.belirsiz.contains(k.kisiId)) k,
+        ]);
+        if (secim == null) {
+          aliciSecimiIptal = true;
+          return;
+        }
+        onayliBelirsiz.addAll(secim);
+        belirsizSecimAnlik = anlik;
+      }
+      hedefler.removeAll(eslesme.belirsiz.difference(onayliBelirsiz));
     }
 
     if (hatirlat) {
-      await yanitlariYenile();
-      if (!mounted) return;
+      await yanitlariYenile(ilk: true);
+      if (!mounted || aliciSecimiIptal) return;
       if (hedefler.isEmpty) {
         setState(
           () => _bilgi =
-              'Tüm öğretmenler yanıtladı. Hatırlatma gönderilecek öğretmen yok.',
+              'Hatırlatma gönderilecek öğretmen yok. Formdaki adlar, yanıtlayan hesabı doğrulamaz.',
         );
         return;
       }
