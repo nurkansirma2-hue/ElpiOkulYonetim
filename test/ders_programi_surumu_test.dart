@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:elpi_okul_yonetim/database/ders_programi_surumu.dart';
+import 'support/windows_memory_database.dart';
 
 class ProgramDb implements DatabaseExecutor {
   final versions = <Map<String, Object?>>[];
@@ -56,4 +57,44 @@ void main() {
     expect(db.versions.first['BitisTarihi'], '2026-10-02');
     expect(db.versions[1]['BitisTarihi'], isNull);
   });
+  test('Kapsam hafta sonu ve geçmiş yılda korunur; günün dersleri değişmez', () async {
+    final db = WindowsMemoryDatabase();
+    addTearDown(db.close);
+    await db.execute('CREATE TABLE OgretmenProfil (OgretmenProfilId INTEGER PRIMARY KEY, EgitimOgretimYili TEXT, Aktif INTEGER)');
+    await db.execute("INSERT INTO OgretmenProfil VALUES (1, '2026-2027', 1)");
+    await db.execute('CREATE TABLE DersProgramiSurum (ProgramSurumId INTEGER PRIMARY KEY, OgretmenProfilId INTEGER, EgitimOgretimYili TEXT, BaslangicTarihi TEXT, BitisTarihi TEXT, Aktif INTEGER)');
+    await db.execute('CREATE TABLE DersProgrami (Id INTEGER PRIMARY KEY, ProgramSurumId INTEGER, OgretmenProfilId INTEGER, EgitimOgretimYili TEXT, Aktif INTEGER)');
+    for (final veri in [
+      [1, 1, '2026-2027', '2026-09-10', '2026-10-01', 1],
+      [2, 1, '2026-2027', '2026-10-05', null, 1],
+      [3, 1, '2025-2026', '2025-09-08', '2026-06-19', 1],
+      [4, 2, '2026-2027', '2026-10-02', null, 1],
+      [5, 1, '2026-2027', '2026-10-04', null, 0],
+      [6, 1, '2027-2028', '2027-09-06', null, 1],
+    ]) {
+      await db.execute('INSERT INTO DersProgramiSurum VALUES (?,?,?,?,?,?)', veri);
+      await db.execute('INSERT INTO DersProgrami VALUES (?,?,?,?,1)', [veri[0], veri[0], veri[1], veri[2]]);
+    }
+
+    Future<List<int>> kapsam(DateTime t, [String yil = '2026-2027']) async =>
+        (await db.rawQuery('SELECT Id FROM ${DersProgramiSurumu.kapsamSql(t)} dp '
+            'WHERE dp.OgretmenProfilId=? AND dp.EgitimOgretimYili=?', [1, yil]))
+          .map((r) => r['Id'] as int).toList();
+
+    for (final gun in [1, 2, 3, 4]) {
+      expect(await kapsam(DateTime(2026, 10, gun)), [1]);
+    }
+    expect(await kapsam(DateTime(2026, 10, 5)), [2]);
+    expect(await kapsam(DateTime(2026, 10, 3), '2025-2026'), [3]);
+    expect(await kapsam(DateTime(2026, 10, 3), '2027-2028'), isEmpty);
+    final takvimBos = await db.rawQuery(
+      'SELECT dp.Id FROM DersProgrami dp JOIN DersProgramiSurum ps '
+      'ON ps.ProgramSurumId=dp.ProgramSurumId WHERE dp.OgretmenProfilId=1 '
+      'AND dp.EgitimOgretimYili=? AND ps.Aktif=1 AND ps.BaslangicTarihi<=? '
+      'AND (ps.BitisTarihi IS NULL OR ps.BitisTarihi>=?)',
+      ['2026-2027', '2026-10-03', '2026-10-03'],
+    );
+    expect(takvimBos, isEmpty);
+  });
+
 }
