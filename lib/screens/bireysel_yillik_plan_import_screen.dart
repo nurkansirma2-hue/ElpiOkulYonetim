@@ -371,6 +371,7 @@ class _BireyselYillikPlanImportScreenState
     }
 
     ImportSecimi? onaylananSecim;
+    YillikPlanAktarimEslestirmesi? onaylananEslesme;
     try {
       setState(() {
         _seciliDosya = null;
@@ -423,17 +424,17 @@ class _BireyselYillikPlanImportScreenState
             baslangicDosyasi: ilkDosya,
             secimOnayi: (ortakContext, secim, ortakOzet) async {
               onaylananSecim = null;
-              final onay = await _secimiOnayla(
-                ortakContext, secim, ortakOzet, seciliDers, yil,
+              onaylananEslesme = await _secimiOnayla(
+                ortakContext, secim, ortakOzet, seciliDers, yil, profilId,
               );
-              if (onay) onaylananSecim = secim;
-              return onay;
+              if (onaylananEslesme != null) onaylananSecim = secim;
+              return onaylananEslesme != null;
             },
             secimiKaydet: (secim) {
               if (!identical(secim, onaylananSecim)) {
                 throw StateError('Seçim değişti. Kayıtları yeniden onaylayın.');
               }
-              return _secimiKaydet(secim, profil, seciliDers);
+              return _secimiKaydet(secim, profil, seciliDers, onaylananEslesme!);
             },
           ),
         ),
@@ -479,12 +480,13 @@ class _BireyselYillikPlanImportScreenState
     return List<String>.unmodifiable(hatalar);
   }
 
-  Future<bool> _secimiOnayla(
+  Future<YillikPlanAktarimEslestirmesi?> _secimiOnayla(
     BuildContext ortakContext,
     ImportSecimi secim,
     String ortakOzet,
     _DersSecenegi ders,
     String yil,
+    int profilId,
   ) async {
     final plan = YillikPlanImportTanimi.secimiUygula(secim);
     final hatalar = [
@@ -493,6 +495,22 @@ class _BireyselYillikPlanImportScreenState
       if (!plan.basarili && plan.hatalar.isEmpty)
         'Seçili planın çalışma takvimi hazırlanamadı.',
     ];
+    YillikPlanAktarimEslestirmesi? eslesme;
+    if (hatalar.isEmpty) {
+      try {
+        eslesme = await BireyselYillikPlanService.kayitEslestirmesiniOnizle(
+          dersId: ders.dersId,
+          sinifSeviyesi: ders.sinifSeviyesi,
+          ogretmenProfilId: profilId,
+          egitimOgretimYili: yil,
+          kayitlar: plan.kayitlar,
+        );
+      } on StateError catch (e) {
+        hatalar.add(e.message.toString());
+      }
+    }
+    if (!ortakContext.mounted) return null;
+    final guncellenecek = eslesme?.satirIdleri.whereType<int>().length ?? 0;
     final adFarkli = _dersAdiFarkli(ders, plan);
     var dersAdiKabulEdildi = false;
     final onay = await showDialog<bool>(
@@ -515,10 +533,10 @@ class _BireyselYillikPlanImportScreenState
               const SizedBox(height: 12),
               Text(ortakOzet),
               const SizedBox(height: 12),
-              const Text(
-                'Aynı hafta ve tarih aralığındaki önceki plan satırları '
-                'güncellenir. Seçilmeyen mevcut plan kayıtları korunur.',
-              ),
+              if (eslesme != null)
+                Text('${plan.kayitlar.length - guncellenecek} yeni satır, '
+                    '$guncellenecek mevcut satır güncellenecek. '
+                    'Seçilmeyen plan kayıtları korunur.'),
               for (final hata in hatalar)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -554,13 +572,14 @@ class _BireyselYillikPlanImportScreenState
         ),
       ),
     );
-    return onay == true;
+    return onay == true ? eslesme : null;
   }
 
   Future<ImportOzet> _secimiKaydet(
     ImportSecimi secim,
     Map<String, dynamic> profil,
     _DersSecenegi ders,
+    YillikPlanAktarimEslestirmesi eslesme,
   ) async {
     final plan = YillikPlanImportTanimi.secimiUygula(secim);
     if (_uygunlukHatalariniOlustur(seciliDers: ders, onIzleme: plan).isNotEmpty) {
@@ -572,37 +591,7 @@ class _BireyselYillikPlanImportScreenState
       throw StateError('Öğretmen profil bilgileri geçerli değil.');
     }
 
-    final db = await LocalDatabase.instance.database;
-    // Kayıt servisi aynı kapsamın ilk planını günceller.
-    final mevcutPlan = await db.query(
-      'YillikPlan',
-      columns: ['YillikPlanId'],
-      where: 'DersId = ? AND SinifSeviyesi = ? '
-          'AND OgretmenProfilId = ? AND EgitimOgretimYili = ?',
-      whereArgs: [ders.dersId, ders.sinifSeviyesi, profilId,
-        _egitimOgretimYiliniNormalizeEt(yil)],
-      orderBy: 'YillikPlanId ASC',
-      limit: 1,
-    );
-    final mevcutAnahtarlar = <(int?, String)>{};
-    if (mevcutPlan.isNotEmpty) {
-      final detaylar = await db.query(
-        'YillikPlanDetay',
-        columns: ['HaftaNo', 'TarihAraligi'],
-        where: 'YillikPlanId = ?',
-        whereArgs: [mevcutPlan.single['YillikPlanId']],
-      );
-      mevcutAnahtarlar.addAll(detaylar.map(
-        (satir) => (satir['HaftaNo'] as int?,
-          (satir['TarihAraligi'] ?? '').toString()),
-      ));
-    }
-    var guncellenen = 0;
-    for (final satir in plan.kayitlar) {
-      if (!mevcutAnahtarlar.add((satir.haftaNo, satir.tarihAraligi))) {
-        guncellenen++;
-      }
-    }
+    final guncellenen = eslesme.satirIdleri.whereType<int>().length;
     final kayitSayisi = await BireyselYillikPlanService.kaydet(
       dersId: ders.dersId,
       sinifSeviyesi: ders.sinifSeviyesi,
@@ -610,6 +599,7 @@ class _BireyselYillikPlanImportScreenState
       egitimOgretimYili: yil,
       onIzleme: plan,
       mevcutKayitlariKoru: true,
+      beklenenEslesme: eslesme,
     );
     var arsivMesaji = 'Kaynak dosya Ders Belgelerim’e eklendi.';
     try {
