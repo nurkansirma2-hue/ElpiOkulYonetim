@@ -234,6 +234,8 @@ class PerformansNotService {
     return db.insert('PerformansTanim', {...t, 'Id': null});
   }
 
+  static bool odevSecilebilir(OdevTanim odev) => !odev.dersUygulamalari;
+
   static Future<void> odevleriSec(
     BireyselListeOturumu o,
     PerformansVerisi p,
@@ -257,7 +259,7 @@ class PerformansNotService {
         if (!guncel.odevler.map((g) => g.odevId).toSet().containsAll(secilen)) {
           throw StateError('Ödevler bu performans kapsamına ait değil.');
         }
-        if (guncel.odevler.any((g) => g.dersUygulamalari && secilen.contains(g.odevId))) {
+        if (guncel.odevler.any((g) => !odevSecilebilir(g) && secilen.contains(g.odevId))) {
           throw StateError('Ders Uygulamaları için P1/P2 bağlantısı henüz açık değil.');
         }
         await db.delete(
