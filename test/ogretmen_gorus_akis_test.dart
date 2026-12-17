@@ -773,11 +773,13 @@ void main() {
     () async {
       await kaydet();
       final eski = [
-        for (final id in ['r1', 'r2'])
+        for (final id in ['r1', 'r2', 'r3', 'r4'])
           <String, dynamic>{
             'responseId': id,
             'ogretmen': 'Ders öğretmeni 1',
             'ders': 'Matematik',
+            'tarih': '2026-01-01T10:00:00.000Z',
+            'sinifGorusu': '',
             'ogrenciler': <String, String>{'1': 'Görüş'},
           },
       ];
@@ -793,52 +795,77 @@ void main() {
       final google = OgretmenGorusGoogleService(
         dagitim: 'test-deployment',
         client: MockClient((r) async {
-          if (r.url.host == 'script.googleapis.com') {
-            if (jsonDecode(r.body)['function'] ==
-                'okulYanitSilKurulumKontrol') {
-              return http.Response(
-                jsonEncode({
-                  'done': true,
-                  'response': {
-                    'result': {
-                      'protocol': 'okul-yanit-sil/v1',
-                      'ready': true,
-                      'implementation': 'exact-response-2026-11-19',
-                    },
-                  },
-                }),
-                200,
-              );
-            }
-            final rid = (jsonDecode(r.body)['parameters'] as List)[1];
-            if (rid == 'r2') return http.Response('{}', 403);
-            silinen.add(rid as String);
-            return http.Response(
+          expect(r.url.host, 'script.googleapis.com');
+          final args = jsonDecode(r.body) as Map;
+          final function = args['function'];
+          final params = args['parameters'] as List;
+          Map<String, dynamic> yanit(Map<String, dynamic> y) => {
+            'source': 'apps-script/v2',
+            'formId': 'form_1',
+            'responseId': y['responseId'],
+            'submittedTime': y['tarih'],
+            'answers': <Object?>[],
+          };
+          http.Response cevap(Map<String, dynamic> veri) => http.Response.bytes(
+            utf8.encode(
               jsonEncode({
                 'done': true,
-                'response': {
-                  'result': {
-                    'protocol': 'okul-yanit-sil/v1',
-                    'formId': 'form_1',
-                    'responseId': rid,
-                    'absent': true,
-                    'deleted': true,
-                  },
-                },
+                'response': {'result': veri},
               }),
-              200,
-            );
+            ),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+          final kalan = eski.where((y) => !silinen.contains(y['responseId']));
+          if (function == 'okulYanitlariOku') {
+            expect(params, ['form_1']);
+            final liste = kalan
+                .where((y) => y['responseId'] != 'r4')
+                .map(yanit)
+                .toList();
+            return cevap({
+              'protocol': 'okul-yanitlar/v2',
+              'implementation': 'native-response-2026-11-20',
+              'formId': 'form_1',
+              'complete': true,
+              'count': liste.length,
+              'responses': liste,
+            });
           }
-          if (r.url.path.contains('/responses/')) {
-            return http.Response(
-              jsonEncode({
-                'responseId': r.url.pathSegments.last,
-                'formId': 'form_1',
-              }),
-              silinen.contains(r.url.pathSegments.last) ? 404 : 200,
-            );
+          if (function == 'okulOgretmenGorusYanitlari') {
+            expect(params, ['a' * 32, 'form_1', 0]);
+            return cevap({
+              'protocol': 'okul-ogretmen-gorus/v1',
+              'requestId': 'a' * 32,
+              'formId': 'form_1',
+              'toplam': kalan.length,
+              'nextOffset': null,
+              'yanitlar': [
+                for (final y in kalan)
+                  if (y['responseId'] == 'r3')
+                    {...y, 'sinifGorusu': 'Düzenlendi'}
+                  else
+                    y,
+              ],
+            });
           }
-          return http.Response(jsonEncode({'formId': 'form_1'}), 200);
+          expect(function, 'okulYanitSil');
+          final rid = params[1];
+          expect(rid, anyOf('r1', 'r2'));
+          expect(
+            params[2],
+            yanit(eski.singleWhere((y) => y['responseId'] == rid)),
+          );
+          if (rid == 'r2') return http.Response('{}', 403);
+          silinen.add(rid as String);
+          return cevap({
+            'protocol': 'okul-yanit-sil/v2',
+            'implementation': 'native-response-2026-11-20',
+            'formId': 'form_1',
+            'responseId': rid,
+            'absent': true,
+            'deleted': true,
+          });
         }),
       );
       final f = BilgiToplamaOgretmenGorusService(
@@ -852,10 +879,17 @@ void main() {
       final hatalar = await f.yanitlariSil('test', 'a' * 32, 'form_1', {
         'r1',
         'r2',
+        'r3',
+        'r4',
       });
-      expect(hatalar, hasLength(1));
+      expect(hatalar, hasLength(3));
+      expect(silinen, {'r1'});
       final v = (await s.ogretmenGorusDurumu(b, 1, toplanti))['form'] as Map;
-      expect((v['yanitlar'] as List).map((y) => y['responseId']), ['r2']);
+      expect((v['yanitlar'] as List).map((y) => y['responseId']), [
+        'r2',
+        'r3',
+        'r4',
+      ]);
       await s.ogretmenGorusYonet(
         b,
         1,
@@ -866,7 +900,11 @@ void main() {
       );
       final tekrar =
           (await s.ogretmenGorusDurumu(b, 1, toplanti))['form'] as Map;
-      expect((tekrar['yanitlar'] as List).map((y) => y['responseId']), ['r2']);
+      expect((tekrar['yanitlar'] as List).map((y) => y['responseId']), [
+        'r2',
+        'r3',
+        'r4',
+      ]);
       expect(
         (await db.query('Ogrenci', where: 'OgrenciId=1')).single['AnneAdi'],
         'ÖZEL VELİ',

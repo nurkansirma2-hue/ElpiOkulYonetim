@@ -283,7 +283,19 @@ class BilgiToplamaOgretmenGorusService {
       }
       try {
         await _kontrol(yazma: true);
-        await google.yanitSil(token, formId, id);
+        await google.yanitSil(
+          token,
+          requestId,
+          formId,
+          Map<String, dynamic>.from(
+            eski.singleWhere((y) => y['responseId'] == id),
+          ),
+          devamEt: devamEt,
+          hedefKontrol: () async {
+            await _kontrol(yazma: true);
+            await _kaydiDogrula(requestId, formId);
+          },
+        );
         await _kontrol(yazma: true);
         await kaynak.ogretmenGorusYonet(
           baglam,
