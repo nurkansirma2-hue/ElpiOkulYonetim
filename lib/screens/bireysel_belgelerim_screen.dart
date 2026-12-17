@@ -165,7 +165,8 @@ class _BireyselBelgelerimScreenState extends State<BireyselBelgelerimScreen>
   }
 
   Future<void> _ekle() async {
-    if (_islem || _yukleniyor || _eskiArsiv || _arsivId == null) return;
+    if (_islem || _yukleniyor || _eskiArsiv || _arsivId == null ||
+        _secimModu || _copKutusu) return;
     _aramaBekleme?.cancel();
     setState(() {
       _islem = true;
@@ -173,6 +174,7 @@ class _BireyselBelgelerimScreenState extends State<BireyselBelgelerimScreen>
       _ilerleme = null;
       _islemMetni = 'Dosya seçiliyor...';
     });
+    BireyselBelge? acilacak;
     try {
       final secim = await FilePicker.platform.pickFiles(
         type: FileType.custom,
@@ -186,6 +188,7 @@ class _BireyselBelgelerimScreenState extends State<BireyselBelgelerimScreen>
         arsivId: _arsivId!,
         dosya: secim.files.single,
         klasorId: _klasorId,
+        coptekiTekrariGeriAl: false,
         ilerleme: (okunan, toplam) {
           final oran = okunan / toplam;
           if (mounted &&
@@ -199,31 +202,32 @@ class _BireyselBelgelerimScreenState extends State<BireyselBelgelerimScreen>
         },
       );
       if (!mounted) return;
-      if (!sonuc.zatenVar) {
+      if (sonuc.zatenVar) {
+        final belge = sonuc.belge;
+        if (await _mevcutBelgeyiSor(belge) && mounted) {
+          if (belge.silinmeTarihi != null) {
+            await _service.belgeyiDuzenle(belge, sil: false);
+            if (!mounted) return;
+            await _listeYukle();
+          }
+          acilacak = belge;
+        }
+      } else {
+        String? analizHatasi;
         try {
           setState(() => _islemMetni = 'Belge türü analiz ediliyor...');
           await _analizEt(sonuc.belge);
         } catch (e) {
-          if (mounted) {
-            setState(
-              () => _hata =
-                  'Belge eklendi; analiz tamamlanamadı.\nOrijinal hata: $e',
-            );
-          }
+          analizHatasi = 'Belge eklendi; analiz tamamlanamadı.\nOrijinal hata: $e';
         }
-      }
-      _arama.clear();
-      await _yenile();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              sonuc.zatenVar
-                  ? 'Bu dosya zaten kayıtlı: ${sonuc.belge.dosyaAdi}'
-                  : 'Belge eklendi: ${sonuc.belge.dosyaAdi}',
-            ),
-          ),
-        );
+        if (!mounted) return;
+        await _yenile();
+        if (mounted) {
+          if (analizHatasi != null) setState(() => _hata = analizHatasi);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Belge eklendi: ${sonuc.belge.dosyaAdi}')),
+          );
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -237,6 +241,45 @@ class _BireyselBelgelerimScreenState extends State<BireyselBelgelerimScreen>
         });
       }
     }
+    if (mounted && acilacak != null) await _ac(acilacak);
+  }
+
+  Future<bool> _mevcutBelgeyiSor(BireyselBelge belge) async {
+    var klasor = 'Ana klasör';
+    if (belge.klasorId != null) {
+      klasor = 'Bilinmeyen klasör';
+      for (final kayit in _klasorler) {
+        if (kayit.id == belge.klasorId) {
+          klasor = kayit.ad;
+          break;
+        }
+      }
+    }
+    final copte = belge.silinmeTarihi != null;
+    return await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(copte ? 'Aynı belge çöp kutusunda' : 'Aynı belge kayıtlı'),
+        content: SingleChildScrollView(
+          child: Text(
+            '${belge.dosyaAdi}\n'
+            'Eğitim yılı: ${belge.egitimOgretimYili}\n'
+            'Klasör: $klasor\n\n'
+            'Belge taşınmadı ve yeni kopya oluşturulmadı.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(copte ? 'Geri yükle ve aç' : 'Mevcut belgeyi aç'),
+          ),
+        ],
+      ),
+    ) ?? false;
   }
 
   Future<void> _ac(BireyselBelge belge, {bool harici = false}) async {
