@@ -161,6 +161,49 @@ void main() {
     },
   );
 
+  test('Belgelerim mevcut yıl ve klasörü bulur, çöpü otomatik geri almaz',
+      () async {
+    final arsiv = (await service.arsivleriGetir()).aktif;
+    await service.klasorKaydet(arsiv.id, 'Eski klasör');
+    await service.klasorKaydet(arsiv.id, 'Yeni klasör');
+    final klasorler = await service.klasorleriGetir(arsiv.id);
+    final eski = klasorler.singleWhere((k) => k.ad == 'Eski klasör');
+    final yeni = klasorler.singleWhere((k) => k.ad == 'Yeni klasör');
+    final ilk = (await service.ekle(
+      arsivId: arsiv.id,
+      dosya: kaynak('ders.txt', 'özgün'),
+      klasorId: eski.id,
+    )).belge;
+    await db.update('OgretmenProfil', {'EgitimOgretimYili': '2027/2028'});
+    await db.update('OkulProfil', {'EgitimYili': '2027/2028'});
+    Future<BelgeEklemeSonucu> sec(String icerik) => service.ekle(
+      arsivId: arsiv.id,
+      dosya: kaynak('ders.txt', icerik),
+      klasorId: yeni.id,
+      coptekiTekrariGeriAl: false,
+    );
+    final mevcut = await sec('özgün');
+    expect(mevcut.zatenVar, isTrue);
+    expect(mevcut.belge.id, ilk.id);
+    expect(mevcut.belge.klasorId, eski.id);
+    expect(mevcut.belge.egitimOgretimYili, '2026/2027');
+    expect(await db.query('BireyselBelge'), hasLength(1));
+    await service.belgeyiDuzenle(ilk, sil: true);
+    final copteki = await sec('özgün');
+    expect(copteki.zatenVar, isTrue);
+    expect(copteki.belge.silinmeTarihi, isNotNull);
+    expect(await service.listele(arsivId: arsiv.id), isEmpty);
+    expect((await service.listele(arsivId: arsiv.id, copKutusu: true)).single.id,
+        ilk.id);
+    final farkli = await sec('farklı içerik');
+    expect(farkli.zatenVar, isFalse);
+    expect(farkli.belge.klasorId, yeni.id);
+    expect(farkli.belge.egitimOgretimYili, '2027/2028');
+    await service.belgeyiDuzenle(copteki.belge, sil: false);
+    expect(await service.listele(arsivId: arsiv.id), hasLength(2));
+    expect(await db.query('BireyselBelge'), hasLength(2));
+  });
+
   test('Özet çakışması farklı içeriği tekrar saymaz', () async {
     final ilk = await ekle('bir.txt', 'AAAA');
     // Aday özeti eşitlenir; servis buna rağmen gerçek dosyaları karşılaştırmalı.
