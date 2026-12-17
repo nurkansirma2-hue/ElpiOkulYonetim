@@ -14,6 +14,42 @@ class PerformansNotScreen extends StatefulWidget {
   State<PerformansNotScreen> createState() => _PerformansState();
 }
 
+class PerformansOdevSecimSatiri extends StatelessWidget {
+  const PerformansOdevSecimSatiri({
+    super.key,
+    required this.odev,
+    required this.secili,
+    required this.onChanged,
+  });
+
+  final OdevTanim odev;
+  final bool secili;
+  final ValueChanged<bool?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final uygun = PerformansNotService.odevSecilebilir(odev);
+    final rubrik = odev.gorevTuru == OdevGorevTuru.proje ||
+        odev.gorevTuru == OdevGorevTuru.performans;
+    return CheckboxListTile(
+      value: uygun && secili,
+      title: Text(odev.baslik),
+      subtitle: Text([
+        odevTarihYaz(odev.baslangicTarihi),
+        if (odev.donem == null) 'Dönemi belirtilmemiş',
+        if (!odev.aktif) 'Pasif',
+        if (uygun) ...[
+          odev.gorevTuru.baslik,
+          'P1/P2 kaynağı: ödev kontrol puanları.',
+          if (rubrik) 'Rubrik puanı P1/P2’ye dahil değil.',
+        ] else
+          'Ders Uygulamaları P1/P2 için seçilemez.',
+      ].join(' • ')),
+      onChanged: uygun ? onChanged : null,
+    );
+  }
+}
+
 class _PerformansState extends State<PerformansNotScreen> {
   int? _sinif, _ders;
   late String _yil = widget.oturum.yil;
@@ -173,7 +209,11 @@ class _PerformansState extends State<PerformansNotScreen> {
   });
   Future<void> _odevSec(PerformansVerisi p) async {
     if (_busy || !await _vazgec() || !mounted) return;
-    final secilen = Set<int>.of(p.secilenler);
+    final secilen = {
+      for (final g in p.odevler)
+        if (PerformansNotService.odevSecilebilir(g) &&
+            p.secilenler.contains(g.odevId)) g.odevId,
+    };
     final onay = await odevDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -188,12 +228,9 @@ class _PerformansState extends State<PerformansNotScreen> {
                   if (p.odevler.isEmpty)
                     const Text('Bu ders/sınıf için ödev yok.'),
                   for (final g in p.odevler)
-                    CheckboxListTile(
-                      value: secilen.contains(g.odevId),
-                      title: Text(g.baslik),
-                      subtitle: Text(
-                        '${odevTarihYaz(g.baslangicTarihi)}${g.donem == null ? ' • Dönemi belirtilmemiş' : ''}${g.aktif ? '' : ' • Pasif'}',
-                      ),
+                    PerformansOdevSecimSatiri(
+                      odev: g,
+                      secili: secilen.contains(g.odevId),
                       onChanged: (v) => yenile(() {
                         if (v == true) {
                           secilen.add(g.odevId);
