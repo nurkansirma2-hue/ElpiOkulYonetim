@@ -126,10 +126,19 @@ class BireyselSeflikExcelImportService {
         dosyaYil.group(2) != eslesme.group(2)) {
       throw StateError('Excel eğitim öğretim yılı aktif profille eşleşmiyor.');
     }
+    final takvim = await BireyselSeflikYillikPlanService.calismaTakviminiGetir(
+      ogretmenProfilId: ogretmenProfilId,
+      egitimOgretimYili: egitimOgretimYili,
+    );
+    final excelGunleri = <DateTime, SeflikTakvimGunu>{};
     final faaliyetler = <SeflikYillikFaaliyet>[];
     final uyarilar = <String>[];
     final bilgiler = <String>[];
     final gorulen = <int>{};
+    if (takvim.bos) {
+      uyarilar.add('Çalışma takvimi bulunamadı. Onaydan önce bu eğitim yılının '
+          'çalışma takvimini yükleyin.');
+    }
     for (var i = 6; i < satirlar.length; i++) {
       final row = satirlar[i];
       final no = int.tryParse(_cell(row, 1).replaceAll('.0', ''));
@@ -143,6 +152,7 @@ class BireyselSeflikExcelImportService {
         continue;
       }
       final tatil = _norm(konu).contains('TATIL');
+      if (tatil) continue;
       var toplam = 0;
       for (var offset = 0; offset < 5; offset++) {
         final tarih = bas.add(Duration(days: offset));
@@ -152,7 +162,18 @@ class BireyselSeflikExcelImportService {
           egitimOgretimYili: egitimOgretimYili, tarih: tarih);
         final gunSaatleri = program.where(
           (s) => s.seflikMi && s.gunNo == tarih.weekday).toList();
-        if (tatil) continue;
+        if (gunSaatleri.isEmpty) continue;
+        final durum = takvim.gun(tarih);
+        final gun = '${tarih.day}.${tarih.month}.${tarih.year}';
+        if (!excelGunleri.containsKey(tarih)) {
+          if (durum == SeflikTakvimGunu.kapali) {
+            bilgiler.add('$gun: Takvimde kapalı, ${gunSaatleri.length} saat atlandı.');
+          } else if (durum == SeflikTakvimGunu.eksik && !takvim.bos) {
+            uyarilar.add('$gun: Çalışma takviminde gün tanımlı değil.');
+          }
+        }
+        excelGunleri[tarih] = durum;
+        if (durum != SeflikTakvimGunu.acik) continue;
         for (final saat in gunSaatleri) {
           toplam++;
           faaliyetler.add(SeflikYillikFaaliyet(
@@ -163,9 +184,9 @@ class BireyselSeflikExcelImportService {
           ));
         }
       }
-      if (!tatil && toplam != beklenenSaat) {
+      if (toplam != beklenenSaat) {
         bilgiler.add('$no. hafta: Excel $beklenenSaat saat, '
-            'ders programı $toplam saat. Plan ders programındaki $toplam saate uyarlandı.');
+            'çalışma takvimine uygun $toplam şeflik saati önizlemeye alındı.');
       }
     }
     if (gorulen.isEmpty) {
@@ -176,7 +197,8 @@ class BireyselSeflikExcelImportService {
       SeflikYillikPlanTaslagi(
         egitimOgretimYili: egitimOgretimYili,
         faaliyetler: List.unmodifiable(faaliyetler),
-        uyarilar: List.unmodifiable(uyarilar)),
+        uyarilar: List.unmodifiable(uyarilar),
+        excelGunleri: Map.unmodifiable(excelGunleri)),
       sayfalar.single.key, gorulen.length,
       List.unmodifiable(bilgiler));
   }
