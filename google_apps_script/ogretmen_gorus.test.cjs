@@ -7,6 +7,8 @@ const crypto = require('node:crypto');
 // Google hesabına veya ağa erişmez; FormApp sözleşmesini sınar.
 function ortam() {
   const props = new Map(), forms = new Map();
+  const ogretmen = {type:'user', role:'reader', view:'published', emailAddress:'ogretmen@example.test'};
+  let izinler = () => ({permissions:[{type:'user', role:'owner'}, ogretmen]});
   let count = 0, nextItem = 1, failImage = false, locked = false;
   class Item {
     constructor(type) { this.type = type; this.id = nextItem++; this.title = ''; }
@@ -36,7 +38,7 @@ function ortam() {
     setPublishingSummary(x) { this.summary = x; return this; }
     setCollectEmail(x) { this.collectEmail = x; return this; }
     setConfirmationMessage(x) { this.confirmation = x; return this; }
-    setPublished(x) { this.published = x; return this; }
+    setPublished(x) { this.published = x; if (!x) this.accepting = false; return this; }
     setAcceptingResponses(x) { this.accepting = x; return this; }
     add(type) { const i = new Item(type); this.items.push(i); return i; }
     addTextItem() { return this.add('TEXT'); }
@@ -45,6 +47,7 @@ function ortam() {
     addImageItem() { return this.add('IMAGE'); }
   }
   const api = vm.createContext({
+    Drive: {Permissions:{list(id, options) { assert.equal(options.includePermissionsForView, 'published'); return izinler(id); }}},
     FormApp: {
       create(title, published) { assert.equal(published, false); const f = new Form('form_' + ++count); forms.set(f.id, f); return f; },
       openById(id) { if (!forms.has(id)) throw Error('Form bulunamadı'); return forms.get(id); }
@@ -59,7 +62,7 @@ function ortam() {
     }
   });
   vm.runInContext(fs.readFileSync(__dirname + '/OgretmenGorus.gs','utf8'),api);
-  return {api, props, forms, count: () => count, fail: () => { failImage = true; }, locked: () => locked};
+  return {api, props, forms, izinleriAyarla: fn => { izinler = fn; }, count: () => count, fail: () => { failImage = true; }, locked: () => locked};
 }
 function istek() {
   return {requestId: '0123456789abcdef0123456789abcdef', kapsam: 'okul/1/2026/1/42',
@@ -134,14 +137,42 @@ test('geçersiz kimlik, tekrar öğrenci, boş ad ve uygunsuz fotoğraf form aç
 test('yayımlama yalnız tamamlanmış aynı formda çalışır; tekrar güvenlidir', () => {
   const o = ortam(), g = istek(), r = o.api.okulOgretmenGorusFormOlustur(g);
   assert.throws(() => o.api.okulOgretmenGorusYayinla(g.requestId,'baska_form'),/uyuşmuyor/);
-  const p = o.api.okulOgretmenGorusYayinla(g.requestId,r.formId);
+  const p = o.api.okulOgretmenGorusYayinla(g.requestId,r.formId,['ogretmen@example.test']);
   assert.equal(p.published,true); assert.equal(p.acceptingResponses,true);
-  assert.equal(o.api.okulOgretmenGorusYayinla(g.requestId,r.formId).formId,r.formId);
+  assert.equal(o.api.okulOgretmenGorusYayinla(g.requestId,r.formId,['ogretmen@example.test']).formId,r.formId);
   assert.equal(o.forms.get(r.formId).summary,false);
+});
+test('başka hesaplar ve eksik kanıt yayımlamayı engeller', () => {
+  const o = ortam(), g = istek(), r = o.api.okulOgretmenGorusFormOlustur(g);
+  const f = o.forms.get(r.formId), onayli = ['ogretmen@example.test'];
+  assert.equal(o.api.okulOgretmenGorusErisimi(g.requestId, r.formId).alicilar.join(','), onayli[0]);
+  for (const type of ['anyone', 'domain', 'group']) {
+    o.izinleriAyarla(() => ({permissions:[{type,role:'reader',view:'published'}]}));
+    assert.throws(() => o.api.okulOgretmenGorusYayinla(g.requestId,r.formId,onayli), /kısıtlanmalıdır/);
+    assert.equal(f.published, false);
+  }
+  o.izinleriAyarla(() => ({nextPageToken:'ikinci', permissions:[]}));
+  assert.throws(() => o.api.okulOgretmenGorusErisimi(g.requestId,r.formId), /eksiksiz/);
+  o.izinleriAyarla(() => ({permissions:[{type:'user',role:'reader',view:'published',emailAddress:'baska@example.test'}]}));
+  assert.throws(() => o.api.okulOgretmenGorusYayinla(g.requestId,r.formId,onayli), /değişti/);
+  assert.equal(f.published,false);
+  o.izinleriAyarla(() => { throw new Error('İzin yok'); });
+  assert.throws(() => o.api.okulOgretmenGorusYayinla(g.requestId,r.formId,onayli), /İzin yok/);
+  assert.equal(f.accepting,false);
+});
+test('yayın sırasında erişim genişlerse yeni yayın geri kapatılır', () => {
+  const o = ortam(), g = istek(), r = o.api.okulOgretmenGorusFormOlustur(g);
+  let n = 0;
+  o.izinleriAyarla(() => ({permissions: ++n === 1
+    ? [{type:'user',role:'reader',view:'published',emailAddress:'ogretmen@example.test'}]
+    : [{type:'anyone',role:'reader',view:'published'}]}));
+  assert.throws(() => o.api.okulOgretmenGorusYayinla(g.requestId,r.formId,['ogretmen@example.test']));
+  const f = o.forms.get(r.formId);
+  assert.equal(f.published,false); assert.equal(f.accepting,false);
 });
 test('farklı hesap veya silinmiş form için sessizce yenisi açılmaz', () => {
   const o = ortam(), g = istek(), r = o.api.okulOgretmenGorusFormOlustur(g);
-  const baska = ortam(); assert.throws(() => baska.api.okulOgretmenGorusYayinla(g.requestId,r.formId));
+  const baska = ortam(); assert.throws(() => baska.api.okulOgretmenGorusYayinla(g.requestId,r.formId,['ogretmen@example.test']));
   o.forms.delete(r.formId); assert.throws(() => o.api.okulOgretmenGorusFormOlustur(g),/bulunamadı/);
   assert.equal(o.count(),1);
 });
