@@ -671,7 +671,7 @@ void main() {
       expect(find.text('SIM Üzerinden Otomatik SMS Gönder'), findsNothing);
       await tap(tester, 'Daha sonra devam et');
       await tap(tester, 'Gönderim Geçmişi');
-      await tester.tap(find.byTooltip('Geçmiş işlemleri'));
+      await tester.tap(find.byTooltip('İşlemler'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       await tap(tester, 'Devam et: Mesaj deneme');
@@ -702,7 +702,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       izinli.add(3); // Çağıranın sonradan değiştirmesi kapsamı genişletmemeli.
-      expect(find.text('Gönderim Geçmişi'), findsNothing);
+      expect(find.text('Geçmiş'), findsNothing);
       expect(
         tester
             .widget<DropdownButton<int>>(find.byType(DropdownButton<int>))
@@ -710,7 +710,9 @@ void main() {
         hasLength(2),
       );
       await tap(tester, 'Görünenleri Seç');
-      await tester.tap(find.byTooltip('Yenile'));
+      await tester.tap(find.byTooltip('İşlemler'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Yenile'));
       await tester.pumpAndSettle();
       await tap(tester, 'Ön İzle ve Onayla');
       expect(
@@ -746,10 +748,12 @@ void main() {
         find.widgetWithText(FilledButton, 'Ön İzle ve Onayla'),
       );
       expect(button.onPressed, isNull);
-      await tester.tap(find.byTooltip('Yenile'));
+      await tester.tap(find.byTooltip('İşlemler'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Yenile'));
       await tester.pumpAndSettle();
       expect(await db.query('MesajKuyrugu'), isEmpty);
-      expect(find.text('Gönderim Geçmişi'), findsNothing);
+      expect(find.text('Geçmiş'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

@@ -138,7 +138,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 300));
     final checked = find.ancestor(
       of: f.last,
-      matching: find.byType(CheckedPopupMenuItem<int>),
+      matching: find.byType(CheckedPopupMenuItem<String>),
     );
     await t.tap(checked.evaluate().isNotEmpty ? checked.last : f.last);
     await t.pump(const Duration(milliseconds: 350));
@@ -256,13 +256,21 @@ void main() {
   }) async {
     await gecmisHazirla();
     await ac(t, width: width, yazi: yazi);
-    await tap(t, find.text('Gönderim Geçmişi'));
+    await tap(t, find.text('Geçmiş'));
   }
 
-  Future<void> sirala(WidgetTester t, String ad) async {
-    await tap(t, find.byTooltip('Sırala'));
-    await tap(t, find.text(ad));
+  Future<void> islem(WidgetTester t, String ad) async {
+    final menu = find.descendant(
+      of: find.byType(AppBar), matching: find.byTooltip('İşlemler'),
+    );
+    expect(menu, findsOneWidget);
+    await tap(t, menu);
+    await tap(t, find.descendant(
+      of: find.byWidgetPredicate((w) => w is PopupMenuItem<String>), matching: find.text(ad),
+    ).last);
   }
+
+  Future<void> sirala(WidgetTester t, String ad) => islem(t, ad);
 
   test('Türkçe arama ve sıralama ortak yardımcıları', () {
     expect(listeAramaMetni('IŞIK İĞDE ÇAĞLA'), 'isik igde cagla');
@@ -280,7 +288,7 @@ void main() {
       ]);
       expect(find.byTooltip('Yenile'), findsNothing);
       expect(find.byTooltip('Hazır mesaj ayarları'), findsNothing);
-      expect(find.byTooltip('Geçmiş işlemleri'), findsOneWidget);
+      expect(find.byTooltip('İşlemler'), findsOneWidget);
       expect(find.byType(OrtakIslemCubugu), findsOneWidget);
       await gorsel(t, 'gecmis-yeni');
       await sirala(t, 'Tarih: eskiden yeniye');
@@ -293,18 +301,18 @@ void main() {
       ]);
       await sirala(t, 'Öğrenci / alıcı adı (Z–A)');
       expect(basliklar(t).first, contains('Zeynep'));
-      await tap(t, find.text('Ara'));
+      await islem(t, 'Ara');
       await t.enterText(
         find.byKey(const ValueKey('gonderim-gecmisi-arama')),
         'CAGLA',
       );
       await t.pumpAndSettle();
       expect(basliklar(t).single, contains('Çağla'));
-      await tap(t, find.text('Ara'));
+      await islem(t, 'Aramayı kapat');
       expect(basliklar(t), hasLength(1));
       await tap(t, find.byKey(const ValueKey('gecmis-tumunu-sec')));
       expect(find.text('1 seçili'), findsOneWidget);
-      await tap(t, find.text('Ara'));
+      await islem(t, 'Ara');
       await tap(t, find.byTooltip('Aramayı temizle'));
       expect(basliklar(t), hasLength(3));
       expect(find.text('0 seçili'), findsOneWidget);
@@ -316,7 +324,7 @@ void main() {
     'kanal ve durum filtreleri görünür seçim ile onay kapsamını korur',
     (t) async {
       await gecmisAc(t);
-      await tap(t, find.text('Filtrele'));
+      await islem(t, 'Filtrele');
       await tap(t, find.byKey(const ValueKey('gecmis-kanal-null')));
       await tap(t, find.text('SMS').last);
       expect(basliklar(t).single, contains('Çağla'));
@@ -336,7 +344,7 @@ void main() {
       await tap(t, find.text('Onay bekliyor').last);
       expect(basliklar(t).single, contains('Ada'));
       await gorsel(t, 'gecmis-filtreler');
-      await tap(t, find.text('Filtrele'));
+      await islem(t, 'Filtreleri kapat');
       expect(basliklar(t), hasLength(1));
       await tap(t, find.byKey(const ValueKey('gecmis-tumunu-sec')));
       await tap(t, find.byKey(const ValueKey('gecmisi-onayla')));
@@ -352,7 +360,7 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 150)),
       );
       await t.pumpAndSettle();
-      await tap(t, find.text('Filtrele'));
+      await islem(t, 'Filtrele');
       await tap(t, find.text('Filtreleri temizle'));
       expect(find.text('3 kayıt'), findsOneWidget);
       expect(gonderim, 2);
@@ -363,17 +371,20 @@ void main() {
     t,
   ) async {
     await gecmisAc(t, width: 320, yazi: 1.7);
-    await tap(t, find.text('Ara'));
-    await tap(t, find.text('Filtrele'));
-    await gorsel(t, 'gecmis-dar-ekran');
-    expect(t.takeException(), isNull);
+    await islem(t, 'Ara');
     await t.enterText(
       find.byKey(const ValueKey('gonderim-gecmisi-arama')),
       'bulunmayan',
     );
     await t.pumpAndSettle();
-    await tap(t, find.text('Filtrele'));
+    await islem(t, 'Filtrele');
+    await gorsel(t, 'gecmis-dar-ekran');
+    await islem(t, 'Filtreleri kapat');
     expect(find.text('Gönderim kaydı bulunamadı.'), findsOneWidget);
+    t.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(t.view.resetViewInsets);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
     expect(
       t
           .widget<TextButton>(find.byKey(const ValueKey('gecmis-tumunu-sec')))
@@ -386,7 +397,7 @@ void main() {
     'tarih aralığı başlangıç ve bitiş gününü kapsar, temizlenebilir',
     (t) async {
       await gecmisAc(t);
-      await tap(t, find.text('Filtrele'));
+      await islem(t, 'Filtrele');
       await tap(t, find.byKey(const ValueKey('gecmis-tarih')));
       await tap(t, find.byTooltip('Switch to input'));
       final alanlar = find.descendant(
@@ -416,9 +427,9 @@ void main() {
         ]),
       });
       await ac(t);
-      await tap(t, find.text('Gönderim Geçmişi'));
+      await tap(t, find.text('Geçmiş'));
       expect(find.byType(OrtakIslemCubugu), findsOneWidget);
-      await tap(t, find.text('Filtrele'));
+      await islem(t, 'Filtrele');
       await gorsel(t, 'gecmis-ui-filtreler');
       final scroll = find
           .descendant(
@@ -435,7 +446,7 @@ void main() {
       position.jumpTo(position.maxScrollExtent);
       await t.pumpAndSettle();
       await gorsel(t, 'gecmis-ui-liste');
-      final footer = t.getTopLeft(find.byType(OrtakListeAracCubugu<int>)).dy;
+      final footer = t.getTopLeft(find.byType(OrtakIslemCubugu)).dy;
       final last = t.getBottomRight(find.byType(MesajGecmisKarti).last).dy;
       expect(last, lessThanOrEqualTo(footer));
       expect(t.takeException(), isNull);
@@ -448,8 +459,8 @@ void main() {
     ) async {
       await gecmisHazirla();
       await ac(t, width: width, brightness: Brightness.dark);
-      await tap(t, find.text('Gönderim Geçmişi'));
-      await tap(t, find.text('Filtrele'));
+      await tap(t, find.text('Geçmiş'));
+      await islem(t, 'Filtrele');
       expect(find.byType(OrtakIslemCubugu), findsOneWidget);
       expect(t.takeException(), isNull);
     });
@@ -464,14 +475,14 @@ void main() {
     final q = await service.kisilerleKuyrukOlustur(b,
       MesajKisiOnIzleme([kisi]), 'Dış modülün toplu mesajı', kaynakModul:'DigerModul');
     await ac(t);
-    await tap(t, find.text('Gönderim Geçmişi'));
+    await tap(t, find.text('Geçmiş'));
     expect(find.text('3 kayıt'), findsOneWidget);
     expect(find.textContaining('Dış modülün'), findsNothing);
     await tap(t, find.byKey(const ValueKey('gecmis-tumunu-sec')));
     expect(find.text('3 seçili'), findsOneWidget);
     expect(await db.query('MesajTekliGecmis',where:'KaynakModul=?',whereArgs:['DigerModul']),hasLength(1));
     expect((await service.kuyrukGetir(b,q.id)).kaynakModul,'DigerModul');
-    await tap(t, find.byTooltip('Geçmiş işlemleri'));
+    await tap(t, find.byTooltip('İşlemler'));
     expect(find.textContaining('Devam et: Dış modülün'), findsNothing);
     expect(t.takeException(), isNull);
   });

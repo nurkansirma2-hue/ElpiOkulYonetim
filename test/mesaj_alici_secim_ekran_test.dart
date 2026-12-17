@@ -388,7 +388,8 @@ void main() {
       await ogrenci(t, '1', 'Öğrencinin kendisine');
       await mesaj(t, 'Korunacak taslak');
       await db.update('DersProgrami', {'Aktif': 0}, where: 'SinifSubeId=1');
-      await dokun(t, find.byTooltip('Yenile'));
+      await dokun(t, find.byTooltip('İşlemler'));
+      await dokun(t, find.text('Yenile'));
       expect(
         find.textContaining('1 alıcı güncel ders kapsamından'),
         findsOneWidget,
@@ -655,7 +656,8 @@ void main() {
     await dokun(t, find.text('WhatsApp ile gönder'));
     await t.pump(const Duration(seconds: 4));
     await t.pumpAndSettle();
-    await dokun(t, find.text('Gönderim Geçmişi'));
+    await dokun(t, find.text('Geçmiş'));
+    await dokun(t, find.byTooltip('İşlemler'));
     await dokun(t, find.text('Ara'));
     final arama = find.byKey(const ValueKey('gonderim-gecmisi-arama'));
     await t.enterText(arama, '001');
@@ -692,16 +694,22 @@ void main() {
       }
       await ac(t);
       expect(t.takeException(), isNull, reason: 'ilk ekran');
-      await dokun(t, find.text('Gönderim Geçmişi'));
+      await dokun(t, find.text('Geçmiş'));
       expect(t.takeException(), isNull, reason: 'geçmiş açılışı');
       expect(find.byIcon(Icons.play_circle_outline), findsNothing);
-      await dokun(t, find.byType(ListTile).first);
+      final satir = find.ancestor(
+        of: find.textContaining('Veli: Anne2'),
+        matching: find.byType(ListTile),
+      );
+      expect(satir, findsOneWidget);
+      await dokun(t, satir);
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text('1 seçili'), findsOneWidget);
       await dokun(t, find.byKey(const ValueKey('gecmis-tumunu-sec')));
       expect(find.text('2 seçili'), findsOneWidget);
       await dokun(t, find.byKey(const ValueKey('gecmis-tumunu-sec')));
       expect(find.text('0 seçili'), findsOneWidget);
+      await dokun(t, find.byTooltip('İşlemler'));
       await dokun(t, find.text('Ara'));
       await t.enterText(
         find.byKey(const ValueKey('gonderim-gecmisi-arama')),
@@ -762,7 +770,8 @@ void main() {
       // Güncel listeden çıkmış öğrencinin geçmişi filtrelerde korunmalı.
       await db.update('Ogrenci', {'Aktif': 0}, where: 'OgrenciId=1');
       await ac(t);
-      await dokun(t, find.text('Gönderim Geçmişi'));
+      await dokun(t, find.text('Geçmiş'));
+      await dokun(t, find.byTooltip('İşlemler'));
       await dokun(t, find.text('Filtrele'));
       expect(find.text('Tüm sınıflar'), findsOneWidget);
       expect(find.text('Tüm öğrenciler'), findsOneWidget);
@@ -816,9 +825,9 @@ void main() {
       final id = (await service.tekliGecmis(b)).single['KayitId'] as String;
       await service.gecmisiOnayla(b, kuyrukAlicilari: {}, tekliKayitlar: {id});
       await ac(t);
-      await dokun(t, find.text('Gönderim Geçmişi'));
+      await dokun(t, find.text('Geçmiş'));
       expect(find.byTooltip('Onayla'), findsOneWidget);
-      expect(find.byTooltip('Geçmiş işlemleri'), findsOneWidget);
+      expect(find.byTooltip('İşlemler'), findsOneWidget);
       expect(find.byIcon(Icons.check), findsWidgets);
       await dokun(t, find.byType(ListTile).first);
       expect(
@@ -827,10 +836,12 @@ void main() {
             .onPressed,
         isNull,
       );
-      await dokun(t, find.byTooltip('Geçmiş işlemleri'));
+      await dokun(t, find.byTooltip('İşlemler'));
       expect(
         t
-            .widget<PopupMenuItem<String>>(find.byKey(const ValueKey('gecmisi-sil')))
+            .widget<PopupMenuItem<String>>(
+              find.byKey(const ValueKey('gecmisi-sil')),
+            )
             .enabled,
         isTrue,
       );
@@ -838,7 +849,7 @@ void main() {
       expect(find.text('Seçili mesaj geçmişini sil'), findsOneWidget);
       await dokun(t, find.text('Vazgeç'));
       expect(await db.query('MesajTekliGecmis'), hasLength(1));
-      await dokun(t, find.byTooltip('Geçmiş işlemleri'));
+      await dokun(t, find.byTooltip('İşlemler'));
       await dokun(t, find.byKey(const ValueKey('gecmisi-sil')));
       await dokun(t, find.text('Sil'));
       expect(await db.query('MesajTekliGecmis'), isEmpty);
@@ -861,7 +872,7 @@ void main() {
     final kayit = (await db.query('MesajTekliGecmis')).single;
     expect(kayit['OgrenciId'], 1);
     expect(kayit['Durum'], 'Istendi');
-    await dokun(t, find.text('Gönderim Geçmişi'));
+    await dokun(t, find.text('Geçmiş'));
     expect(find.textContaining('SMS gönderim isteği iletildi'), findsWidgets);
     await dokun(t, find.byType(ListTile).first);
     expect(find.text('SMS ile devam et'), findsNothing);
@@ -938,7 +949,7 @@ void main() {
       await dokun(t, find.text('WhatsApp ile gönder'));
       expect(gonderim, 1);
       expect(find.byType(Dialog), findsOneWidget);
-      expect(find.text('Gönderim Geçmişi'), findsNothing);
+      expect(find.text('Geçmiş'), findsNothing);
       final b = await service.hazirla();
       expect((await service.kuyruklar(b)).single.onaylanan, 0);
       await dokun(t, find.text('Atla'));
@@ -1026,8 +1037,8 @@ void main() {
       await t.pumpWidget(const SizedBox.shrink());
       await ac(t);
       expect(gonderim, 3);
-      await dokun(t, find.text('Gönderim Geçmişi'));
-      await dokun(t, find.byTooltip('Geçmiş işlemleri'));
+      await dokun(t, find.text('Geçmiş'));
+      await dokun(t, find.byTooltip('İşlemler'));
       expect(gonderim, 3);
       await dokun(t, find.textContaining('Devam et: Toplu mesaj'));
       // Açılmış alıcı yeniden açılmaz veya gönderilmiş sayılmaz.
