@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:io';
-import 'package:file_picker/file_picker.dart';
+import 'package:open_file/open_file.dart';
+import 'package:path_provider/path_provider.dart';
 import '../services/ogretmen_gorus_rapor_service.dart';
 import '../services/bireysel_rehberlik_service.dart';
 import '../widgets/modul_ust_bar.dart';
@@ -122,6 +123,7 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
   }
 
   Future<void> _pdf(List<OgrenciGorusu> liste) async {
+    if (_aktariliyor || _kilitli || liste.isEmpty) return;
     final id = _id;
     final o = _sinif
         ? null
@@ -172,29 +174,32 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
         _sec(id);
         throw StateError('Görüşler değişti.');
       }
-      final path = await FilePicker.platform.saveFile(
-        dialogTitle: 'Görüş geçmişini kaydet',
-        fileName: _sinif ? 'Sinif_Gorus_Gecmisi.pdf' : 'Gorus_Gecmisi_$id.pdf',
-        type: FileType.custom,
-        allowedExtensions: ['pdf'],
-        bytes: bytes,
+      final dizin = await getTemporaryDirectory();
+      if (!mounted || _kilitli || id != _id) return;
+      final ad = _sinif ? 'Sinif_Gorus_Gecmisi' : 'Gorus_Gecmisi_$id';
+      final dosya = File(
+        '${dizin.path}/${ad}_${DateTime.now().microsecondsSinceEpoch}.pdf',
       );
-      if (path != null &&
-          (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
-        if (!mounted || _kilitli) return;
-        await File(path).writeAsBytes(bytes, flush: true);
-      }
-      if (path != null && mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('PDF kaydedildi.')));
+      await dosya.writeAsBytes(bytes, flush: true);
+      if (!mounted || _kilitli || id != _id) return;
+      final sonuc = await OpenFile.open(dosya.path, type: 'application/pdf');
+      if (mounted && !_kilitli && sonuc.type != ResultType.done) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              sonuc.type == ResultType.noAppToOpen
+                  ? 'PDF açmak için cihazınıza bir PDF görüntüleyici yükleyin.'
+                  : 'PDF varsayılan uygulamada açılamadı. Yeniden deneyin.',
+            ),
+          ),
+        );
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && !_kilitli) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'PDF kaydedilemedi. Görüşleri kontrol edip yeniden deneyin.',
+              'PDF oluşturulamadı veya açılamadı. Görüşleri kontrol edip yeniden deneyin.',
             ),
           ),
         );
@@ -282,7 +287,7 @@ class _GecmisState extends State<OgrenciGorusGecmisiScreen>
           icon: const Icon(Icons.filter_alt_off),
         ),
       IconButton(
-        tooltip: 'Filtrelenen görüşleri PDF kaydet',
+        tooltip: 'Filtrelenen görüşleri PDF aç',
         onPressed: _aktariliyor || liste.isEmpty ? null : () => _pdf(liste),
         icon: const Icon(Icons.picture_as_pdf_outlined),
       ),

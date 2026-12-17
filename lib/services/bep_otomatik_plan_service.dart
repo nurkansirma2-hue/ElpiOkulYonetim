@@ -153,22 +153,30 @@ class BepOtomatikPlanService {
               : eslesmeler
                     .where((e) => e.amac.id == secim!.amacId)
                     .singleOrNull;
-          final amac = secim?.manuel ?? secilen?.amac;
-          if (amac != null &&
-              (amac.dersId != i.dersId ||
-                  amac.seviye != s.seviye ||
-                  !amac.aktif ||
-                  amac.onay == BepAmacOnay.ornek)) {
+          final otomatik = secim?.manuel == null && secilen == null;
+          final amac =
+              secim?.manuel ??
+              secilen?.amac ??
+              _amacOner(
+                dersId: i.dersId,
+                ders: d.ders,
+                seviye: s.seviye ?? 0,
+                kazanim: k,
+                konu: konu,
+                kimlik: kimlik,
+                detay: t,
+              );
+          if (amac.dersId != i.dersId ||
+              amac.seviye != s.seviye ||
+              !amac.aktif ||
+              amac.onay == BepAmacOnay.ornek) {
             throw StateError('Amaç ders ve sınıf düzeyine uygun değil.');
           }
-          Map<String, Object?>? kopya;
-          if (amac != null && duzey != null) {
-            kopya = amac.anlikKopya();
-            kopya['KisaAmaclar'] = amac.kisalar
-                .where((a) => a.destek == duzey)
-                .map((a) => a.toMap())
-                .toList();
-          }
+          final kopya = amac.anlikKopya();
+          kopya['KisaAmaclar'] = amac.kisalar
+              .where((a) => duzey == null || a.destek == duzey)
+              .map((a) => a.toMap())
+              .toList();
           String tarih(String key, String? duzeltme) {
             final v = duzeltme ?? (t[key] ?? '').toString();
             return bepPlanTarihi(v) != null ? v : '';
@@ -183,6 +191,7 @@ class BepOtomatikPlanService {
             'baslangic': tarih('BaslangicTarihi', secim?.baslangic),
             'bitis': tarih('BitisTarihi', secim?.bitis),
             'amac': kopya,
+            'otomatikOneri': otomatik,
             'secimOnayi':
                 secim?.manuel == null && secilen?.kesin == true ||
                 secim?.onay == true,
@@ -228,6 +237,67 @@ class BepOtomatikPlanService {
       );
     }
     return sonuc;
+  }
+
+  /// Kaynak kazanımdan taslak önerir; öğrencinin başarısını veya desteğini tahmin etmez.
+  BepAmac _amacOner({
+    required int dersId,
+    required String ders,
+    required int seviye,
+    required String kazanim,
+    required String konu,
+    required String kimlik,
+    required Map<String, Object?> detay,
+  }) {
+    String alan(String key, String yedek) {
+      final v = detay[key]?.toString().trim() ?? '';
+      return v.isEmpty ? yedek : v;
+    }
+
+    final kaynak = BepAmacService.yillikOnerisi((
+      dersId: dersId,
+      ders: ders,
+      seviye: seviye,
+      konu: konu,
+      kazanim: kazanim,
+      kimlik: kimlik,
+      bilgi:
+          'Yıllık kazanımdan otomatik öneri; öğretmen değerlendirmesi bekliyor.',
+      yontem: alan(
+        'YontemTeknik',
+        'Model olma; basamaklandırma; rehberli uygulama',
+      ),
+      materyal: alan(
+        'AracGerec',
+        'Kazanıma ilişkin örnek görev ve işlem basamakları kontrol listesi',
+      ),
+      degerlendirme: alan(
+        'Degerlendirme',
+        'İşlem basamakları kontrol listesi ve uygulama ürünü inceleme',
+      ),
+    ));
+    return BepAmac(
+      dersId: dersId,
+      seviye: seviye,
+      konu: konu,
+      kazanim: kazanim,
+      kaynakTuru: 'yillik',
+      kaynakKimligi: kimlik,
+      kaynakBilgisi: kaynak.kaynakBilgisi,
+      uzunAmac: kaynak.uzunAmac,
+      kisalar: [
+        for (final k in kaynak.kisalar)
+          BepKisaAmac(
+            metin: k.metin,
+            destek: k.destek,
+            olcut:
+                'Öneri: İki ardışık uygulamada görev basamaklarını ${k.destek.ad.toLowerCase()} doğru tamamlar; verilen ipuçları ayrıca kaydedilir.',
+            yontem: k.yontem,
+            materyal: k.materyal,
+            degerlendirme: k.degerlendirme,
+          ),
+      ],
+    );
   }
 
   Future<List<BepPlanKaydi>> _kayitlar(

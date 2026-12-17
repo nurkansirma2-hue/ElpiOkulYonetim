@@ -46,9 +46,34 @@ class BepPlanDuzenleme {
       }
       final eski = r['amac'] as Map?;
       if (s.destek == BepDestek.bilinmiyor) {
+        // Otomatik önerinin üç destek seçeneği, gözlem yapılmadan da
+        // taslakta korunabilir. Öğrenci desteği veya amaç onayı varsayılmaz.
+        if (eski != null &&
+            !s.onay &&
+            eski['UzunAmac'] == s.uzun &&
+            jsonEncode([
+                  for (final a in eski['KisaAmaclar'] as List)
+                    {
+                      for (final key in BepKisaDuzenleme.etiketler.keys)
+                        key: a[key],
+                    },
+                ]) ==
+                jsonEncode(s.kisalar.map((k) => k.alanlar).toList())) {
+          continue;
+        }
         throw StateError('Amaç eklemeden önce destek düzeyini seçin.');
       }
-      final kisalar = [for (final k in s.kisalar) k.amac(s.destek)];
+      final alternatifSecimi =
+          r['otomatikOneri'] == true &&
+          ((kayit.icerik['kazanimlar'] as List)[i] as Map)['destek'] ==
+              'bilinmiyor';
+      final kisalar = [
+        for (final k in s.kisalar)
+          if (!alternatifSecimi ||
+              k.kaynakDestek == null ||
+              k.kaynakDestek == s.destek.name)
+            k.amac(s.destek),
+      ];
       if (eski != null &&
           eski['UzunAmac'] == s.uzun &&
           jsonEncode(eski['KisaAmaclar']) ==
@@ -107,7 +132,9 @@ class BepKazanimDuzenleme {
 
 class BepKisaDuzenleme {
   BepKisaDuzenleme([Map? veri])
-    : alanlar = {for (final k in etiketler.keys) k: veri?[k] as String? ?? ''};
+    : kaynakDestek = veri?['Destek'] as String?,
+      alanlar = {for (final k in etiketler.keys) k: veri?[k] as String? ?? ''};
+  final String? kaynakDestek;
   static const etiketler = {
     'Metin': 'Kısa dönemli amaç',
     'Olcut': 'Başarı ölçütü',

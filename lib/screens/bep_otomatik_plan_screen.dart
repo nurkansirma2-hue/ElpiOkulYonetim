@@ -268,12 +268,16 @@ class _PlanState extends State<BepOtomatikPlanScreen>
               style: Theme.of(context).textTheme.titleMedium,
             ),
             Text(
-              '${t.durum.ad} • ${rows.length} kazanım • $eslesen eşleşme / uzun amaç • $kisalar kısa amaç',
+              '${t.durum.ad} • ${rows.length} kazanım • $eslesen hazırlanan uzun amaç • $kisalar kısa amaç',
             ),
             Text(
               '${rows.length - eslesen} eşleşmeyen • ${rows.where((r) => r['destek'] == 'bilinmiyor').length} değerlendirilmemiş • ${t.eksikler.length} eksik',
             ),
             Text('${p['okul']} • ${p['ogretmen']} • ${p['yil']}'),
+            if (rows.any((r) => r['otomatikOneri'] == true))
+              const Text(
+                'Amaçlar yıllık kazanımlardan otomatik önerildi. Destek düzeyi bilinmeyen kazanımlarda üç alternatif hazırlanır; gözlemden sonra uygun düzey seçilir.',
+              ),
             if ((p['yillikPlanAdaylari'] as List).isNotEmpty)
               DropdownButtonFormField<int>(
                 key: ValueKey('yillik:$index:${p['yillikPlanId']}'),
@@ -414,6 +418,18 @@ class _PlanState extends State<BepOtomatikPlanScreen>
                     onPressed: () => manuel(index, r),
                     child: const Text('Manuel amaç oluştur'),
                   ),
+                  if (r['otomatikOneri'] == true)
+                    TextButton(
+                      onPressed:
+                          r['destek'] == 'bilinmiyor' || r['secimOnayi'] == true
+                          ? null
+                          : () => satirDuzelt(index, r, onay: true),
+                      child: Text(
+                        r['secimOnayi'] == true
+                            ? 'Öneri uygun bulundu'
+                            : 'Öneriyi uygun buldum',
+                      ),
+                    ),
                   for (final key in ['baslangic', 'bitis'])
                     TextButton(
                       onPressed: () async {

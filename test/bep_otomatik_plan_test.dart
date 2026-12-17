@@ -469,7 +469,8 @@ void main() {
     final k = (await s.kaydet(await s.hazirla([istek(destek: false)]))).single;
     final d = BepPlanDuzenleme(k);
     final r = d.satirlar.single;
-    expect(r.amacVar, isFalse);
+    expect(r.amacVar, isTrue);
+    r.kisalar.clear();
     r.destek = BepDestek.kismi;
     r.uzun = 'Metni yorumlar.';
     r.kisalar.add(BepKisaDuzenleme(amac().kisalar.first.toMap()));
@@ -567,12 +568,129 @@ void main() {
       expect(t.eksikler, isNotEmpty);
     },
   );
+  test(
+    'Boş havuzda 12 kazanım için amaçlar kendiliğinden üretilir; gözlem uydurulmaz',
+    () async {
+      await db.delete('BepKisaAmac');
+      await db.delete('BepAmac');
+      final gains = [
+        for (var n = 1; n <= 12; n++) 'Tasarımda $n. işlemi uygular.',
+      ];
+      await db.update('YillikPlanDetay', {
+        'Kazanim': gains.join('\n'),
+        'YontemTeknik': 'Gösterip yaptırma',
+        'AracGerec': 'Örnek tasarım',
+      });
+      final i = BepPlanIstegi(ogrenci: istek().ogrenci, dersId: 1);
+      final t = (await s.hazirla([i])).single;
+      final rows = (t.icerik['kazanimlar'] as List).cast<Map>();
+      expect(rows, hasLength(12));
+      for (final (n, r) in rows.indexed) {
+        expect(r['destek'], 'bilinmiyor');
+        expect(r['secimOnayi'], false);
+        expect(r['otomatikOneri'], true);
+        final a = r['amac'] as Map;
+        expect(a['UzunAmac'], gains[n]);
+        expect(a['AmacId'], isNull);
+        expect(a['Onay'], 'oneri');
+        final shorts = (a['KisaAmaclar'] as List).cast<Map>();
+        expect(shorts, hasLength(3));
+        expect(shorts.map((k) => k['Destek']).toSet(), {
+          'yogun',
+          'kismi',
+          'bagimsiz',
+        });
+        for (final k in shorts) {
+          expect(k['Olcut'], startsWith('Öneri:'));
+          expect(k['Yontem'], 'Gösterip yaptırma');
+          expect(k['Materyal'], 'Örnek tasarım');
+        }
+      }
+      expect(t.icerik['alanlar'], isEmpty);
+      expect(t.eksikler.any((e) => e.contains('amaç eşleşmesi')), false);
+      expect(
+        t.eksikler.where((e) => e.contains('henüz değerlendirilmedi')),
+        hasLength(1),
+      );
+      expect((await s.hazirla([i])).single.icerik, t.icerik);
+      final k = (await s.kaydet([t])).single;
+      expect(k.durum, BepPlanDurumu.eksik);
+      await expectLater(
+        s.durumDegistir(i.ogrenci, k, BepPlanDurumu.onaylandi),
+        throwsStateError,
+      );
+      final d = BepPlanDuzenleme(k);
+      d.alanlar['not'] = 'Gözlem yapılacak.';
+      final yeni = await s.duzenlemeyiKaydet(i.ogrenci, d, yeniRevizyon: false);
+      expect(yeni.icerik['kazanimlar'], k.icerik['kazanimlar']);
+      final bolum = BepBelgeAktarService.bolum(yeni).satirlar.join('\n');
+      expect(bolum, contains('Uzun dönemli amaç: ${gains.first}'));
+      expect(bolum, contains('Otomatik amaç ve ölçüt önerisi'));
+      expect(await db.query('BepAmac'), isEmpty);
+      final secim = BepPlanDuzenleme(yeni);
+      secim.satirlar.first.destek = BepDestek.kismi;
+      secim.satirlar.first.onay = true;
+      expect(
+        secim.onizle()['kazanimlar'][0]['amac']['KisaAmaclar'],
+        hasLength(1),
+      );
+    },
+  );
+
+  test(
+    'Değerlendirilmiş kazanımda yalnız uygun destek önerisi oluşturulur',
+    () async {
+      await db.delete('BepKisaAmac');
+      await db.delete('BepAmac');
+      final t = (await s.hazirla([istek()])).single;
+      final r = (t.icerik['kazanimlar'] as List).single as Map;
+      expect((r['amac'] as Map)['KisaAmaclar'], hasLength(1));
+      expect(
+        ((r['amac'] as Map)['KisaAmaclar'] as List).single['Destek'],
+        'kismi',
+      );
+      expect(r['secimOnayi'], false);
+    },
+  );
+
   test('Birden fazla kesin amaçta sessiz seçim yapılmaz', () async {
     await BepAmacService(l).kaydet(amac(uzun: 'İkinci amaç'));
     final t = (await s.hazirla([istek()])).single;
-    expect(((t.icerik['kazanimlar'] as List).single as Map)['amac'], isNull);
+    expect(
+      (((t.icerik['kazanimlar'] as List).single as Map)['amac']
+          as Map)['AmacId'],
+      isNull,
+    );
+    expect(
+      ((t.icerik['kazanimlar'] as List).single as Map)['otomatikOneri'],
+      true,
+    );
     expect(t.adaylar.values.single, hasLength(2));
   });
+  testWidgets(
+    'Havuz doldurmadan otomatik amaç önizlenir ve yazı yazmadan uygun bulunur',
+    (t) async {
+      await db.delete('BepKisaAmac');
+      await db.delete('BepAmac');
+      await t.pumpWidget(
+        MaterialApp(
+          home: BepOtomatikPlanScreen(liste: l, istekler: [istek()]),
+        ),
+      );
+      await t.tap(find.text('Planları oluştur'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('1 hazırlanan uzun amaç'), findsOneWidget);
+      await t.tap(find.text(gain));
+      await t.pumpAndSettle();
+      final onay = find.text('Öneriyi uygun buldum');
+      await t.ensureVisible(onay);
+      await t.pumpAndSettle();
+      await t.tap(onay);
+      await t.pumpAndSettle();
+      expect(find.text('Öneri uygun bulundu'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
   test('Önizlemeden sonra değişen kaynak kaydı durdurur', () async {
     final t = await s.hazirla([istek()]);
     await db.update('YillikPlanDetay', {'Kazanim': 'Değişti'});
@@ -758,8 +876,9 @@ void main() {
       );
       final oneri = (await s.hazirla([i])).single;
       expect(
-        ((oneri.icerik['kazanimlar'] as List).single as Map)['amac'],
-        isNull,
+        (((oneri.icerik['kazanimlar'] as List).single as Map)['amac']
+            as Map)['KaynakKazanim'],
+        'Farklı kazanım',
       );
       final secilen = (await s.hazirla([
         i.duzelt(
@@ -782,7 +901,15 @@ void main() {
       final i = BepPlanIstegi.kayittan(istek().ogrenci, k);
       await db.update('YillikPlanDetay', {'Kazanim': 'Farklı kazanım'});
       final t = (await s.hazirla([i])).single;
-      expect(((t.icerik['kazanimlar'] as List).single as Map)['amac'], isNull);
+      expect(
+        (((t.icerik['kazanimlar'] as List).single as Map)['amac']
+            as Map)['AmacId'],
+        isNull,
+      );
+      expect(
+        ((t.icerik['kazanimlar'] as List).single as Map)['otomatikOneri'],
+        true,
+      );
     },
   );
   test('Birden çok yıllık planda öğretmen seçimi gereklidir', () async {

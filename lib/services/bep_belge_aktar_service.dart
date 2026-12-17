@@ -121,6 +121,8 @@ class BepBelgeAktarService {
         'Destek: ${destek?.etiket ?? 'Henüz değerlendirilmedi'}',
         'Başlangıç: ${metin(r['baslangic'])} | Bitiş: ${metin(r['bitis'])}',
         'Uzun dönemli amaç: ${metin(a?['UzunAmac'])}',
+        if (r['otomatikOneri'] == true && r['secimOnayi'] != true)
+          'Otomatik amaç ve ölçüt önerisi — öğrenciye uygunluğu henüz doğrulanmadı.',
         for (final (j, k)
             in (a?['KisaAmaclar'] as List? ?? const []).indexed) ...[
           '${j + 1}. Kısa dönemli amaç: ${metin(k['Metin'])}',

@@ -214,10 +214,11 @@ List<String> bepPlanEksikleri(Map<String, dynamic> plan) {
   final rows = (plan['kazanimlar'] as List).cast<Map>();
   if (rows.isEmpty) errors.add('Yıllık planda kaynak kazanım bulunamadı.');
   final goals = <String>{};
+  var degerlendirilmemis = 0, otomatikOnay = 0;
   for (var i = 0; i < rows.length; i++) {
     final r = rows[i], prefix = '${i + 1}. kazanım';
     if (r['destek'] == 'bilinmiyor') {
-      errors.add('$prefix: henüz değerlendirilmedi.');
+      degerlendirilmemis++;
     }
     final a = r['amac'] as Map?;
     if (a == null) {
@@ -252,9 +253,13 @@ List<String> bepPlanEksikleri(Map<String, dynamic> plan) {
         }
       }
       if (r['secimOnayi'] != true) {
-        errors.add(
-          '$prefix: kesin olmayan amaç önerisi öğretmen onayı bekliyor.',
-        );
+        if (r['otomatikOneri'] == true) {
+          otomatikOnay++;
+        } else {
+          errors.add(
+            '$prefix: kesin olmayan amaç önerisi öğretmen onayı bekliyor.',
+          );
+        }
       }
     }
     final start = bepPlanTarihi(r['baslangic'] as String?);
@@ -262,6 +267,16 @@ List<String> bepPlanEksikleri(Map<String, dynamic> plan) {
     if (start == null || end == null || end.isBefore(start)) {
       errors.add('$prefix: başlangıç/bitiş tarihi eksik veya geçersiz.');
     }
+  }
+  if (degerlendirilmemis > 0) {
+    errors.add(
+      '$degerlendirilmemis kazanımın destek düzeyi henüz değerlendirilmedi. Amaçlar öneridir; performans gözlemiyle uygun düzey seçilmeli.',
+    );
+  }
+  if (otomatikOnay > 0) {
+    errors.add(
+      '$otomatikOnay amaç yıllık kazanımlardan otomatik önerildi; öğretmen uygunluk değerlendirmesi bekliyor.',
+    );
   }
   if (plan['materyallerDogrulandi'] != true) {
     errors.add(
