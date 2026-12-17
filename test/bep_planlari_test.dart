@@ -15,6 +15,7 @@ import 'package:elpi_okul_yonetim/services/bireysel_liste_service.dart';
 import 'package:elpi_okul_yonetim/database/local_database.dart';
 import 'package:elpi_okul_yonetim/widgets/ana_sayfa_gorunumu.dart';
 import 'package:elpi_okul_yonetim/screens/bep_planlari_screen.dart';
+import 'package:elpi_okul_yonetim/screens/bep_sihirbaz_screen.dart';
 import 'package:elpi_okul_yonetim/services/bep_planlari_service.dart';
 
 import 'support/windows_memory_database.dart';
@@ -266,6 +267,106 @@ void main() {
     expect(veri['destek'], {'Nesne oluşturur': 'bagimsiz'});
     expect(ag.alanlar['not'], 'Saklanacak not');
   });
+
+  testWidgets(
+    'Kaynaksız ders gözlem taslağına izin verir, otomatik planı durdurur',
+    (t) async {
+      final l = await hazirla();
+      final o = l.ogrenciler.first;
+      await t.binding.setSurfaceSize(const Size(450, 1050));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      Future<void> ac(BepListe liste) async {
+        await t.pumpWidget(
+          MaterialApp(
+            key: UniqueKey(),
+            home: Builder(
+              builder: (ctx) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(ctx).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => BepSihirbazScreen(
+                        liste: liste,
+                        secimler: {(o.id, o.sinifId, 1), (o.id, o.sinifId, 2)},
+                      ),
+                    ),
+                  ),
+                  child: const Text('Sihirbazı aç'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        await t.tap(find.text('Sihirbazı aç'));
+        await t.pumpAndSettle();
+      }
+
+      Future<void> bas(String yazi) async {
+        final f = find.text(yazi).last;
+        await t.ensureVisible(f);
+        await t.tap(f);
+        await t.pumpAndSettle();
+      }
+
+      await ac(l);
+      await bas('İleri');
+      await bas('İleri');
+      expect(
+        find.textContaining('Uygun yıllık plan bulunamadı'),
+        findsOneWidget,
+      );
+      await bas('İleri');
+      final kaynaksizDers = find.text('Programlama Temelleri');
+      await t.scrollUntilVisible(
+        kaynaksizDers,
+        260,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
+      final kart = find
+          .ancestor(of: kaynaksizDers, matching: find.byType(Card))
+          .first;
+      final alan = find
+          .descendant(of: kart, matching: find.byType(TextFormField))
+          .first;
+      await t.ensureVisible(alan);
+      await t.enterText(alan, 'Kaynak beklenirken gözlem');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      await bas('İleri');
+      expect(
+        t
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Otomatik plan oluştur'),
+            )
+            .onPressed,
+        isNull,
+      );
+      await bas('Taslak Kaydet');
+      final db = await LocalDatabase.instance.database;
+      final taslak = (await db.query(
+        'BepPlanTaslak',
+        where: 'DersId=2',
+      )).single;
+      expect(taslak['YillikPlanId'], isNull);
+      expect(
+        jsonDecode(taslak['IcerikJson'] as String)['alanlar']['performans'],
+        'Kaynak beklenirken gözlem',
+      );
+      await ac(await ana.listele());
+      await bas('İleri');
+      await bas('İleri');
+      await bas('İleri');
+      await bas('İleri');
+      await t.scrollUntilVisible(
+        find.text('Kaynak beklenirken gözlem'),
+        230,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Kaynak beklenirken gözlem'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
 
   testWidgets('Üst, alt ve ders düğmeleri, ileri geri, taslak ve düzenleme', (
     t,
