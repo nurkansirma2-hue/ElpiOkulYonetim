@@ -166,7 +166,9 @@ class _BireyselBelgelerimScreenState extends State<BireyselBelgelerimScreen>
 
   Future<void> _ekle() async {
     if (_islem || _yukleniyor || _eskiArsiv || _arsivId == null ||
-        _secimModu || _copKutusu) return;
+        _secimModu || _copKutusu) {
+      return;
+    }
     _aramaBekleme?.cancel();
     setState(() {
       _islem = true;
@@ -678,117 +680,197 @@ class _BireyselBelgelerimScreenState extends State<BireyselBelgelerimScreen>
     ],
   );
 
-  Widget _filtreler() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    child: OrtakGenisleyenBolum(
-      title: Text(
-        'Filtreler${_tur != null || _yil != null || !_tumKlasorler ? ' • Etkin' : ''}',
-      ),
-      children: [
-        SizedBox(
-          height: 210,
-          child: SingleChildScrollView(
-            child: Column(
-              children: [
-                DropdownButtonFormField<String>(
-                  key: ValueKey('klasor:$_arsivId:$_klasorId:$_tumKlasorler'),
-                  initialValue: _tumKlasorler ? '*' : _klasorId ?? '',
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Klasör'),
-                  items: [
-                    const DropdownMenuItem(
-                      value: '*',
-                      child: Text('Tüm Klasörler'),
-                    ),
-                    const DropdownMenuItem(value: '', child: Text('Ana Dizin')),
-                    for (final k in _klasorler)
-                      DropdownMenuItem(
-                        value: k.id,
-                        child: Text(k.ad, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: _islem
-                      ? null
-                      : (id) {
-                          setState(() {
-                            _tumKlasorler = id == '*';
-                            _klasorId = id == '*' || id == '' ? null : id;
-                          });
-                          _listeYukle();
-                        },
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: _tur ?? '',
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Belge Türü'),
-                  items: [
-                    const DropdownMenuItem(value: '', child: Text('Tümü')),
-                    for (final t in BireyselBelgeService.belgeTurleri)
-                      DropdownMenuItem(value: t, child: Text(t)),
-                  ],
-                  onChanged: _islem
-                      ? null
-                      : (t) {
-                          setState(() => _tur = t == '' ? null : t);
-                          _listeYukle();
-                        },
-                ),
-                DropdownButtonFormField<String>(
-                  key: ValueKey('yil:$_arsivId:$_yil'),
-                  initialValue: _yil ?? '',
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Eğitim Yılı'),
-                  items: [
-                    const DropdownMenuItem(value: '', child: Text('Tümü')),
-                    for (final y in _yillar)
-                      DropdownMenuItem(value: y, child: Text(y)),
-                  ],
-                  onChanged: _islem
-                      ? null
-                      : (y) {
-                          setState(() => _yil = y == '' ? null : y);
-                          _listeYukle();
-                        },
-                ),
-                if (!_secimModu && !_eskiArsiv && _klasorId != null)
-                  Wrap(
-                    children: [
-                      TextButton(
-                        onPressed: _islem
-                            ? null
-                            : () => _klasorDuzenle(
-                                _klasorler.firstWhere((k) => k.id == _klasorId),
-                              ),
-                        child: const Text('Klasör Adını Değiştir'),
-                      ),
-                      TextButton(
-                        onPressed: _islem
-                            ? null
-                            : () =>
-                                  _calistir('Klasör kaldırılıyor...', () async {
-                                    await _service.klasorSil(
-                                      _arsivId!,
-                                      _klasorId!,
-                                    );
-                                    if (mounted) {
-                                      setState(() {
-                                        _klasorId = null;
-                                        _tumKlasorler = true;
-                                      });
-                                      await _yenile();
-                                    }
-                                  }),
-                        child: const Text('Klasörü Kaldır • Belgeler Korunur'),
-                      ),
-                    ],
-                  ),
+  Future<void> _filtreleriAc() async {
+    var klasor = _tumKlasorler ? '*' : _klasorId ?? '';
+    var tur = _tur ?? '';
+    var yil = _yil ?? '';
+    final secim = await showDialog<(String, String, String)>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Filtreler'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: klasor,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Klasör'),
+              items: [
+                const DropdownMenuItem(value: '*', child: Text('Tüm Klasörler')),
+                const DropdownMenuItem(value: '', child: Text('Ana Dizin')),
+                for (final k in _klasorler)
+                  DropdownMenuItem(value: k.id,
+                    child: Text(k.ad, overflow: TextOverflow.ellipsis)),
               ],
+              onChanged: (v) => klasor = v ?? '*',
             ),
-          ),
+            DropdownButtonFormField<String>(
+              initialValue: tur,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Belge Türü'),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('Tümü')),
+                for (final t in BireyselBelgeService.belgeTurleri)
+                  DropdownMenuItem(value: t,
+                    child: Text(t, overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (v) => tur = v ?? '',
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: yil,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Eğitim Yılı'),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('Tümü')),
+                for (final y in _yillar)
+                  DropdownMenuItem(value: y, child: Text(y)),
+              ],
+              onChanged: (v) => yil = v ?? '',
+            ),
+          ],
         ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx),
+            child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, (klasor, tur, yil)),
+            child: const Text('Uygula')),
+        ],
+      ),
+    );
+    if (!mounted || secim == null) return;
+    _aramaBekleme?.cancel();
+    setState(() {
+      _tumKlasorler = secim.$1 == '*';
+      _klasorId = secim.$1 == '*' || secim.$1.isEmpty ? null : secim.$1;
+      _tur = secim.$2.isEmpty ? null : secim.$2;
+      _yil = secim.$3.isEmpty ? null : secim.$3;
+    });
+    await _listeYukle();
+  }
+
+  Future<void> _arsiviSec() async {
+    final arsivler = _arsivler;
+    if (arsivler == null || _secimModu) return;
+    final id = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Belge arşivi'),
+        children: [
+          for (final a in arsivler.arsivler)
+            ListTile(
+              selected: a.id == _arsivId,
+              title: Text(a.okulAdi),
+              subtitle: Text(
+                '${a.id == arsivler.aktif.id ? 'Güncel' : 'Önceki'} • ${a.ogretmenAdi}',
+              ),
+              onTap: () => Navigator.pop(ctx, a.id),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || id == null || id == _arsivId) return;
+    _aramaBekleme?.cancel();
+    _arama.clear();
+    setState(() {
+      _arsivId = id;
+      _klasorId = null;
+      _tumKlasorler = true;
+      _yil = null;
+      _copKutusu = false;
+    });
+    await _yenile();
+  }
+
+  Future<void> _rehberiAc() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const BelgeVeriRehberiScreen()),
+    );
+    if (mounted) await _yenile();
+  }
+
+  Widget _islemler() {
+    final klasor = _klasorler.where((k) => k.id == _klasorId).firstOrNull;
+    final klasorIslemleri = !_secimModu && !_eskiArsiv;
+    return PopupMenuButton<String>(
+      tooltip: 'İşlemler',
+      icon: const Icon(Icons.tune),
+      enabled: _arsivler != null && !_islem && !_yukleniyor,
+      onSelected: (islem) async {
+        FocusScope.of(context).unfocus();
+        switch (islem) {
+          case 'yenile':
+            await _yenile();
+          case 'filtre':
+            await _filtreleriAc();
+          case 'arsiv':
+            await _arsiviSec();
+          case 'rehber':
+            await _rehberiAc();
+          case 'klasor':
+            await _klasorDuzenle();
+          case 'klasorAd':
+            if (klasor != null) await _klasorDuzenle(klasor);
+          case 'klasorSil':
+            if (klasor == null) return;
+            await _calistir('Klasör kaldırılıyor...', () async {
+              await _service.klasorSil(_arsivId!, klasor.id);
+              if (!mounted) return;
+              setState(() {
+                _klasorId = null;
+                _tumKlasorler = true;
+              });
+              await _yenile();
+            });
+          case 'cop':
+            _aramaBekleme?.cancel();
+            setState(() => _copKutusu = !_copKutusu);
+            await _listeYukle();
+        }
+      },
+      itemBuilder: (_) => [
+        const PopupMenuItem(value: 'yenile', child: Text('Yenile')),
+        const PopupMenuItem(value: 'filtre', child: Text('Filtreler')),
+        if (!_secimModu && (_arsivler?.arsivler.length ?? 0) > 1)
+          const PopupMenuItem(value: 'arsiv', child: Text('Arşiv Seç')),
+        if (klasorIslemleri) ...[
+          const PopupMenuItem(value: 'klasor', child: Text('Klasör Oluştur')),
+          if (klasor != null) ...[
+            const PopupMenuItem(value: 'klasorAd', child: Text('Klasör Adını Değiştir')),
+            const PopupMenuItem(value: 'klasorSil',
+              child: Text('Klasörü Kaldır • Belgeler Korunur')),
+          ],
+          PopupMenuItem(value: 'cop', child: Text(_copKutusu ? 'Belgelere Dön' : 'Çöp Kutusu')),
+        ],
+        if (!_secimModu)
+          const PopupMenuItem(value: 'rehber', child: Text('Veri Hazırlama Rehberi')),
       ],
-    ),
-  );
+    );
+  }
+
+  Widget _filtreOzeti() {
+    final okul = _arsivler?.arsivler.where((a) => a.id == _arsivId).firstOrNull;
+    final klasor = _klasorler.where((k) => k.id == _klasorId).firstOrNull;
+    final metin = [
+      if (okul != null) okul.okulAdi,
+      if (_copKutusu) 'Çöp kutusu',
+      if (_eskiArsiv) 'Önceki arşiv',
+      if (!_tumKlasorler) klasor?.ad ?? 'Ana Dizin',
+      if (_tur != null) _tur!,
+      if (_yil != null) _yil!,
+    ].join(' • ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Tooltip(message: metin, child: Text(metin,
+          key: const ValueKey('belge-filtre-ozeti'),
+          maxLines: 2, overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleSmall,
+        )),
+      ),
+    );
+  }
 
   IconData _simge(String uzanti) => switch (uzanti) {
     'pdf' => Icons.picture_as_pdf_outlined,
@@ -810,50 +892,8 @@ class _BireyselBelgelerimScreenState extends State<BireyselBelgelerimScreen>
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: ModulUstBar(
         title: Text(_secimModu ? 'Belgelerimden Seç' : 'Belgelerim'),
-        actions: [
-          if (!_secimModu)
-            IconButton(
-              tooltip: 'Veri Hazırlama Rehberi',
-              onPressed: _islem
-                  ? null
-                  : () async {
-                      await Navigator.of(this.context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const BelgeVeriRehberiScreen(),
-                        ),
-                      );
-                      if (mounted) _yenile();
-                    },
-              icon: const Icon(Icons.checklist),
-            ),
-          if (!_secimModu && !_eskiArsiv)
-            PopupMenuButton<String>(
-              enabled: !_islem && !_yukleniyor,
-              onSelected: (action) {
-                if (action == 'klasor') _klasorDuzenle();
-                if (action == 'cop') {
-                  setState(() => _copKutusu = !_copKutusu);
-                  _listeYukle();
-                }
-              },
-              itemBuilder: (_) => [
-                const PopupMenuItem(
-                  value: 'klasor',
-                  child: Text('Klasör Oluştur'),
-                ),
-                PopupMenuItem(
-                  value: 'cop',
-                  child: Text(_copKutusu ? 'Belgelere Dön' : 'Çöp Kutusu'),
-                ),
-              ],
-            ),
-          IconButton(
-            tooltip: 'Yenile',
-            onPressed: _islem || _yukleniyor ? null : _yenile,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
       ),
+      ustIslemler: [_islemler()],
       floatingActionButton:
           _arsivler == null || _eskiArsiv || _secimModu || _copKutusu
           ? null
@@ -873,56 +913,7 @@ class _BireyselBelgelerimScreenState extends State<BireyselBelgelerimScreen>
                 child: SingleChildScrollView(
                   child: Column(
                     children: [
-                      if (_arsivler != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                          child: _arsivler!.arsivler.length == 1
-                              ? Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    _arsivler!.aktif.okulAdi,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.titleSmall,
-                                  ),
-                                )
-                              : DropdownButtonFormField<String>(
-                                  key: ValueKey(_arsivId),
-                                  initialValue: _arsivId,
-                                  isExpanded: true,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Belge arşivi',
-                                  ),
-                                  items: [
-                                    for (final a in _arsivler!.arsivler)
-                                      DropdownMenuItem(
-                                        value: a.id,
-                                        child: Text(
-                                          '${a.id == _arsivler!.aktif.id ? 'Güncel' : 'Önceki'} • '
-                                          '${a.okulAdi} • ${a.ogretmenAdi}',
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                  ],
-                                  onChanged: _islem || _yukleniyor || _secimModu
-                                      ? null
-                                      : (id) {
-                                          if (id == null) return;
-                                          _aramaBekleme?.cancel();
-                                          _arama.clear();
-                                          setState(() {
-                                            _arsivId = id;
-                                            _klasorId = null;
-                                            _tumKlasorler = true;
-                                            _yil = null;
-                                            _copKutusu = false;
-                                          });
-                                          _yenile();
-                                        },
-                                ),
-                        ),
+                      if (_arsivler != null) _filtreOzeti(),
                       if (_eskiArsiv && _arsivler != null)
                         const Padding(
                           padding: EdgeInsets.symmetric(
@@ -944,42 +935,17 @@ class _BireyselBelgelerimScreenState extends State<BireyselBelgelerimScreen>
                       if (_rehberOner && !_secimModu)
                         MaterialBanner(
                           content: const Text(
-                            'Verilerinizi hazırlamak için isteğe bağlı rehberi kullanabilirsiniz.',
+                            'Rehber: İşlemler → Veri Hazırlama Rehberi.',
                           ),
                           actions: [
                             TextButton(
                               onPressed: () async {
-                                final prefs =
-                                    await SharedPreferences.getInstance();
-                                await prefs.setBool(
-                                  'belge_rehber_${_arsivler!.aktif.id}',
-                                  true,
-                                );
-                                if (mounted) {
-                                  setState(() => _rehberOner = false);
-                                }
+                                final arsiv = _arsivler!.aktif.id;
+                                final prefs = await SharedPreferences.getInstance();
+                                await prefs.setBool('belge_rehber_$arsiv', true);
+                                if (mounted) setState(() => _rehberOner = false);
                               },
                               child: const Text('Kapat'),
-                            ),
-                            TextButton(
-                              onPressed: () async {
-                                final prefs =
-                                    await SharedPreferences.getInstance();
-                                await prefs.setBool(
-                                  'belge_rehber_${_arsivler!.aktif.id}',
-                                  true,
-                                );
-                                if (!mounted) return;
-                                setState(() => _rehberOner = false);
-                                await Navigator.of(this.context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        const BelgeVeriRehberiScreen(),
-                                  ),
-                                );
-                                if (mounted) _yenile();
-                              },
-                              child: const Text('Rehberi Aç'),
                             ),
                           ],
                         ),
@@ -995,7 +961,6 @@ class _BireyselBelgelerimScreenState extends State<BireyselBelgelerimScreen>
                             if (mounted) _yenile();
                           },
                         ),
-                      if (_arsivler != null) _filtreler(),
                       Padding(
                         padding: const EdgeInsets.all(16),
                         child: TextField(
