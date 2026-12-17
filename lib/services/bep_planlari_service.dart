@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../core/calisma_modu.dart';
 import '../database/local_database.dart';
+import '../database/ders_programi_surumu.dart';
 import 'bireysel_rehberlik_service.dart';
 import 'calisma_modu_service.dart';
 
@@ -62,7 +63,7 @@ class BepPlanlariService {
       '''
       SELECT DISTINCT dp.EgitimOgretimYili yil, s.SinifSubeId, s.SinifKodu,
         d.DersId, d.DersAdi
-      FROM GecerliDersProgrami dp
+      FROM ${DersProgramiSurumu.kapsamSql()} dp
       JOIN SinifSube s ON s.SinifSubeId=dp.SinifSubeId
         AND s.EgitimOgretimYili=dp.EgitimOgretimYili AND s.Aktif=1
       JOIN Ders d ON d.DersId=dp.DersId AND d.Aktif=1
@@ -149,7 +150,7 @@ class BepPlanlariService {
       JOIN SinifSube s ON s.SinifSubeId=k.SinifSubeId AND s.Aktif=1
         AND s.EgitimOgretimYili=k.EgitimOgretimYili
       WHERE k.Aktif=1 AND k.EgitimOgretimYili=? AND EXISTS (
-        SELECT 1 FROM GecerliDersProgrami dp
+        SELECT 1 FROM ${DersProgramiSurumu.kapsamSql()} dp
         JOIN Ders d ON d.DersId=dp.DersId AND d.Aktif=1
         WHERE dp.SinifSubeId=k.SinifSubeId AND dp.Aktif=1
           AND dp.EgitimOgretimYili=k.EgitimOgretimYili AND dp.OgretmenProfilId=?

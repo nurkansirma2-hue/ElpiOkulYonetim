@@ -5,6 +5,46 @@ class DersProgramiSurumu {
   static String tarihYaz(DateTime t) =>
       '${t.year.toString().padLeft(4, '0')}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
 
+  /// Öğrenci, BEP ve yıllık plan kapsamı öğretmen/yıl için son başlamış
+  /// geçerli programı kullanır. Program aktarımı geçiş boşluğunu en çok 370
+  /// gün arayarak oluşturur; bu sınır dışındaki süresi dolmuş sürüm açılmaz.
+  /// Bu sonuç bugünün derslerini üretmek için kullanılmaz.
+  static String kapsamSql([DateTime? tarih]) {
+    final gun = tarih == null
+        ? "date('now','localtime')"
+        : "'${tarihYaz(tarih)}'";
+    return '''(
+      SELECT program.* FROM DersProgrami program
+      WHERE program.Aktif=1 AND (
+        program.ProgramSurumId IS NULL OR program.ProgramSurumId = (
+          SELECT surum.ProgramSurumId FROM DersProgramiSurum surum
+          WHERE surum.OgretmenProfilId=program.OgretmenProfilId
+            AND surum.EgitimOgretimYili=program.EgitimOgretimYili
+            AND surum.Aktif=1
+            AND (surum.BaslangicTarihi IS NULL OR surum.BaslangicTarihi <= $gun)
+            AND (
+              surum.BitisTarihi IS NULL OR surum.BitisTarihi >= $gun OR
+              EXISTS (
+                SELECT 1 FROM DersProgramiSurum sonraki
+                WHERE sonraki.OgretmenProfilId=surum.OgretmenProfilId
+                  AND sonraki.EgitimOgretimYili=surum.EgitimOgretimYili
+                  AND sonraki.Aktif=1 AND sonraki.BaslangicTarihi > $gun
+                  AND sonraki.BaslangicTarihi <= date(surum.BitisTarihi, '+370 days')
+              ) OR EXISTS (
+                SELECT 1 FROM OgretmenProfil profil
+                WHERE profil.OgretmenProfilId=surum.OgretmenProfilId
+                  AND profil.Aktif=1
+                  AND substr(surum.EgitimOgretimYili,1,4) <
+                      substr(profil.EgitimOgretimYili,1,4)
+              )
+            )
+          ORDER BY surum.BaslangicTarihi DESC, surum.ProgramSurumId DESC
+          LIMIT 1
+        )
+      )
+    )''';
+  }
+
   static Future<void> hazirla(DatabaseExecutor db) async {
     await db.execute('''CREATE TABLE DersProgramiSurum (
       ProgramSurumId INTEGER PRIMARY KEY AUTOINCREMENT,

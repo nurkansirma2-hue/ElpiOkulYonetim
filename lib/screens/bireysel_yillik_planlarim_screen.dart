@@ -6,6 +6,7 @@ import 'bireysel_yillik_plan_import_screen.dart';
 import 'bireysel_gunluk_plan_screen.dart';
 import 'bireysel_dbf_import_screen.dart';
 import '../database/local_database.dart';
+import '../database/ders_programi_surumu.dart';
 import '../core/calisma_modu.dart';
 import '../services/calisma_modu_service.dart';
 import '../services/bireysel_profil_service.dart';
@@ -170,7 +171,7 @@ class _BireyselYillikPlanlarimScreenState
             d.DersId,
             d.DersAdi,
             s.SinifSeviyesi
-          FROM GecerliDersProgrami dp
+          FROM ${DersProgramiSurumu.kapsamSql()} dp
           INNER JOIN Ders d
             ON d.DersId = dp.DersId
           INNER JOIN SinifSube s

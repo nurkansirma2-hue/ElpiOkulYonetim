@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:sqflite/sqflite.dart';
 import '../database/local_database.dart';
+import '../database/ders_programi_surumu.dart';
 import 'bep_planlari_service.dart';
 import 'bireysel_okul_bilgi_service.dart';
 import 'bireysel_yillik_plan_service.dart';
@@ -246,7 +247,7 @@ class BepSihirbazService {
 SELECT DISTINCT s.SinifSeviyesi, dp.DersId FROM OgrenciSinifKayit k
 JOIN SinifSube s ON s.SinifSubeId=k.SinifSubeId AND s.Aktif=1 AND s.EgitimOgretimYili=k.EgitimOgretimYili
 JOIN Ogrenci o ON o.OgrenciId=k.OgrenciId AND o.Aktif=1
-JOIN GecerliDersProgrami dp ON dp.SinifSubeId=s.SinifSubeId AND dp.Aktif=1 AND dp.EgitimOgretimYili=k.EgitimOgretimYili
+JOIN ${DersProgramiSurumu.kapsamSql()} dp ON dp.SinifSubeId=s.SinifSubeId AND dp.Aktif=1 AND dp.EgitimOgretimYili=k.EgitimOgretimYili
 JOIN Ders d ON d.DersId=dp.DersId AND d.Aktif=1
 WHERE k.OgrenciSinifKayitId=? AND k.OgrenciId=? AND k.SinifSubeId=? AND k.Aktif=1 AND k.BepMi=1
 AND dp.OgretmenProfilId=? AND k.EgitimOgretimYili=?''',
