@@ -800,6 +800,19 @@ class BireyselBakimService {
         for(final r in tablolar[t] as List){(r as Map)[alan]=deger;}
       }
     }
+    // Şeflik yıllık faaliyet tablosu v29 ile eklendi.
+    if (eskiSurum < 29) {
+      const t = 'SeflikYillikFaaliyet';
+      if (tablolar.containsKey(t) || kolonlar.containsKey(t)) {
+        throw const FormatException(
+          'Eski yedekte beklenmeyen şeflik yıllık faaliyet tablosu var.',
+        );
+      }
+      tablolar[t] = <Object?>[];
+      kolonlar[t] = (await db.rawQuery(
+        'PRAGMA table_info("$t")',
+      )).map((r) => r['name']).toList();
+    }
     if (eskiSurum < 30) {
       for (final t in DersUygulamaSemasi.tablolar) {
         if (tablolar.containsKey(t) || kolonlar.containsKey(t)) {

@@ -41,6 +41,7 @@ void eskiYedekAlanlariniAyir(Map m, int surum) {
     }
   }
 
+  if (surum < 29) kaldir('SeflikYillikFaaliyet');
   if (surum < 27) kaldir('MesajTekliGecmis');
   if (surum < 25) kaldir('MesajOgretmenSinifDers');
   if (surum < 24) {
