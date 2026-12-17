@@ -1341,6 +1341,20 @@ void main() {
         ],
       );
       expect(ids, {'1', '2'});
+      final eslesme = BilgiToplamaOgretmenGorusService.hatirlatmaEslesmesi(
+        [
+          ogretmen('1', 'IŞIK İPEK'),
+          ogretmen('4', 'ışık ipek'),
+          ogretmen('2', 'Ayşe Demir'),
+          ogretmen('3', 'Ali Kaya'),
+        ],
+        [
+          {'ogretmen': '  ışık  ipek '},
+          {'ogretmen': 'Ayşe Demir'},
+        ],
+      );
+      expect(eslesme.tekil, {'2'});
+      expect(eslesme.belirsiz, {'1', '4'});
     },
   );
 
