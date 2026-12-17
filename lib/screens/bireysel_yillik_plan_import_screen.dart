@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'bireysel_ana_sayfa_screen.dart';
 import '../database/local_database.dart';
+import '../database/ders_programi_surumu.dart';
 import '../services/bireysel_profil_service.dart';
 import '../services/bireysel_yillik_plan_service.dart';
 import '../services/yillik_plan_import_tanimi.dart';
@@ -190,7 +191,7 @@ class _BireyselYillikPlanImportScreenState
                 WHERE ypd.YillikPlanId = yp.YillikPlanId AND ypd.Aktif = 1
               )
           ) AS PlanYuklu
-        FROM ${widget.kaydedinceDon ? 'DersProgrami' : 'GecerliDersProgrami'} dp
+        FROM ${widget.kaydedinceDon ? 'DersProgrami' : DersProgramiSurumu.kapsamSql()} dp
         LEFT JOIN DersProgramiSurum ps ON ps.ProgramSurumId = dp.ProgramSurumId
         INNER JOIN Ders d
           ON d.DersId = dp.DersId
