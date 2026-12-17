@@ -346,9 +346,12 @@ class _Sihirbaz extends State<BepSihirbazScreen> with WidgetsBindingObserver {
         const Text(
           'Önceki kaynakların değerlendirmeleri saklanır; bu kaynağa otomatik aktarılmaz.',
         ),
-      if (g.plan!.kazanim.isEmpty) const Text('Bu planda kayıtlı kazanım yok.'),
+      if (g.plan == null)
+        const Text('Kaynak plan olmadan yalnız gözlem notları kaydedilir.')
+      else if (g.plan!.kazanim.isEmpty)
+        const Text('Bu planda kayıtlı kazanım yok.'),
     ]),
-    for (final k in g.plan!.kazanim)
+    for (final k in g.plan?.kazanim ?? const <BepKaynakKazanim>[])
       _kart([
         Text(k.metin),
         if (k.hafta.isNotEmpty) Text(k.hafta),
@@ -394,15 +397,19 @@ class _Sihirbaz extends State<BepSihirbazScreen> with WidgetsBindingObserver {
     for (final g in girdiler)
       _kart([
         _baslik(g.ders.ders),
-        Text(g.plan!.ad),
-        Text(g.plan!.tarih),
+        if (g.plan == null)
+          const Text('Kaynak plan eksik • Yalnız taslak')
+        else ...[
+          Text(g.plan!.ad),
+          Text(g.plan!.tarih),
+        ],
         for (final e in bepAlanlar.entries)
           if (g.alanlar[e.key]?.trim().isNotEmpty ?? false) ...[
             const Divider(),
             _baslik(e.value),
             Text(g.alanlar[e.key]!),
           ],
-        for (final k in g.plan!.kazanim) ...[
+        for (final k in g.plan?.kazanim ?? const <BepKaynakKazanim>[]) ...[
           const Divider(),
           Text(k.metin),
           if (k.hafta.isNotEmpty) Text(k.hafta),
@@ -412,10 +419,19 @@ class _Sihirbaz extends State<BepSihirbazScreen> with WidgetsBindingObserver {
           ),
         ],
       ]),
-    const Text(
-      'Girdi taslağını kaydedebilir veya seçili öğrenci ve dersler için otomatik plan önizlemesine geçebilirsiniz.',
+    Text(
+      _kaynakEksik
+          ? 'Otomatik plan için her seçili derse kaynak plan gerekir. Gözlemleri taslak olarak kaydedebilirsiniz.'
+          : 'Girdi taslağını kaydedebilir veya otomatik plan önizlemesine geçebilirsiniz.',
     ),
   ];
+  bool get _kaynakEksik => secimler.entries.any(
+    (e) => e.value.any((id) {
+      final oturum = oturumlar[e.key];
+      return oturum?.basladi == true && oturum?.girdiler[id]?.plan == null;
+    }),
+  );
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) => _sayfa(context, bounds.maxWidth),
@@ -426,7 +442,8 @@ class _Sihirbaz extends State<BepSihirbazScreen> with WidgetsBindingObserver {
     final devam = adim == 0
         ? o != null
         : dersler.isNotEmpty &&
-              (adim != 2 || girdiler.every((g) => g.plan != null));
+              (adim != 2 ||
+                  girdiler.every((g) => g.plan != null || g.kaynaklar.isEmpty));
     return OrtakSayfa(
       appBar: ModulUstBar(
         baslikOncelikli: true,
@@ -481,7 +498,7 @@ class _Sihirbaz extends State<BepSihirbazScreen> with WidgetsBindingObserver {
                 ),
                 if (adim == 4)
                   FilledButton(
-                    onPressed: bekle
+                    onPressed: bekle || _kaynakEksik
                         ? null
                         : () => _islem(() async {
                             final istekler = <BepPlanIstegi>[];
@@ -494,6 +511,15 @@ class _Sihirbaz extends State<BepSihirbazScreen> with WidgetsBindingObserver {
                               );
                               if (!s.basladi) await s.yukle();
                               for (final id in secimler[e.kayitId]!) {
+                                if (s.girdiler[id]?.plan == null) {
+                                  if (mounted) {
+                                    setState(
+                                      () => hata =
+                                          'Otomatik plan için her seçili derse kaynak plan gerekir.',
+                                    );
+                                  }
+                                  return;
+                                }
                                 istekler.add(BepPlanIstegi.sihirbaz(s, id));
                               }
                             }
