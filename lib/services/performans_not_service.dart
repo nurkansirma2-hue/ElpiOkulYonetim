@@ -465,45 +465,84 @@ class PerformansNotService {
     int donem, {
     String? yil,
   }) async {
-    final p1 = await oku(o, sinif, ders, donem, 1, yil: yil),
-        p2 = await oku(o, sinif, ders, donem, 2, yil: yil);
+    final egitimYili = yil ?? o.yil;
+    final sonuc = await BireyselOdevKontrolService._islem(
+      'Performans Excel verileri okunamadı.',
+      o,
+      (db) async {
+        final p1 = await _oku(db, o, sinif, ders, donem, 1, yil: egitimYili);
+        final p2 = await _oku(db, o, sinif, ders, donem, 2, yil: egitimYili);
+        final kapsam = (await db.rawQuery(
+          'SELECT s.SinifKodu, d.DersAdi FROM SinifSube s CROSS JOIN Ders d '
+          'WHERE s.SinifSubeId=? AND d.DersId=? AND s.EgitimOgretimYili=?',
+          [sinif, ders, egitimYili],
+        )).single;
+        return excelCalismaKitabi(
+          ogretmen: o.ogretmen,
+          sinif: kapsam['SinifKodu'] as String,
+          ders: kapsam['DersAdi'] as String,
+          yil: egitimYili,
+          donem: donem,
+          p1: p1.ogrenciler,
+          p2: p2.ogrenciler,
+        );
+      },
+    );
+    return BireyselOdevKontrolService._excelKaydet(sonuc.kitap, sonuc.ad);
+  }
+
+  /// Aynı iki P1/P2 anlık kaydını ve kapsamı kullanarak çıktı hazırlar.
+  static ({Excel kitap, String ad}) excelCalismaKitabi({
+    required String ogretmen,
+    required String sinif,
+    required String ders,
+    required String yil,
+    required int donem,
+    required List<PerformansOgrenciSonucu> p1,
+    required List<PerformansOgrenciSonucu> p2,
+  }) {
     final excel = BireyselOdevKontrolService._excelOlustur('Performans');
     final sheet = excel['Performans'];
-    sheet.appendRow([
-      'Öğretmen',
-      o.ogretmen,
-      'Yıl',
-      yil ?? o.yil,
-      'Dönem',
-      donem,
-    ]);
-    sheet.appendRow(['Öğrenci', 'P1', 'P2', 'Durum']);
-    final ids = {
-      ...p1.ogrenciler.map((s) => s.ogrenci['OgrenciId']),
-      ...p2.ogrenciler.map((s) => s.ogrenci['OgrenciId']),
-    };
+    sheet.appendRow(['Öğretmen', ogretmen, 'Eğitim yılı', yil, 'Dönem', donem]);
+    sheet.appendRow(['Sınıf', sinif, 'Ders', ders]);
+    sheet.appendRow(['Okul No', 'Ad Soyad', 'P1', 'P2', 'Durum']);
+    final bir = {for (final r in p1) r.ogrenci['OgrenciId'] as int: r};
+    final iki = {for (final r in p2) r.ogrenci['OgrenciId'] as int: r};
+    final ids = {...bir.keys, ...iki.keys}.toList();
+    String no(int id) => ((bir[id] ?? iki[id]!).ogrenci['OkulNo'] ?? '').toString();
+    ids.sort((a, b) {
+      final x = BigInt.tryParse(no(a)), y = BigInt.tryParse(no(b));
+      final sira = x == null ? (y == null ? 0 : 1) : (y == null ? -1 : x.compareTo(y));
+      if (sira != 0) return sira;
+      final ham = no(a).compareTo(no(b));
+      return ham != 0 ? ham : a.compareTo(b);
+    });
     for (final id in ids) {
-      final a = p1.ogrenciler
-          .where((s) => s.ogrenci['OgrenciId'] == id)
-          .firstOrNull;
-      final b = p2.ogrenciler
-          .where((s) => s.ogrenci['OgrenciId'] == id)
-          .firstOrNull;
-      final ogr = a?.ogrenci ?? b!.ogrenci;
+      final a = bir[id], b = iki[id];
+      final ogr = (a ?? b!).ogrenci;
       sheet.appendRow([
-        '${ogr['OkulNo']} • ${ogr['Ad']} ${ogr['Soyad']}',
+        no(id),
+        '${ogr['Ad']} ${ogr['Soyad']}',
         a?.nihai ?? '',
         b?.nihai ?? '',
-        a?.guncel == true &&
-                b?.guncel == true &&
-                a?.nihai != null &&
-                b?.nihai != null
-            ? 'Tamam'
-            : 'Eksik / yeniden kontrol edin',
+        a?.guncel == true && b?.guncel == true &&
+            a?.nihai != null && b?.nihai != null
+          ? 'Tamam'
+          : 'Eksik / yeniden kontrol edin',
       ]);
     }
-    BireyselOdevKontrolService._excelBicimle(excel, sheet, 1, 4);
-    return BireyselOdevKontrolService._excelKaydet(excel, 'Performans_Notlari');
+    BireyselOdevKontrolService._excelBicimle(excel, sheet, 2, 6);
+    String dosyaBolumu(String metin) {
+      final yazilabilir = String.fromCharCodes(
+        metin.trim().runes.where((c) => c >= 32 && c != 127),
+      );
+      final temiz = yazilabilir
+          .replaceAll(RegExp(r'[\\/:*?"<>|]'), '-')
+          .replaceAll(RegExp(r'\s+'), '_');
+      return String.fromCharCodes(temiz.runes.take(48));
+    }
+    return (kitap: excel, ad: 'Performans_${dosyaBolumu(sinif)}_'
+      '${dosyaBolumu(ders)}_${dosyaBolumu(yil)}_Donem_$donem');
   }
 }
 
