@@ -60,8 +60,11 @@ class BepOtomatikPlanService {
         ...i.alanlar,
       };
       final destek = <String, String>{
-        ...Map<String, String>.from(veri['destek'] as Map? ?? {}),
         ...i.destek.map((k, v) => MapEntry(k, v.name)),
+      };
+      final kaynakliDestek = <String, String>{
+        ...Map<String, String>.from(veri['kaynakliDestek'] as Map? ?? {}),
+        ...i.kaynakliDestek.map((k, v) => MapEntry(k, v.name)),
       };
       final planlar =
           (await tx.query(
@@ -109,17 +112,8 @@ class BepOtomatikPlanService {
       final adaylar = <String, List<BepAmacEslesmesi>>{};
       final satirlar = <Map<String, Object?>>[];
       for (final t in detaylar) {
-        final metin = (t['Kazanim'] ?? '').toString().trim();
-        final kazanimlar = const LineSplitter()
-            .convert(
-              metin.isEmpty ? (t['OgrenmeCiktisi'] ?? '').toString() : metin,
-            )
-            .map((k) => k.trim())
-            .where((k) => k.isNotEmpty)
-            .toList();
-        for (var n = 0; n < kazanimlar.length; n++) {
-          final k = kazanimlar[n],
-              kimlik = '$planId:${t['YillikPlanDetayId']}:$n';
+        for (final kaynak in bepKaynakKazanimlari(planId!, t)) {
+          final k = kaynak.metin, kimlik = kaynak.kimlik;
           final oncekiSecim = i.secimler[kimlik];
           final secim =
               oncekiSecim?.kaynakKazanim != null &&
@@ -127,7 +121,10 @@ class BepOtomatikPlanService {
               ? null
               : oncekiSecim;
           final destekAdi =
-              secim?.destek?.name ?? destek[k] ?? BepDestek.bilinmiyor.name;
+              secim?.destek?.name ??
+              kaynakliDestek[kaynak.imza] ??
+              destek[k] ??
+              BepDestek.bilinmiyor.name;
           final duzey = BepAmacDestek.values
               .where((v) => v.name == destekAdi)
               .singleOrNull;
@@ -236,7 +233,8 @@ class BepOtomatikPlanService {
     int ders,
   ) async => (await tx.query(
     _tablo,
-    where: 'OkulId=? AND OgretmenProfilId=? AND OgrenciSinifKayitId=? AND DersId=? AND EgitimOgretimYili=?',
+    where:
+        'OkulId=? AND OgretmenProfilId=? AND OgrenciSinifKayitId=? AND DersId=? AND EgitimOgretimYili=?',
     whereArgs: [
       liste.baglam.okulId,
       liste.baglam.ogretmenProfilId,
