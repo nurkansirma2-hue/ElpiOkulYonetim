@@ -59,3 +59,9 @@ Son güncelleme 17 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya de
 - BEP Planları'nda seçili öğrenci/ders satırlarından ve kayıtlı plan önizlemesinden Word/PDF aktarılır. Birden çok revizyon varsa seçilir; her plan yeni sayfada başlar. Taslak ve eksikler belgede belirtilir. Bu çıktı resmî MEB formunun birebir kopyası değildir.
 - Seçilen planlar dosya seçiminden önce ve sonra güncel öğretmen, sınıf, ders, BEP ataması ve revizyon/sürüm kapsamında doğrulanır. Android önce içeriksiz hedef seçer; dosya yalnız doğrulama sonrası yazılır. SQLite şeması ve mevcut kayıtlar değiştirilmedi.
 - 60 Flutter testi geçti; örnek DOCX ve A4 PDF'de Türkçe yazılar ve plan geçişleri doğrulandı. Android dosya seçicisi ve Windows kaydetme diyaloğu gerçek cihazda denenmedi. APK üretilmedi. Ayrıntılar: docs/05_Kalite/BEP_WORD_PDF_TESLIM.md. Arşiv yönetimi bu aşamanın dışında.
+
+## 17 Aralık 2026 — 08 BEP Arşiv Yönetimi
+
+- BEP Planları → Arşiv. Eğitim yılına göre listelenir; öğrenci, okul numarası, ders veya sınıf aranabilir. Kayıtlı plan önizlemesinden seçili revizyon arşive kaldırılabilir veya geri alınabilir. Başka kayıt silinmez ya da değiştirilmez.
+- Arşiv öncesi durum ve plan içeriği korunur; geçerli öğretmen onayı arşivden dönünce korunur. Durumu bilinmeyen eski arşiv kaydına onay verilmez. Okul, öğretmen, ders, BEP ataması ve sürüm denetlenir. SQLite şeması ve bağımlılıklar değişmedi.
+- 64 BEP Flutter testi geçti; 320 px ekranda geri alma akışı dahil. Gerçek cihaz ve APK testi yapılmadı. Ayrıntılar: docs/05_Kalite/BEP_ARSIV_TESLIM.md.
