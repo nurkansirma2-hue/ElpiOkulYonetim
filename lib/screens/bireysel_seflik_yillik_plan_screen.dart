@@ -24,6 +24,7 @@ class _BireyselSeflikYillikPlanScreenState
   DateTime? _ilkGun;
   DateTime? _sonGun;
   List<SeflikYillikFaaliyet> _satirlar = [];
+  Map<DateTime, SeflikTakvimGunu> _excelGunleri = const {};
   List<String> _uyarilar = [];
   List<String> _bilgiler = [];
   bool _onayli = false;
@@ -81,6 +82,7 @@ class _BireyselSeflikYillikPlanScreenState
       setState(() {
         _satirlar = List.of(plan.faaliyetler);
         _uyarilar = plan.uyarilar;
+        _excelGunleri = const {};
         _bilgiler = [];
       });
     } catch (e) {
@@ -106,6 +108,7 @@ class _BireyselSeflikYillikPlanScreenState
       setState(() {
         _satirlar = List.of(sonuc.taslak.faaliyetler);
         _uyarilar = List.of(sonuc.taslak.uyarilar);
+        _excelGunleri = sonuc.taslak.excelGunleri;
         _bilgiler = List.of(sonuc.bilgiler);
       });
       _mesaj('${sonuc.sayfaAdi}: ${sonuc.haftaSayisi} hafta okundu. '
@@ -167,7 +170,8 @@ class _BireyselSeflikYillikPlanScreenState
         ogretmenProfilId: _profilId!,
         taslak: SeflikYillikPlanTaslagi(
           egitimOgretimYili: _yil,
-          faaliyetler: _satirlar, uyarilar: _uyarilar));
+          faaliyetler: _satirlar, uyarilar: _uyarilar,
+          excelGunleri: _excelGunleri));
       if (!mounted) return;
       setState(() => _onayli = true);
       _mesaj('Yıllık şeflik planı kaydedildi.');
@@ -190,6 +194,7 @@ class _BireyselSeflikYillikPlanScreenState
       if (ilk) { _ilkGun = tarih; } else { _sonGun = tarih; }
       _satirlar = [];
       _uyarilar = [];
+      _excelGunleri = const {};
       _bilgiler = [];
     });
   }
