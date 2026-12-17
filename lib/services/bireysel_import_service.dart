@@ -16,6 +16,7 @@ import '../models/import_sonuc.dart';
 import '../models/bireysel_seflik.dart';
 import '../models/ortak_import.dart';
 import '../models/mesajlasma.dart';
+import '../models/ogrenci_okul_no.dart';
 import 'calisma_modu_service.dart';
 import 'xls_import_okuyucu.dart';
 
@@ -1162,8 +1163,8 @@ class BireyselImportService {
       }
       for (final kayit in kayitlar) {
         final mevcut = await txn.query('Ogrenci',
-            where: "OkulNo = ? OR (OkulNo <> '' AND OkulNo NOT GLOB '*[^0-9]*' AND CAST(OkulNo AS INTEGER) = ?)",
-            whereArgs: [kayit['okulNo'], int.parse(kayit['okulNo'] as String)]);
+            where: OgrenciOkulNo.eslesmeSql, whereArgs: [kayit['okulNo']]);
+
         if (mevcut.length > 1) {
           throw StateError('${kayit['okulNo']} okul numarası için birden fazla mevcut öğrenci var. Kayıt yapılmadı.');
         }
@@ -1311,7 +1312,7 @@ class BireyselImportService {
     final numaraSayilari = <String, int>{};
     for (final ogrenci in mevcutOgrenciler) {
       final raw = ogrenci['OkulNo'].toString();
-      final key = RegExp(r'^\d+$').hasMatch(raw) ? int.tryParse(raw)?.toString() : null;
+      final key = OgrenciOkulNo.sayi(raw)?.toString();
       if (key != null) numaraSayilari[key] = (numaraSayilari[key] ?? 0) + 1;
     }
     for (var i = 0; i < dogrulama.length; i++) {
@@ -1360,8 +1361,8 @@ class BireyselImportService {
           key: source.degerler[key]?.trim() ?? ''};
       final errors = <String>[];
       final rawNo = values['okulNo']!;
-      final no = RegExp(r'^\d+$').hasMatch(rawNo) ? int.tryParse(rawNo) : null;
-      if (no == null || no <= 0) { errors.add('Okul numarası pozitif tam sayı olmalıdır.'); }
+      final no = OgrenciOkulNo.sayi(rawNo);
+      if (no == null) { errors.add(OgrenciOkulNo.gecersizMesaji); }
       else { values['okulNo'] = '$no'; }
       if (values['ad']!.isEmpty) errors.add('Ad boş bırakılamaz.');
       if (values['soyad']!.isEmpty) errors.add('Soyad boş bırakılamaz.');

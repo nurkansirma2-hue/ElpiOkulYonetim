@@ -5,6 +5,7 @@ import '../database/local_database.dart';
 import '../database/ders_programi_surumu.dart';
 import '../models/rapor_sablonu.dart';
 import '../models/sinif.dart';
+import '../models/ogrenci_okul_no.dart';
 import 'bireysel_import_service.dart';
 import 'bireysel_okul_bilgi_service.dart';
 import 'calisma_modu_service.dart';
@@ -92,8 +93,12 @@ class BireyselListeService {
     String? cinsiyet,
   }) async {
     final no = okulNo.trim(), isim = ad.trim(), soyisim = soyad.trim();
-    if (no.isEmpty || isim.isEmpty || soyisim.isEmpty ||
-        no.length > 30 || isim.length > 100 || soyisim.length > 100) {
+    final sayisalNo = OgrenciOkulNo.sayi(no);
+    if (sayisalNo == null) {
+      throw const FormatException(OgrenciOkulNo.gecersizMesaji);
+    }
+    if (isim.isEmpty || soyisim.isEmpty ||
+        isim.length > 100 || soyisim.length > 100) {
       throw const FormatException('Okul numarası, ad ve soyadı kontrol edin.');
     }
     final cinsiyetDegeri = cinsiyet?.trim() ?? '';
@@ -107,7 +112,12 @@ class BireyselListeService {
       if (!oturum.siniflar.any((e) => e.sinifSubeId == sinifId)) {
         throw StateError('Sınıf öğretmenin mevcut kapsamı dışında.');
       }
-      final mevcut = await tx.query('Ogrenci', where: 'OkulNo=?', whereArgs: [no]);
+      final mevcut = await tx.query('Ogrenci',
+        where: OgrenciOkulNo.eslesmeSql, whereArgs: [sayisalNo.toString()]);
+      if (mevcut.length > 1) {
+        throw StateError('Bu okul numarası için birden fazla mevcut öğrenci var. '
+            'Kayıtları kontrol edin; otomatik birleştirme yapılmadı.');
+      }
       final simdi = DateTime.now().toUtc().toIso8601String();
       int ogrenciId;
       if (mevcut.isNotEmpty) {
