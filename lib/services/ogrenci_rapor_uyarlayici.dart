@@ -67,6 +67,53 @@ class OgrenciRaporUyarlayici {
     }],
   );
 
+  /// Önizleme ve PDF için aynı kapsamın değişmez satır kopyası.
+  static List<Map<String, Object?>> ogrenciKapsami(
+    List<Map<String, Object?>> ogrenciler, {
+    required String arama,
+    bool fotografli = false,
+  }) {
+    final filtre = arama.trim().toLowerCase();
+    return List.unmodifiable([
+      for (final ogrenci in ogrenciler)
+        if (filtre.isEmpty ||
+            '${ogrenci['Ad']} ${ogrenci['Soyad']} ${ogrenci['OkulNo']}'
+                .toLowerCase().contains(filtre))
+          Map<String, Object?>.unmodifiable({
+            for (final alan in ogrenci.entries)
+              if (fotografli || !const {'FotoVerisi', 'DosyaYolu'}.contains(alan.key))
+                alan.key: alan.value,
+          }),
+    ]);
+  }
+
+  static RaporSablonu ciktiSablonu(
+    RaporSablonu kaynak, {
+    required bool tumSiniflar,
+    required bool fotografli,
+  }) {
+    final sablon = kaynak.kopya();
+    final ortak = tasarim(sablon);
+    if (tumSiniflar) {
+      final siniflar = ortak.sutunlar.where((s) => s.alanId == 'sinif').toList();
+      if (siniflar.isEmpty) {
+        if (ortak.sutunlar.length >= 16) {
+          throw StateError('Tüm sınıflar için tasarıma Sınıf sütunu ekleyin veya bir sütun kaldırın.');
+        }
+        ortak.sutunlar.insert(0, RaporTabloSutunu(alanId: 'sinif', baslik: 'Sınıf'));
+      } else if (!siniflar.any((s) => s.goster)) {
+        siniflar.first.goster = true;
+      }
+    }
+    if (!fotografli) {
+      for (final sutun in ortak.sutunlar.where((s) => s.alanId == 'fotograf')) {
+        sutun.goster = false;
+      }
+    }
+    geriAktar(ortak, sablon);
+    return sablon;
+  }
+
   /// Mevcut SQLite anahtarları ve sürüm 1 kayıtları değişmeden kullanılabilir.
   static void geriAktar(RaporTasarimi ortak, RaporSablonu sablon, {bool dogrula = true}) {
     if (dogrula) ortak.dogrula(_tanim);

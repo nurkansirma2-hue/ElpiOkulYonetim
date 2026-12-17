@@ -556,6 +556,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Raporlar: arama önizlemesi ve PDF aynı kişiyi içerir', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 840));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await ekraniAc(tester, buyukYazi: true);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Yazdır'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PdfPreview), findsNothing);
+    expect(find.text('Tüm sınıflar (3)'), findsOneWidget);
+    await tester.enterText(metinAlani('Ad, soyad veya okul no ara'), 'Bora');
+    await tester.pumpAndSettle();
+    expect(find.text('Arama sonucu (1)'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Arama sonucu (1)'));
+      await tester.pump();
+      for (var i = 0; i < 8 && find.byType(PdfPreview).evaluate().isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+    });
+    expect(find.text('1 öğrenci · Önizleme ve PDF'), findsOneWidget);
+    final preview = tester.widget<PdfPreview>(find.byType(PdfPreview));
+    final bytes = await preview.build(PdfPageFormat.a4);
+    final metin = _pdfMetni(bytes);
+    expect(metin, contains('Bora On'));
+    expect(metin, contains('10-B'));
+    expect(metin, isNot(contains('Ada Dokuz')));
+    expect(metin, isNot(contains('Deniz Dokuz')));
+    await tester.enterText(metinAlani('Ad, soyad veya okul no ara'), '');
+    await tester.pumpAndSettle();
+    expect(find.byType(PdfPreview), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Ders seçimi sınıf değişince geçerli dersi korur ve tek dersi seçer',
       (tester) async {
     await db.insert('Ders', {

@@ -50,6 +50,10 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
   Sinif? _sinif;
   List<Map<String, Object?>> _ogrenciler = [];
   String _ogrenciArama = '';
+  // null: tüm sınıflar için henüz açık kapsam seçimi yapılmadı.
+  bool? _aramaSonucunuYazdir;
+  bool _fotografliCikti = false;
+  final _aramaMetni = TextEditingController();
   int? _seciliOgrenciId;
   bool _silmeSecimModu = false;
   List<RaporSablonu> _kayitli = [];
@@ -81,6 +85,7 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
     _onIzlemeZamani?.cancel();
     _mudurKayitZamani?.cancel();
     unawaited(_muduruKaydet().catchError((Object _) {}));
+    _aramaMetni.dispose();
     _ders.dispose(); _okul.dispose(); _ogretmen.dispose(); _mudur.dispose();
     super.dispose();
   }
@@ -164,6 +169,10 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
       }
       _kayitli = kayitli;
       _sinif = sinif;
+      if (!ayniOturum || sinif?.sinifSubeId != oncekiSinifId) {
+        _aramaSonucunuYazdir = sinif == null ? null : false;
+        _fotografliCikti = false;
+      }
       if (!ayniOturum || !_dersElle || sinif?.sinifSubeId != oncekiSinifId) _dersSeciminiYenile();
       _ogrenciler = ogrenciler;
     } catch (e) { _hata = 'Liste hazırlanamadı. Orijinal hata: $e'; }
@@ -410,6 +419,9 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
         : _oturum!.siniflar.firstWhere((s) => s.sinifSubeId == sinifId);
     setState(() {
       _sinif = sinif; _seciliOgrenciId = null;
+      _aramaSonucunuYazdir = sinif == null ? null : false;
+      _fotografliCikti = false;
+      _surum++;
       _silmeSecimModu = false; _dersSeciminiYenile();
       if (_bolum == 1) _sinifSutununuHazirla();
       _bekle = true; _hata = null; _ogrenciler = []; _pdf = null;
@@ -452,36 +464,116 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
     finally { if (mounted) setState(() => _bekle = false); }
   }
   void _mesaj(String metin) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(metin)));
-  Future<Uint8List> _pdfHazirla() async {
-    final sablon = _tasarim.kopya();
-    final sinif = _sinif;
-    if (sinif == null && !sablon.sutunlar.any((s) => s.kaynak == 'sinif')) {
-      if (sablon.sutunlar.length >= 16) {
-        throw StateError('Tüm sınıfları yazdırmak için tasarıma Sınıf sütunu ekleyin veya bir sütun kaldırın.');
-      }
-      final ortak = OgrenciRaporUyarlayici.tasarim(sablon);
-      ortak.sutunlar.insert(0, RaporTabloSutunu(alanId: 'sinif', baslik: 'Sınıf'));
-      OgrenciRaporUyarlayici.geriAktar(ortak, sablon);
+  List<Map<String, Object?>> get _raporSatirlari =>
+      _aramaSonucunuYazdir == null
+          ? const []
+          : OgrenciRaporUyarlayici.ogrenciKapsami(
+              _ogrenciler,
+              arama: _aramaSonucunuYazdir! ? _ogrenciArama : '',
+              fotografli: _fotografliCikti,
+            );
+
+  void _aramaDegisti(String metin) => _degistir(() {
+    _ogrenciArama = metin;
+    if (metin.trim().isEmpty && _aramaSonucunuYazdir == true) {
+      _aramaSonucunuYazdir = null;
     }
+  });
+
+  Widget _raporKapsamSecimi() {
+    final aramaAdedi = OgrenciRaporUyarlayici.ogrenciKapsami(
+      _ogrenciler, arama: _ogrenciArama,
+    ).length;
+    final fotografSutunuVar = _ortakTasarim.sutunlar.any(
+      (s) => s.alanId == 'fotograf' && s.goster,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _aramaMetni,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              labelText: 'Ad, soyad veya okul no ara',
+              isDense: true,
+            ),
+            onChanged: _aramaDegisti,
+          ),
+          if (!_klavyeAcik) Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: Text(_sinif == null
+                    ? 'Tüm sınıflar (${_ogrenciler.length})'
+                    : 'Seçili sınıfın tamamı (${_ogrenciler.length})'),
+                selected: _aramaSonucunuYazdir == false,
+                onSelected: (_) => _degistir(() => _aramaSonucunuYazdir = false),
+              ),
+              ChoiceChip(
+                label: Text('Arama sonucu ($aramaAdedi)'),
+                selected: _aramaSonucunuYazdir == true,
+                onSelected: _ogrenciArama.trim().isEmpty
+                    ? null
+                    : (_) => _degistir(() => _aramaSonucunuYazdir = true),
+              ),
+            ],
+          ),
+          if (fotografSutunuVar && !_klavyeAcik)
+            CheckboxListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('PDF’ye öğrenci fotoğraflarını ekle'),
+              value: _fotografliCikti,
+              onChanged: (v) => _degistir(() => _fotografliCikti = v == true),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<Uint8List> _pdfHazirla(
+    List<Map<String, Object?>> ogrenciler,
+  ) async {
+    final sablon = OgrenciRaporUyarlayici.ciktiSablonu(
+      _tasarim, tumSiniflar: _sinif == null, fotografli: _fotografliCikti,
+    );
     final bilgiler = _raporBilgileri;
     await _muduruKaydet();
-    final ogrenciler = await BireyselListeService.ogrenciler(_oturum!, sinif?.sinifSubeId);
-    return RaporService.dinamikSinifListesi(sablon: sablon, ogrenciler: ogrenciler, bilgiler: bilgiler);
+    return RaporService.dinamikSinifListesi(
+      sablon: sablon, ogrenciler: ogrenciler, bilgiler: bilgiler,
+    );
   }
   Widget _onIzleme() {
-    if (_ogrenciler.isEmpty) return const Center(child: Text('Önce öğrenci importu yapın veya öğrencisi bulunan bir sınıf seçin.'));
-    _pdf ??= _pdfHazirla();
-    return FutureBuilder<Uint8List>(future: _pdf, builder: (context, snapshot) {
-      if (snapshot.hasError) return Center(child: Padding(padding: const EdgeInsets.all(20),
-        child: Text('PDF hazırlanamadı. Tasarım ayarlarını kontrol edin.\nOrijinal hata: ${snapshot.error}')));
-      if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-      final bytes = snapshot.data!;
-      return PdfPreview(key: ValueKey('pdf-$_surum-${_sinif?.sinifSubeId ?? 0}'),
-        build: (_) async => bytes, pdfFileName: 'sinif_listesi.pdf',
-        initialPageFormat: _tasarim.yatay ? PdfPageFormat.a4.landscape : PdfPageFormat.a4,
-        canChangeOrientation: false, canChangePageFormat: false, canDebug: false,
-        allowPrinting: true, allowSharing: true);
-    });
+    if (_aramaSonucunuYazdir == null) {
+      return const Center(child: Text('Önizlemek için rapor kapsamını seçin.'));
+    }
+    final ogrenciler = _raporSatirlari;
+    if (ogrenciler.isEmpty) {
+      return const Center(child: Text('Bu kapsamda yazdırılacak öğrenci yok.'));
+    }
+    _pdf ??= _pdfHazirla(ogrenciler);
+    return FutureBuilder<Uint8List>(key: ValueKey(_surum), future: _pdf,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(child: Padding(padding: const EdgeInsets.all(20),
+            child: Text('PDF hazırlanamadı. Tasarım ayarlarını kontrol edin.\nOrijinal hata: ${snapshot.error}')));
+        }
+        final bytes = snapshot.data!;
+        return Column(children: [
+          Text('${ogrenciler.length} öğrenci · Önizleme ve PDF'),
+          Expanded(child: PdfPreview(key: ValueKey('pdf-$_surum-${_sinif?.sinifSubeId ?? 0}'),
+            build: (_) async => bytes, pdfFileName: 'sinif_listesi.pdf',
+            initialPageFormat: _tasarim.yatay ? PdfPageFormat.a4.landscape : PdfPageFormat.a4,
+            canChangeOrientation: false, canChangePageFormat: false, canDebug: false,
+            allowPrinting: true, allowSharing: true)),
+        ]);
+      },
+    );
   }
   @override
   Widget build(BuildContext context) {
@@ -821,6 +913,7 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
                 for (var i = 0; i < 3; i++) ChoiceChip(label: Text(['Liste', 'Tasarım', 'Yazdır'][i]),
                   selected: _bolum == i, onSelected: (_) => _bolumSec(i)),
               ])),
+              if (_bolum == 2) _raporKapsamSecimi(),
               const SizedBox(height: 8),
               Expanded(child: _bolum == 0 ? _liste() : _bolum == 1
                 ? LayoutBuilder(builder: (_, c) => c.maxWidth >= 900
@@ -857,11 +950,11 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
             _listeOzeti(gorunenler.length),
           ] else Text('${gorunenler.length} öğrenci', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
-          TextField(style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13, letterSpacing: 0),
+          TextField(controller: _aramaMetni, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13, letterSpacing: 0),
             decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
               isDense: true, contentPadding: widget.sekmeIcinde ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8) : null,
               prefixIconConstraints: widget.sekmeIcinde ? const BoxConstraints(minWidth: 40, minHeight: 40) : null,
-              hintText: 'Ad, soyad veya okul no ara'), onChanged: (v) => setState(() => _ogrenciArama = v)),
+              hintText: 'Ad, soyad veya okul no ara'), onChanged: _aramaDegisti),
           if (!widget.sekmeIcinde) const SizedBox(height: 8),
           if (!widget.sekmeIcinde) FilledButton.icon(onPressed: _ogrenciler.isEmpty ? null : () => _bolumSec(1),
             icon: const Icon(Icons.print_outlined), label: const Text('Liste Tasarla / Yazdır')),
@@ -1029,13 +1122,13 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
       key: ObjectKey(_ortakTasarim),
       tanim: OgrenciRaporUyarlayici.tanim(_tasarim),
       tasarim: _ortakTasarim,
-      veri: OgrenciRaporUyarlayici.veri(_tasarim, _ogrenciler, _raporBilgileri),
+      veri: OgrenciRaporUyarlayici.veri(_tasarim, _raporSatirlari, _raporBilgileri),
       onDegistir: _ortakDegistir,
       onMetinDegisti: _metinDegisti,
     ),
     Wrap(spacing: 8, children: [
       OutlinedButton.icon(onPressed: _kaydet, icon: const Icon(Icons.save_outlined), label: const Text('Şablonu Kaydet')),
-      FilledButton.icon(onPressed: () => setState(() { _pdf = null; _bolum = 2; }),
+      FilledButton.icon(onPressed: () => _bolumSec(2),
         icon: const Icon(Icons.preview_outlined), label: const Text('Ön İzle / Yazdır')),
     ]),
     const SizedBox(height: 24),

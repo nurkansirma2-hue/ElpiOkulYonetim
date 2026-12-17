@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:elpi_okul_yonetim/models/rapor_sablonu.dart';
 import 'package:elpi_okul_yonetim/services/rapor_service.dart';
+import 'package:elpi_okul_yonetim/services/ogrenci_rapor_uyarlayici.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // PDF içeriğini gömülü Unicode haritasıyla okur; native PDF eklentisi istemez.
@@ -136,6 +137,40 @@ void main() {
       expect(pdf.metin, contains('Öğrenci ${i.toString().padLeft(4, '0')} Deneme'));
     }
   }
+
+  test('Arama çıktısı bir öğrenciye iner; çok sınıflı çıktı ve fotoğraf açık seçilir',
+      () async {
+    final veri = ogrenciler(3);
+    veri[1]['SinifKodu'] = '10-A';
+    veri[0]['FotoVerisi'] = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+    final sablon = RaporSablonu.hazirSablonlar()[1]..sutunlar.add(
+      RaporSutun(kaynak: 'sinif', baslik: 'Sınıf', goster: false),
+    );
+    Future<_PdfIcerigi> cikti(String arama, bool foto) async {
+      final kapsam = OgrenciRaporUyarlayici.ogrenciKapsami(
+        veri, arama: arama, fotografli: foto,
+      );
+      final tasarim = OgrenciRaporUyarlayici.ciktiSablonu(
+        sablon, tumSiniflar: true, fotografli: foto,
+      );
+      return olustur('kapsam', tasarim, kapsam.length, veri: kapsam,
+        raporBilgileri: {...bilgiler, 'sinif': 'Tüm Sınıflar'});
+    }
+    final arama = await cikti('0001', false);
+    expect(arama.metin, contains('Öğrenci 0001 Deneme'));
+    expect(arama.metin, isNot(contains('Öğrenci 0002 Deneme')));
+    expect(arama.metin, isNot(contains('Öğrenci 0003 Deneme')));
+    expect(RegExp(r'/Subtype\s*/Image\b').hasMatch(arama.ham), isFalse);
+    final foto = await cikti('0001', true);
+    expect(foto.metin, contains('Öğrenci 0001 Deneme'));
+    expect(RegExp(r'/Subtype\s*/Image\b').hasMatch(foto.ham), isTrue);
+    final tamami = await cikti('', false);
+    tumOgrencilerVar(tamami, 3);
+    expect(tamami.metin, contains('9-C'));
+    expect(tamami.metin, contains('10-A'));
+    expect(sablon.sutunlar.last.goster, isFalse);
+  });
 
   test('Hazır şablonlar dikeydir, sınıftan sonra dersi gösterir', () {
     for (final sablon in RaporSablonu.hazirSablonlar()) {
