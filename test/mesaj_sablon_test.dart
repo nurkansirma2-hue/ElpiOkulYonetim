@@ -346,7 +346,7 @@ void main() {
   ) async {
     await t.pumpWidget(MaterialApp(home: MesajlasmaScreen(service: service)));
     await t.pumpAndSettle();
-    expect(find.byTooltip('Hazır mesaj ayarları'), findsOneWidget);
+    expect(find.byTooltip('İşlemler'), findsOneWidget);
     await tap(t, find.byType(DropdownButton<int>));
     await tap(t, find.text('9/A').last);
     await tap(t, find.text('Alıcı grubu'));
@@ -378,7 +378,8 @@ void main() {
       t.widget<TextField>(metin).controller!.text,
       contains('Sevgili öğrencimiz'),
     );
-    await tap(t, find.byTooltip('Hazır mesaj ayarları'));
+    await tap(t, find.byTooltip('İşlemler'));
+    await tap(t, find.text('Hazır mesaj ayarları'));
     expect(find.text('Hazır mesaj ayarları'), findsOneWidget);
     expect(find.text('Öğrenci ödev hatırlatması'), findsOneWidget);
     await t.pageBack();
@@ -418,7 +419,8 @@ void main() {
         sinifIliskileriniDogruladim: true,
       );
     });
-    await tap(t, find.byTooltip('Yenile'));
+    await tap(t, find.byTooltip('İşlemler'));
+    await tap(t, find.text('Yenile'));
     await basaDon();
     await tap(t, find.text('Alıcı grubu'));
     await tap(t, find.text('Sınıfta derse giren öğretmenler'));

@@ -526,8 +526,13 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
         !widget.kaynakGecmisiniGoster) {
       return [];
     }
-    final rows = (await _service.kuyruklar(b)).where((q) =>
-      widget.kaynakModul != 'Mesajlasma' || q.kaynakModul == 'Mesajlasma').toList();
+    final rows = (await _service.kuyruklar(b))
+        .where(
+          (q) =>
+              widget.kaynakModul != 'Mesajlasma' ||
+              q.kaynakModul == 'Mesajlasma',
+        )
+        .toList();
     if (widget.ogretmenSinifId != null || widget.baslangicKisiBaglari != null) {
       return rows
           .where(
@@ -564,8 +569,13 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
         !widget.kaynakGecmisiniGoster) {
       return [];
     }
-    final rows = (await _service.tekliGecmis(b)).where((r) =>
-      widget.kaynakModul != 'Mesajlasma' || r['KaynakModul'] == 'Mesajlasma').toList();
+    final rows = (await _service.tekliGecmis(b))
+        .where(
+          (r) =>
+              widget.kaynakModul != 'Mesajlasma' ||
+              r['KaynakModul'] == 'Mesajlasma',
+        )
+        .toList();
     if (widget.ogretmenSinifId != null || widget.baslangicKisiBaglari != null) {
       return rows
           .where(
@@ -953,13 +963,17 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(widget.kaynakModul == 'RehberlikProjeSonuc'
-                    ? 'Öğretmenlere SMS gönderim durumu'
-                    : 'Öğrencilere SMS gönderim durumu'),
+                Text(
+                  widget.kaynakModul == 'RehberlikProjeSonuc'
+                      ? 'Öğretmenlere SMS gönderim durumu'
+                      : 'Öğrencilere SMS gönderim durumu',
+                ),
                 const SizedBox(height: 12),
-                Text('İstek kabul edildi: $istenen • '
-                    'Sonucu belirsiz: $belirsiz • '
-                    'Tekrar gönderilmedi: $atlanan'),
+                Text(
+                  'İstek kabul edildi: $istenen • '
+                  'Sonucu belirsiz: $belirsiz • '
+                  'Tekrar gönderilmedi: $atlanan',
+                ),
                 if (baslatilamayan > 0)
                   Text('Gönderimi başlatılamayan: $baslatilamayan'),
                 const SizedBox(height: 10),
@@ -1035,13 +1049,17 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
       if (yol == _GonderimYolu.sms && _projeSmsBilgilendirmesi) {
         final adlar = kisiler != null
             ? kisiler.secilenler.map((k) => k.ad).toSet().toList()
-            : ogrenciler!.secilenler.map((o) =>
-                '${o.okulNo} – ${o.ad}').toSet().toList();
-        await _projeSmsOzetiGoster([
-          for (final ad in adlar)
-            (ad: ad, durum: 'SMS isteği kabul edildi'),
-        ], istenen: 1, belirsiz: 0, atlanan: 0,
-           baslatilamayan: 0);
+            : ogrenciler!.secilenler
+                  .map((o) => '${o.okulNo} – ${o.ad}')
+                  .toSet()
+                  .toList();
+        await _projeSmsOzetiGoster(
+          [for (final ad in adlar) (ad: ad, durum: 'SMS isteği kabul edildi')],
+          istenen: 1,
+          belirsiz: 0,
+          atlanan: 0,
+          baslatilamayan: 0,
+        );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1173,8 +1191,9 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
         istenen: sonuc['istenen'] ?? 0,
         belirsiz: sonuc['belirsiz'] ?? 0,
         atlanan: sonuc['atlanan'] ?? 0,
-        baslatilamayan:
-            guncel.alicilar.where((a) => a.smsDurumu == null).length,
+        baslatilamayan: guncel.alicilar
+            .where((a) => a.smsDurumu == null)
+            .length,
       );
       return;
     }
@@ -1239,7 +1258,7 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
     },
     child: OrtakSayfa(
       bottomNavigationBar: _gecmis && _aktif == null
-          ? _gecmisAracCubugu()
+          ? _gecmisOnayDugmesi()
           : null,
       appBar: ModulUstBar(
         title: Column(
@@ -1264,24 +1283,8 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
               ),
           ],
         ),
-        actions: [
-          if ((!_gecmis || _aktif != null) && (!_yeniSecim || _aktif != null)) ...[
-            IconButton(
-              key: const ValueKey('hazir-mesaj-ayarlari'),
-              tooltip: 'Hazır mesaj ayarları',
-              onPressed: _busy || _baglam == null ? null : _sablonAyarlari,
-              icon: const Icon(Icons.settings_outlined),
-            ),
-            IconButton(
-              tooltip: 'Yenile',
-              onPressed: _busy
-                  ? null
-                  : () => _baglam == null ? _ilkYukle() : _islem(_yenile),
-              icon: const Icon(Icons.refresh),
-            ),
-          ],
-        ],
       ),
+      ustIslemler: [_ustIslemler()],
       body: SafeArea(
         child: Column(
           children: [
@@ -1294,7 +1297,9 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
-            if (_aktif == null && !_gecmis && _baglam != null &&
+            if (_aktif == null &&
+                !_gecmis &&
+                _baglam != null &&
                 !widget.eksikTelefonlariSor)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -1303,8 +1308,9 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
                     gradient: LinearGradient(
                       colors: [
                         Theme.of(context).colorScheme.primaryContainer,
-                        Theme.of(context).colorScheme.primaryContainer
-                            .withValues(alpha: .70),
+                        Theme.of(
+                          context,
+                        ).colorScheme.primaryContainer.withValues(alpha: .70),
                       ],
                       begin: Alignment.centerLeft,
                       end: Alignment.bottomRight,
@@ -1317,22 +1323,29 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
                     children: [
                       CircleAvatar(
                         backgroundColor: Theme.of(context).colorScheme.surface,
-                        child: Icon(Icons.chat_bubble_outline,
-                          color: Theme.of(context).colorScheme.primary),
+                        child: Icon(
+                          Icons.chat_bubble_outline,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Mesaj Hazırla',
+                            Text(
+                              'Mesaj Hazırla',
                               style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700)),
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
                             const SizedBox(height: 4),
-                            Text('Alıcıları belirleyin, mesajı hazırlayın ve '
+                            Text(
+                              'Alıcıları belirleyin, mesajı hazırlayın ve '
                               'gönderimden önce kontrol edin.',
-                              maxLines: 2, overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
                           ],
                         ),
                       ),
@@ -1353,9 +1366,15 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
                     style: SegmentedButton.styleFrom(
                       backgroundColor: Theme.of(context).colorScheme.surface,
                       foregroundColor: Theme.of(context).colorScheme.onSurface,
-                      selectedBackgroundColor: Theme.of(context).colorScheme.primary,
-                      selectedForegroundColor: Theme.of(context).colorScheme.onPrimary,
-                      side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+                      selectedBackgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.primary,
+                      selectedForegroundColor: Theme.of(
+                        context,
+                      ).colorScheme.onPrimary,
+                      side: BorderSide(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
                     ),
                     segments: const [
                       ButtonSegment<bool>(
@@ -1384,19 +1403,27 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
                     padding: const EdgeInsets.all(12),
                     child: Row(
                       children: [
-                        Icon(Icons.history,
-                          color: Theme.of(context).colorScheme.primary),
+                        Icon(
+                          Icons.history,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
                         const SizedBox(width: 12),
-                        const Expanded(child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Gönderim Geçmişi',
-                              style: TextStyle(fontWeight: FontWeight.w700)),
-                            SizedBox(height: 4),
-                            Text('Alıcıları, kanalları ve gönderim durumlarını '
-                              'mevcut kayıtlarınızdan inceleyin.'),
-                          ],
-                        )),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Gönderim Geçmişi',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Alıcıları, kanalları ve gönderim durumlarını '
+                                'mevcut kayıtlarınızdan inceleyin.',
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -1439,9 +1466,7 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
           : Theme.of(context).colorScheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant,
-        ),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -1451,24 +1476,29 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 18,
+              Icon(
+                icon,
+                size: 18,
                 color: secili
                     ? Theme.of(context).colorScheme.onPrimary
-                    : Theme.of(context).colorScheme.onSurfaceVariant),
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
               const SizedBox(width: 7),
-              Flexible(child: Text(
-                baslik,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12,
-                  color: secili
-                      ? Theme.of(context).colorScheme.onPrimary
-                      : Theme.of(context).colorScheme.onSurface,
+              Flexible(
+                child: Text(
+                  baslik,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                    color: secili
+                        ? Theme.of(context).colorScheme.onPrimary
+                        : Theme.of(context).colorScheme.onSurface,
+                  ),
                 ),
-              )),
+              ),
             ],
           ),
         ),
@@ -2070,27 +2100,6 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
       MesajOnizlemeButonu(
         onPressed: _busy || _seciliKisiler.isEmpty ? null : _yeniOnayla,
       ),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton(
-              tooltip: 'Hazır mesaj ayarları',
-              onPressed: _busy || _baglam == null ? null : _sablonAyarlari,
-              icon: const Icon(Icons.settings_outlined),
-            ),
-            const SizedBox(width: 16),
-            IconButton(
-              tooltip: 'Yenile',
-              onPressed: _busy
-                  ? null
-                  : () => _baglam == null ? _ilkYukle() : _islem(_yenile),
-              icon: const Icon(Icons.refresh),
-            ),
-          ],
-        ),
-      ),
     ],
   );
 
@@ -2185,8 +2194,9 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.primaryContainer
-              .withValues(alpha: .65),
+          color: Theme.of(
+            context,
+          ).colorScheme.primaryContainer.withValues(alpha: .65),
           borderRadius: BorderRadius.circular(OrtakUi.radius),
         ),
         child: Row(
@@ -2668,70 +2678,94 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
           ),
   );
 
-  Widget _gecmisDigerIslemler() => PopupMenuButton<String>(
-    tooltip: 'Geçmiş işlemleri',
-    enabled: !_busy,
-    onSelected: (v) async {
-      if (v == 'sil') {
-        await _gecmisiSil();
-      } else if (v == 'yenile') {
-        await _islem(_yenile);
-      } else if (v == 'sablon') {
-        await _sablonAyarlari();
-      } else {
-        await _gecmistenDevam(v);
-      }
-    },
-    itemBuilder: (_) => [
-      PopupMenuItem(
-        key: const ValueKey('gecmisi-sil'),
-        value: 'sil',
-        enabled: _gecmisSecili.intersection(_secilebilirGecmis).isNotEmpty,
-        child: const Text('Seçili kayıtları sil'),
-      ),
-      const PopupMenuItem(value: 'yenile', child: Text('Yenile')),
-      const PopupMenuItem(value: 'sablon', child: Text('Hazır mesaj ayarları')),
-      for (final q in _kuyruklar.where(
-        (q) => !q.tamamlandi && _gecmisteKuyrukGorunur(q),
-      ))
-        PopupMenuItem(
-          value: q.id,
-          child: Text(
-            'Devam et: ${q.metin}',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-    ],
-    child: const Padding(
-      padding: EdgeInsets.symmetric(vertical: 10, horizontal: 2),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.more_vert, size: 21),
-          SizedBox(height: 4),
-          Text('Diğer', maxLines: 1, style: TextStyle(fontSize: 10)),
-        ],
-      ),
-    ),
-  );
+  static const _gecmisSiralamaAdlari = {
+    0: 'Tarih: yeniden eskiye',
+    1: 'Tarih: eskiden yeniye',
+    2: 'Öğrenci / alıcı adı (A–Z)',
+    3: 'Öğrenci / alıcı adı (Z–A)',
+  };
 
-  Widget _gecmisAracCubugu() => OrtakListeAracCubugu<int>(
-    etkin: !_busy,
-    aramaAktif: _gecmisAramaAcik || _gecmisArama.text.isNotEmpty,
-    filtreAktif: _gecmisFiltreAcik || _gecmisFiltreli,
-    ara: () => setState(() => _gecmisAramaAcik = !_gecmisAramaAcik),
-    filtrele: () => setState(() => _gecmisFiltreAcik = !_gecmisFiltreAcik),
-    siralama: _gecmisSiralama,
-    siralamaSecenekleri: const {
-      0: 'Tarih: yeniden eskiye',
-      1: 'Tarih: eskiden yeniye',
-      2: 'Öğrenci / alıcı adı (A–Z)',
-      3: 'Öğrenci / alıcı adı (Z–A)',
-    },
-    sirala: (v) => setState(() => _gecmisSiralama = v),
-    ekIslemler: [
-      IconButton(
+  Widget _ustIslemler() {
+    final gecmis = _gecmis && _aktif == null;
+    return PopupMenuButton<String>(
+      tooltip: 'İşlemler',
+      icon: const Icon(Icons.tune),
+      enabled: !_busy,
+      onSelected: (v) async {
+        if (v == 'yenile') {
+          if (_baglam == null) {
+            await _ilkYukle();
+          } else {
+            await _islem(_yenile);
+          }
+        } else if (v == 'sablon') {
+          await _sablonAyarlari();
+        } else if (gecmis) {
+          if (v == 'ara') {
+            setState(() => _gecmisAramaAcik = !_gecmisAramaAcik);
+          } else if (v == 'filtre') {
+            setState(() => _gecmisFiltreAcik = !_gecmisFiltreAcik);
+          } else if (v == 'sil') {
+            await _gecmisiSil();
+          } else if (v.startsWith('sirala:')) {
+            final sira = int.parse(v.substring(7));
+            setState(() => _gecmisSiralama = sira);
+          } else if (v.startsWith('devam:')) {
+            await _gecmistenDevam(v.substring(6));
+          }
+        }
+      },
+      itemBuilder: (_) => [
+        if (gecmis) ...[
+          PopupMenuItem(
+            value: 'ara',
+            child: Text(_gecmisAramaAcik ? 'Aramayı kapat' : 'Ara'),
+          ),
+          PopupMenuItem(
+            value: 'filtre',
+            child: Text(_gecmisFiltreAcik ? 'Filtreleri kapat' : 'Filtrele'),
+          ),
+          const PopupMenuDivider(),
+          for (final sira in _gecmisSiralamaAdlari.entries)
+            CheckedPopupMenuItem(
+              value: 'sirala:${sira.key}',
+              checked: _gecmisSiralama == sira.key,
+              child: Text(sira.value),
+            ),
+          const PopupMenuDivider(),
+          PopupMenuItem(
+            key: const ValueKey('gecmisi-sil'),
+            value: 'sil',
+            enabled: _gecmisSecili.intersection(_secilebilirGecmis).isNotEmpty,
+            child: const Text('Seçili kayıtları sil'),
+          ),
+          for (final q in _kuyruklar.where(
+            (q) => !q.tamamlandi && _gecmisteKuyrukGorunur(q),
+          ))
+            PopupMenuItem(
+              value: 'devam:${q.id}',
+              child: Text(
+                'Devam et: ${q.metin}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          const PopupMenuDivider(),
+        ],
+        const PopupMenuItem(value: 'yenile', child: Text('Yenile')),
+        PopupMenuItem(
+          value: 'sablon',
+          enabled: _baglam != null,
+          child: const Text('Hazır mesaj ayarları'),
+        ),
+      ],
+    );
+  }
+
+  Widget _gecmisOnayDugmesi() => SizedBox(
+    width: double.infinity,
+    child: Center(
+      child: IconButton(
         key: const ValueKey('gecmisi-onayla'),
         tooltip: 'Onayla',
         onPressed:
@@ -2743,12 +2777,11 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
           children: [
             Icon(Icons.check, size: 21),
             SizedBox(height: 4),
-            Text('Onayla', maxLines: 1, style: TextStyle(fontSize: 10)),
+            Text('Onayla', style: TextStyle(fontSize: 10)),
           ],
         ),
       ),
-      _gecmisDigerIslemler(),
-    ],
+    ),
   );
 
   Widget _gecmisListesi() {
@@ -2998,7 +3031,8 @@ class _MesajlasmaScreenState extends State<MesajlasmaScreen>
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      '${gorunen.length} kayıt${_gecmisFiltreli ? ' • Filtre uygulanıyor' : ''}',
+                      '${gorunen.length} kayıt${_gecmisFiltreli ? ' • Filtre uygulanıyor' : ''}'
+                      '${arama.isEmpty ? '' : ' • Arama etkin'}',
                     ),
                     TextButton.icon(
                       key: const ValueKey('gecmis-tumunu-sec'),

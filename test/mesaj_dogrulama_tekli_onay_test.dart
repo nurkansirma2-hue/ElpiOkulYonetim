@@ -205,7 +205,7 @@ void main() {
       ..varMi = true
       ..durum = 'Acildi';
     await ac(t, s);
-    await tikla(t, find.text('Gönderim Geçmişi'));
+    await tikla(t, find.text('Geçmiş'));
     await tikla(t, find.byType(ListTile).first);
     expect(find.byType(AlertDialog), findsNothing);
     expect(s.acildi, 0);
