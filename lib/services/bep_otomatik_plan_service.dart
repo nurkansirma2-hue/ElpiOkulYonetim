@@ -258,6 +258,44 @@ class BepOtomatikPlanService {
     });
   }
 
+  /// Yalnız seçilen kayıtlı revizyonları, güncel yetki ve sürümle okur.
+  Future<List<BepPlanKaydi>> aktarimIcinDogrula(
+    List<({BepOgrenci ogrenci, BepPlanKaydi plan})> secimler,
+  ) async {
+    if (secimler.isEmpty ||
+        secimler.length > 40 ||
+        secimler.map((e) => e.plan.id).toSet().length != secimler.length) {
+      throw StateError('Dışa aktarmak için 1–40 farklı kayıtlı plan seçin.');
+    }
+    final db = await LocalDatabase.instance.database;
+    return db.transaction((tx) async {
+      final sonuc = <BepPlanKaydi>[];
+      for (final s in secimler) {
+        final p = s.plan, o = s.ogrenci;
+        await BepSihirbazService(liste, o).dogrula(tx);
+        if (p.kayitId != o.kayitId ||
+            !liste.dersler.any(
+              (d) => d.sinifId == o.sinifId && d.dersId == p.dersId,
+            )) {
+          throw StateError('Bu plana erişim yok.');
+        }
+        final guncel = (await _kayitlar(
+          tx,
+          o.kayitId,
+          p.dersId,
+        )).where((k) => k.id == p.id).singleOrNull;
+        if (guncel == null ||
+            guncel.surum != p.surum ||
+            guncel.durum != p.durum ||
+            guncel.revizyon != p.revizyon) {
+          throw StateError('Seçili plan değişti. Yeniden açıp dışa aktarın.');
+        }
+        sonuc.add(guncel);
+      }
+      return sonuc;
+    });
+  }
+
   /// Hedef null ise yeni revizyon, kimlik verilirse yalnız o düzenlenebilir taslak.
   Future<List<BepPlanKaydi>> kaydet(
     List<BepOtomatikTaslak> taslaklar, {

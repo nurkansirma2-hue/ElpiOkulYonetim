@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -14,6 +15,8 @@ import 'package:elpi_okul_yonetim/screens/bep_planlari_screen.dart';
 import 'package:elpi_okul_yonetim/models/bep_otomatik_plan.dart';
 import 'package:elpi_okul_yonetim/screens/bep_otomatik_plan_screen.dart';
 import 'package:elpi_okul_yonetim/services/bep_amac_service.dart';
+import 'package:elpi_okul_yonetim/services/bep_belge_aktar_service.dart';
+import 'package:elpi_okul_yonetim/services/bep_belge_bicimi.dart';
 import 'package:elpi_okul_yonetim/services/bep_otomatik_plan_service.dart';
 import 'package:elpi_okul_yonetim/services/bep_planlari_service.dart';
 import 'package:elpi_okul_yonetim/services/bep_sihirbaz_service.dart';
@@ -117,6 +120,59 @@ void main() {
 
   Future<BepPlanKaydi> ornekPlan() async =>
       (await s.kaydet(await s.hazirla([istek()]))).single;
+
+  test(
+    'BEP belge aktarımında güncel revizyon ve öğrenci kapsamı korunur',
+    () async {
+      final plan = await ornekPlan();
+      final ogrenci = istek().ogrenci;
+      final secim = (ogrenci: ogrenci, plan: plan);
+      final ilk = await s.aktarimIcinDogrula([secim]);
+      expect(ilk.single.id, plan.id);
+      await expectLater(s.aktarimIcinDogrula([secim, secim]), throwsStateError);
+      await db.update(
+        'BepOlusturulanPlan',
+        {'Surum': plan.surum + 1},
+        where: 'PlanId=?',
+        whereArgs: [plan.id],
+      );
+      await expectLater(s.aktarimIcinDogrula([secim]), throwsStateError);
+
+      final guncel = (await s.kayitlar(ogrenci, plan.dersId)).single;
+      await db.update(
+        'OgrenciSinifKayit',
+        {'BepMi': 0},
+        where: 'OgrenciSinifKayitId=?',
+        whereArgs: [ogrenci.kayitId],
+      );
+      await expectLater(
+        s.aktarimIcinDogrula([(ogrenci: ogrenci, plan: guncel)]),
+        throwsStateError,
+      );
+    },
+  );
+
+  test('BEP Word taslağı aynı kayıt metnini ve plan sınırını korur', () async {
+    final kayit = await ornekPlan();
+    final bolum = BepBelgeAktarService.bolum(kayit);
+    final zip = ZipDecoder().decodeBytes(BepBelgeBicimi.word([bolum, bolum]));
+    final xml = utf8.decode(
+      zip.findFile('word/document.xml')!.content as List<int>,
+    );
+    expect(xml, contains('Revizyon ${kayit.revizyon}'));
+    expect(xml, contains('Öğrenci soruyla temayı söylüyor.'));
+    expect(xml, contains('<w:pageBreakBefore/>'));
+    expect(xml, contains('Başlangıç'));
+  });
+
+  test('BEP PDF yerel Türkçe fontla iki kayıtlı plan üretir', () async {
+    final bolum = BepBelgeAktarService.bolum(await ornekPlan());
+    final a = await rootBundle.load('assets/fonts/NotoSans-Regular.ttf');
+    final b = await rootBundle.load('assets/fonts/NotoSans-Bold.ttf');
+    final cikti = await BepBelgeBicimi.pdf([bolum, bolum], a, b);
+    expect(ascii.decode(cikti.take(5).toList()), '%PDF-');
+    expect(cikti.length, greaterThan(1024));
+  });
 
   test(
     'Düzenleme kayıtlı kaynağı korur, havuzu veya sihirbazı değiştirmez',
@@ -339,31 +395,35 @@ void main() {
     );
   });
 
-  testWidgets('Onaylı plan yeni revizyonla düzenlenir ve eski kayıt açılabilir', (t) async {
-    final k = await ornekPlan(), o = istek().ogrenci;
-    await s.durumDegistir(o, k, BepPlanDurumu.onaylandi);
-    await t.binding.setSurfaceSize(const Size(420, 960));
-    addTearDown(() => t.binding.setSurfaceSize(null));
-    await t.pumpWidget(const MaterialApp(home: BepPlanlariScreen()));
-    await t.pumpAndSettle();
-    Future<void> bas(Finder f) async {
-      await t.ensureVisible(f);
-      await t.tap(f);
+  testWidgets(
+    'Onaylı plan yeni revizyonla düzenlenir ve eski kayıt açılabilir',
+    (t) async {
+      final k = await ornekPlan(), o = istek().ogrenci;
+      await s.durumDegistir(o, k, BepPlanDurumu.onaylandi);
+      await t.binding.setSurfaceSize(const Size(420, 960));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.pumpWidget(const MaterialApp(home: BepPlanlariScreen()));
       await t.pumpAndSettle();
-    }
-    await bas(find.byTooltip('Planı önizle').first);
-    await bas(find.text('Yeni revizyon oluştur'));
-    expect(find.text('Taslağı kaydet'), findsNothing);
-    await bas(find.text('Yeni revizyon kaydet'));
-    expect(find.textContaining('Revizyon 2 • Taslak'), findsOneWidget);
-    await t.pageBack();
-    await t.pumpAndSettle();
-    await bas(find.byTooltip('Planı önizle').first);
-    await bas(find.text('Revizyon 1 • Onaylandı'));
-    expect(find.text('Yeni revizyon oluştur'), findsOneWidget);
-    expect((await s.kayitlar(o, 1)).last.icerik, k.icerik);
-    expect(t.takeException(), isNull);
-  });
+      Future<void> bas(Finder f) async {
+        await t.ensureVisible(f);
+        await t.tap(f);
+        await t.pumpAndSettle();
+      }
+
+      await bas(find.byTooltip('Planı önizle').first);
+      await bas(find.text('Yeni revizyon oluştur'));
+      expect(find.text('Taslağı kaydet'), findsNothing);
+      await bas(find.text('Yeni revizyon kaydet'));
+      expect(find.textContaining('Revizyon 2 • Taslak'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await bas(find.byTooltip('Planı önizle').first);
+      await bas(find.text('Revizyon 1 • Onaylandı'));
+      expect(find.text('Yeni revizyon oluştur'), findsOneWidget);
+      expect((await s.kayitlar(o, 1)).last.icerik, k.icerik);
+      expect(t.takeException(), isNull);
+    },
+  );
 
   test(
     'Kesin eşleşme, destek filtresi, tarihler ve deterministik üretim',

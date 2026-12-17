@@ -38,6 +38,7 @@ class MainActivity : FlutterActivity() {
         private const val KLASOR_SEC_REQUEST_CODE = 7001
         private const val IMPORT_DOSYA_SEC_REQUEST_CODE = 7002
         private const val YEDEK_KAYDET_REQUEST_CODE = 7003
+        private const val BEP_BELGE_REQUEST_CODE = 7004
 
         private const val PREFS_NAME = "elpi_dosya_secici"
         private const val PREF_KOK_KLASOR_URI = "kok_klasor_uri"
@@ -49,6 +50,9 @@ class MainActivity : FlutterActivity() {
     private var bekleyenDosyaSecimSonucu: MethodChannel.Result? = null
     private var bekleyenYedekSonucu: MethodChannel.Result? = null
     private var bekleyenYedekDosyasi: File? = null
+
+    private var bekleyenBepSecimi: MethodChannel.Result? = null
+    private var bepBelgeHedefi: Uri? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -98,6 +102,12 @@ class MainActivity : FlutterActivity() {
                 "importDosyasiSec" -> importDosyasiSec(result)
                 "belgePaylas" -> belgePaylas(call, result)
                 "bakimYedegiKaydet" -> bakimYedegiKaydet(call, result)
+                "bepBelgeHedefSec" -> bepBelgeHedefSec(call, result)
+                "bepBelgeYaz" -> bepBelgeYaz(call, result)
+                "bepBelgeHedefBirak" -> {
+                    bepBelgeHedefi = null
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -124,6 +134,9 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         bekleyenRehberSonucu?.error("REHBER_KAPANDI", "Rehber seçimi tamamlanamadı; yeniden deneyin.", null)
         bekleyenRehberSonucu = null
+        bekleyenBepSecimi?.success(null)
+        bekleyenBepSecimi = null
+        bepBelgeHedefi = null
         super.onDestroy()
     }
 
@@ -225,6 +238,52 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) {
             result.error("WHATSAPP_ACILAMADI", "WhatsApp açılamadı.", e.toString())
         }
+    }
+
+    // Seçici açılırken hassas içerik verilmez. Dart tarafı revizyon ve
+    // erişimi yeniden doğruladıktan sonra seçilmiş URI bir kez kullanılabilir.
+    private fun bepBelgeHedefSec(call: MethodCall, result: MethodChannel.Result) {
+        if (bekleyenBepSecimi != null || bepBelgeHedefi != null) {
+            result.error("BEP_HEDEF_BEKLIYOR", "BEP konum seçimi devam ediyor.", null)
+            return
+        }
+        try {
+            val ad = call.argument<String>("ad") ?: ""
+            require(Regex("BEP_Planlar(_TASLAK)?[.](docx|pdf)").matches(ad))
+            val mime = if (ad.endsWith(".pdf")) "application/pdf"
+                else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = mime
+                putExtra(Intent.EXTRA_TITLE, ad)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
+            bekleyenBepSecimi = result
+            startActivityForResult(intent, BEP_BELGE_REQUEST_CODE)
+        } catch (_: Exception) {
+            bekleyenBepSecimi = null
+            result.error("BEP_HEDEF_ACILAMADI", "BEP dosyası için konum açılamadı.", null)
+        }
+    }
+
+    private fun bepBelgeYaz(call: MethodCall, result: MethodChannel.Result) {
+        val uri = bepBelgeHedefi
+        bepBelgeHedefi = null
+        val bytes = call.argument<ByteArray>("bytes")
+        if (uri == null || bytes == null || bytes.isEmpty() || bytes.size > 32 * 1024 * 1024) {
+            result.error("BEP_DOSYA_GECERSIZ", "BEP dosyası veya hedefi geçersiz.", null)
+            return
+        }
+        Thread {
+            try {
+                val hedef = contentResolver.openOutputStream(uri, "w")
+                    ?: throw IllegalStateException()
+                hedef.use { it.write(bytes) }
+                runOnUiThread { result.success(null) }
+            } catch (_: Exception) {
+                runOnUiThread { result.error("BEP_DOSYA_YAZILAMADI", "BEP dosyası kaydedilemedi.", null) }
+            }
+        }.start()
     }
 
     private fun bakimYedegiKaydet(call: MethodCall, result: MethodChannel.Result) {
@@ -469,6 +528,13 @@ class MainActivity : FlutterActivity() {
                 } catch (e: Exception) {
                     sonuc.error("REHBER_OKUNAMADI", "Seçilen telefon numarası okunamadı.", e.javaClass.simpleName)
                 }
+            }
+            BEP_BELGE_REQUEST_CODE -> {
+                val sonuc = bekleyenBepSecimi ?: return
+                bekleyenBepSecimi = null
+                val uri = data?.data
+                bepBelgeHedefi = uri?.takeIf { resultCode == Activity.RESULT_OK && it.scheme == "content" }
+                sonuc.success(bepBelgeHedefi != null)
             }
             YEDEK_KAYDET_REQUEST_CODE -> {
                 val sonuc = bekleyenYedekSonucu ?: return

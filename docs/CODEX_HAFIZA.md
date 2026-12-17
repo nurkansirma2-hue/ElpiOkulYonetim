@@ -53,3 +53,9 @@ Son güncelleme 17 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya de
 - SQLite 36 korundu. Kayıtlı plan kopyası kullanılır. Yıllık kaynak, havuz ve sihirbaz girdileri değiştirilmez. Kayıtta yetki, BEP ataması ve sürüm denetlenir. Onaylı ve arşivlenmiş kayıtlardan yalnız yeni revizyon oluşturulur. Eksik plan onaylanamaz. Öğretmen onayı ayrı adımdır.
 - Flutter 3.50.3 CLI ile geçici kopyada önce 45, sonra 54 BEP testi geçti. Altı Dart dosyasının analizinde hata veya uyarı yok. material.dart için dört kullanımdan kaldırma bildirimi var. Test kopyasında SDK uyumu için test_api 0.7.14 ve listen 1.0.1 kullanıldı. Projenin bağımlılık dosyaları değişmedi.
 - Flutter MCP ve bağlı debug cihazı yoktu. Canlı cihaz, Hot Reload ve APK kontrolü yapılmadı. Word/PDF ve arşiv yönetimi kapsam dışı kaldı.
+
+## 17 Aralık 2026 — 07 BEP Word ve PDF çıktıları
+
+- BEP Planları'nda seçili öğrenci/ders satırlarından ve kayıtlı plan önizlemesinden Word/PDF aktarılır. Birden çok revizyon varsa seçilir; her plan yeni sayfada başlar. Taslak ve eksikler belgede belirtilir. Bu çıktı resmî MEB formunun birebir kopyası değildir.
+- Seçilen planlar dosya seçiminden önce ve sonra güncel öğretmen, sınıf, ders, BEP ataması ve revizyon/sürüm kapsamında doğrulanır. Android önce içeriksiz hedef seçer; dosya yalnız doğrulama sonrası yazılır. SQLite şeması ve mevcut kayıtlar değiştirilmedi.
+- 60 Flutter testi geçti; örnek DOCX ve A4 PDF'de Türkçe yazılar ve plan geçişleri doğrulandı. Android dosya seçicisi ve Windows kaydetme diyaloğu gerçek cihazda denenmedi. APK üretilmedi. Ayrıntılar: docs/05_Kalite/BEP_WORD_PDF_TESLIM.md. Arşiv yönetimi bu aşamanın dışında.

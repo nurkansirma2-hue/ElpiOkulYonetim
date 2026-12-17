@@ -3,6 +3,7 @@ import 'bep_sihirbaz_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../services/bep_planlari_service.dart';
+import '../services/bep_belge_aktar_service.dart';
 import '../widgets/ana_sayfa_gorunumu.dart';
 import '../widgets/modul_ust_bar.dart';
 import '../widgets/ortak_ui.dart';
@@ -30,6 +31,7 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
   int? _sinif, _ders;
   bool _hata = false, _gizli = false;
   int _istek = 0;
+  bool _aktariliyor = false;
 
   @override
   void initState() {
@@ -177,8 +179,9 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
       final o = l.ogrenciler.firstWhere(
         (o) => o.id == r.ogrenciId && o.sinifId == r.ders.sinifId,
       );
-      final kayitlar = await BepOtomatikPlanService(l)
-          .kayitlar(o, r.ders.dersId);
+      final kayitlar = await BepOtomatikPlanService(
+        l,
+      ).kayitlar(o, r.ders.dersId);
       if (!mounted) return;
       if (kayitlar.isEmpty) {
         await _plan(r);
@@ -221,6 +224,66 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
     }
   }
 
+  Future<void> _belgeAktar(BepBelgeTuru tur) async {
+    final liste = _liste;
+    if (liste == null || _gizli || _aktariliyor || _secim.isEmpty) return;
+    final secimler = _secim.toList();
+    setState(() => _aktariliyor = true);
+    void bildir(String metin) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(metin)));
+      }
+    }
+
+    try {
+      if (secimler.length > 40) {
+        throw StateError('Bir dosyada en çok 40 plan aktarılabilir.');
+      }
+      final planServisi = BepOtomatikPlanService(liste);
+      final cikti = <BepBelgeSecimi>[];
+      for (final secim in secimler) {
+        final o = liste.ogrenciler.firstWhere(
+          (o) => o.id == secim.$1 && o.sinifId == secim.$2 && o.bep,
+        );
+        final kayitlar = await planServisi.kayitlar(o, secim.$3);
+        if (!mounted || _gizli || _liste != liste) return;
+        if (kayitlar.isEmpty) {
+          throw StateError(
+            'Seçili satırlardan birinin kayıtlı BEP planı yok. Önce planı kaydedin.',
+          );
+        }
+        final plan = kayitlar.length == 1
+            ? kayitlar.single
+            : await showDialog<BepPlanKaydi>(
+                context: context,
+                builder: (ctx) => SimpleDialog(
+                  title: Text('${o.ad}: plan revizyonu'),
+                  children: [
+                    for (final p in kayitlar)
+                      SimpleDialogOption(
+                        onPressed: () => Navigator.pop(ctx, p),
+                        child: Text('Revizyon ${p.revizyon} • ${p.durum.ad}'),
+                      ),
+                  ],
+                ),
+              );
+        if (plan == null || !mounted || _gizli || _liste != liste) return;
+        cikti.add((ogrenci: o, plan: plan));
+      }
+      if (await BepBelgeAktarService(
+        liste,
+      ).kaydet(tur, cikti, etkin: () => mounted)) {
+        bildir('${tur.ad} belgesi kaydedildi.');
+      }
+    } catch (e) {
+      bildir(e is StateError ? e.message : 'BEP belgesi kaydedilemedi.');
+    } finally {
+      if (mounted) setState(() => _aktariliyor = false);
+    }
+  }
+
   void _bilgi() => showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -229,7 +292,7 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
         child: Text(
           'Bireyselleştirilmiş Eğitim Programı (BEP), öğrencinin eğitim ihtiyaçlarına göre hazırlanır. '
           'Öğrenci ataması mevcut resmî kararı kaydeder. Uygulama tanı koymaz veya yerleştirme kararı vermez.\n\n'
-          'Yalnızca kendi derslerinizi görebilirsiniz. Amaç havuzu ve yıllık planlardan otomatik plan taslağı oluşturabilirsiniz. Eksik bilgiler öğretmen tarafından tamamlanır. Belge çıktıları sonraki aşamadadır.',
+          'Yalnızca kendi derslerinizi görebilirsiniz. Amaç havuzu ve yıllık planlardan otomatik plan taslağı oluşturabilirsiniz. Eksik bilgiler öğretmen tarafından tamamlanır. Kayıtlı planlar Word ve PDF olarak dışa aktarılabilir.',
         ),
       ),
       actions: [
@@ -288,7 +351,16 @@ class _BepPlanlariState extends State<BepPlanlariScreen>
     bottomNavigationBar:
         _liste == null || MediaQuery.viewInsetsOf(context).bottom > 0
         ? null
-        : _BepIslemler(_ata, _plan),
+        : _BepIslemler(
+            _ata,
+            _plan,
+            word: _secim.isEmpty || _aktariliyor
+                ? null
+                : () => _belgeAktar(BepBelgeTuru.word),
+            pdf: _secim.isEmpty || _aktariliyor
+                ? null
+                : () => _belgeAktar(BepBelgeTuru.pdf),
+          ),
     body: Builder(
       builder: (ctx) {
         if (_gizli) return const SizedBox.shrink();
@@ -787,8 +859,9 @@ class _BepSekmeler extends StatelessWidget {
 }
 
 class _BepIslemler extends StatelessWidget {
-  const _BepIslemler(this.ata, this.plan);
+  const _BepIslemler(this.ata, this.plan, {this.word, this.pdf});
   final VoidCallback ata, plan;
+  final VoidCallback? word, pdf;
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
@@ -816,13 +889,15 @@ class _BepIslemler extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: Tooltip(
-                    message: ana ? ad : '$ad henüz kullanıma açılmadı',
+                    message: ana ? ad : '$ad için kayıtlı plan satırı seçin',
                     child: FilledButton(
                       onPressed: ad == 'Öğrenci Ata'
                           ? ata
                           : ad == 'Plan Oluştur'
                           ? plan
-                          : null,
+                          : ad == 'Word'
+                          ? word
+                          : pdf,
                       style: FilledButton.styleFrom(
                         disabledBackgroundColor: ana
                             ? c.primaryContainer
