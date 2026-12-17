@@ -13,6 +13,18 @@ import '../database/ders_programi_surumu.dart';
 import '../core/calisma_modu.dart';
 import 'calisma_modu_service.dart';
 
+typedef YillikPlanAktarimEslestirmesi = ({
+  int? planId,
+  String imza,
+  List<int?> satirIdleri,
+});
+typedef _HaftaKimligi = ({
+  int? hafta,
+  String ay,
+  String etiket,
+  (DateTime, DateTime)? tarihler,
+});
+
 class BireyselYillikPlanIcerigi {
   BireyselYillikPlanIcerigi({
     required this.yillikPlanId,
@@ -373,6 +385,101 @@ class BireyselYillikPlanService {
     }
   }
 
+  static Map<String, Object?> _detayAlanlari(BireyselYillikPlanDetayAdayi kayit) => {
+              'HaftaNo': kayit.haftaNo <= 0 ? null : kayit.haftaNo,
+              'Ay': _nullIfEmpty(kayit.ay),
+              'TarihAraligi': _nullIfEmpty(kayit.tarihAraligi),
+              'BaslangicTarihi': kayit.baslangicTarihi,
+              'BitisTarihi': kayit.bitisTarihi,
+              'Saat': _nullIfEmpty(kayit.saat),
+              'Konu': _nullIfEmpty(kayit.konu),
+              'Unite': _nullIfEmpty(kayit.unite),
+              'Kazanim': _nullIfEmpty(kayit.kazanim),
+              'KazanimAciklamasi':
+                  _nullIfEmpty(kayit.kazanimAciklamasi),
+              'OgrenmeBirimi': _nullIfEmpty(kayit.ogrenmeBirimi),
+              'IcerikCercevesi':
+                  _nullIfEmpty(kayit.icerikCercevesi),
+              'OgrenmeCiktisi':
+                  _nullIfEmpty(kayit.ogrenmeCiktisi),
+              'SurecBilesenleri':
+                  _nullIfEmpty(kayit.surecBilesenleri),
+              'YontemTeknik': _nullIfEmpty(kayit.yontemTeknik),
+              'AracGerec': _nullIfEmpty(kayit.aracGerec),
+              'Degerlendirme':
+                  _nullIfEmpty(kayit.degerlendirme),
+  };
+
+  static _HaftaKimligi _haftaKimligi(Map<String, Object?> satir) => (
+    hafta: satir['HaftaNo'] as int?,
+    ay: _normalize((satir['Ay'] ?? '').toString()),
+    etiket: _normalize((satir['TarihAraligi'] ?? '').toString()
+        .replaceAll(RegExp(r'[‐‑‒–—−]'), '-')
+        .replaceAll(RegExp(r'\s*-\s*'), '-')),
+    tarihler: BireyselYillikPlanIcerigi.gecerliTarihAraligi(satir),
+  );
+
+  static bool _ayniHafta(_HaftaKimligi a, _HaftaKimligi b) {
+    if (a.tarihler != null && b.tarihler != null) return a.tarihler == b.tarihler;
+    return a.hafta == b.hafta && a.etiket.isNotEmpty && a.etiket == b.etiket &&
+        (a.ay.isEmpty || b.ay.isEmpty || a.ay == b.ay);
+  }
+
+  static Future<YillikPlanAktarimEslestirmesi> kayitEslestirmesiniOnizle({
+    required int dersId,
+    required int sinifSeviyesi,
+    required int ogretmenProfilId,
+    required String egitimOgretimYili,
+    required List<BireyselYillikPlanDetayAdayi> kayitlar,
+  }) async {
+    final db = await LocalDatabase.instance.database;
+    return _aktarimEslestir(db, dersId, sinifSeviyesi, ogretmenProfilId,
+        _egitimOgretimYiliniNormalizeEt(egitimOgretimYili), kayitlar);
+  }
+
+  static Future<YillikPlanAktarimEslestirmesi> _aktarimEslestir(
+    DatabaseExecutor db, int dersId, int seviye, int profilId, String yil,
+    List<BireyselYillikPlanDetayAdayi> kayitlar,
+  ) async {
+    final planlar = await db.query('YillikPlan', columns: ['YillikPlanId'],
+      where: 'DersId=? AND SinifSeviyesi=? AND OgretmenProfilId=? AND EgitimOgretimYili=?',
+      whereArgs: [dersId, seviye, profilId, yil], orderBy: 'YillikPlanId ASC', limit: 1);
+    final planId = planlar.singleOrNull?['YillikPlanId'] as int?;
+    final onceki = planId == null ? <Map<String, Object?>>[] : await db.query(
+      'YillikPlanDetay', where: 'YillikPlanId=? AND Aktif=1',
+      whereArgs: [planId], orderBy: 'YillikPlanDetayId ASC',
+    );
+    final siradakiler = <_HaftaKimligi>[];
+    final satirIdleri = <int?>[];
+    final kullanilanlar = <int>{};
+    for (final k in kayitlar) {
+      final alanlar = _detayAlanlari(k), yeni = _haftaKimligi(alanlar);
+      final adaylar = <int>[];
+      for (final eski in onceki) {
+        final kimlik = _haftaKimligi(eski);
+        final ayniIcerik = alanlar.entries.every((e) => eski[e.key] == e.value);
+        if (_ayniHafta(kimlik, yeni) || ayniIcerik) {
+          adaylar.add(eski['YillikPlanDetayId'] as int);
+        } else if (kimlik.hafta != null && kimlik.hafta == yeni.hafta &&
+            (kimlik.tarihler == null || yeni.tarihler == null)) {
+          throw StateError('Hafta ${k.haftaNo}: eksik tarihler nedeniyle mevcut satır '
+              'ayırt edilemiyor. Bu haftanın tarihini düzeltin veya seçimden çıkarın.');
+        }
+      }
+      if (adaylar.length > 1 ||
+          (adaylar.isNotEmpty && !kullanilanlar.add(adaylar.single)) ||
+          siradakiler.any((baska) => _ayniHafta(baska, yeni) ||
+              (baska == yeni && yeni.tarihler == null))) {
+        throw StateError('Hafta ${k.haftaNo}: birden fazla satır aynı aralığa '
+            'eşleşiyor. Mevcut satırlar korunuyor; önizleme seçimini kontrol edin.');
+      }
+      siradakiler.add(yeni);
+      satirIdleri.add(adaylar.singleOrNull);
+    }
+    return (planId: planId, imza: jsonEncode([planId, onceki]),
+        satirIdleri: List<int?>.unmodifiable(satirIdleri));
+  }
+
   static Future<int> kaydet({
     required int dersId,
     required int sinifSeviyesi,
@@ -380,6 +487,7 @@ class BireyselYillikPlanService {
     required String egitimOgretimYili,
     required BireyselYillikPlanOnIzleme onIzleme,
     bool mevcutKayitlariKoru = false,
+    YillikPlanAktarimEslestirmesi? beklenenEslesme,
   }) async {
     if (dersId <= 0) {
       throw Exception('Yıllık plan için geçerli bir ders seçilmedi.');
@@ -441,6 +549,13 @@ class BireyselYillikPlanService {
           dersId: dersId,
         );
 
+        final eslesme = mevcutKayitlariKoru
+            ? await _aktarimEslestir(txn, dersId, sinifSeviyesi,
+                ogretmenProfilId, yil, onIzleme.kayitlar)
+            : null;
+        if (beklenenEslesme != null && eslesme?.imza != beklenenEslesme.imza) {
+          throw StateError('Mevcut plan önizlemeden sonra değişti. Önizlemeyi yenileyin.');
+        }
         final yillikPlanId = await _yillikPlanBulVeyaOlustur(
           txn: txn,
           dersId: dersId,
@@ -461,45 +576,31 @@ class BireyselYillikPlanService {
 
         var eklenen = 0;
 
-        for (final kayit in onIzleme.kayitlar) {
-          if (mevcutKayitlariKoru) {
-            // Önizleme haftalık birleşik kayıt üretir; sadece seçili haftayı yenile.
-            await txn.delete('YillikPlanDetay',
-              where: 'YillikPlanId = ? AND HaftaNo = ? AND COALESCE(TarihAraligi, \'\') = ?',
-              whereArgs: [yillikPlanId, kayit.haftaNo, kayit.tarihAraligi]);
-          }
-          await txn.insert(
-            'YillikPlanDetay',
-            {
+        for (final (i, kayit) in onIzleme.kayitlar.indexed) {
+          final alanlar = _detayAlanlari(kayit);
+          final mevcutId = eslesme?.satirIdleri[i];
+          if (mevcutId == null) {
+            await txn.insert('YillikPlanDetay', {
               'YillikPlanId': yillikPlanId,
-              'HaftaNo': kayit.haftaNo <= 0 ? null : kayit.haftaNo,
-              'Ay': _nullIfEmpty(kayit.ay),
-              'TarihAraligi': _nullIfEmpty(kayit.tarihAraligi),
-              'BaslangicTarihi': kayit.baslangicTarihi,
-              'BitisTarihi': kayit.bitisTarihi,
-              'Saat': _nullIfEmpty(kayit.saat),
-              'Konu': _nullIfEmpty(kayit.konu),
-              'Unite': _nullIfEmpty(kayit.unite),
-              'Kazanim': _nullIfEmpty(kayit.kazanim),
-              'KazanimAciklamasi':
-                  _nullIfEmpty(kayit.kazanimAciklamasi),
-              'OgrenmeBirimi': _nullIfEmpty(kayit.ogrenmeBirimi),
-              'IcerikCercevesi':
-                  _nullIfEmpty(kayit.icerikCercevesi),
-              'OgrenmeCiktisi':
-                  _nullIfEmpty(kayit.ogrenmeCiktisi),
-              'SurecBilesenleri':
-                  _nullIfEmpty(kayit.surecBilesenleri),
-              'YontemTeknik': _nullIfEmpty(kayit.yontemTeknik),
-              'AracGerec': _nullIfEmpty(kayit.aracGerec),
-              'Degerlendirme':
-                  _nullIfEmpty(kayit.degerlendirme),
+              ...alanlar,
               'Aktif': 1,
               'OlusturmaTarihi': simdi,
               'GuncellemeTarihi': null,
-            },
-          );
-
+            });
+          } else {
+            final mevcut = (await txn.query(
+              'YillikPlanDetay',
+              where: 'YillikPlanDetayId=? AND YillikPlanId=? AND Aktif=1',
+              whereArgs: [mevcutId, yillikPlanId],
+            )).single;
+            if (alanlar.entries.any((e) => mevcut[e.key] != e.value)) {
+              await txn.update('YillikPlanDetay', {
+                ...alanlar,
+                'GuncellemeTarihi': simdi,
+              }, where: 'YillikPlanDetayId=? AND YillikPlanId=?',
+                 whereArgs: [mevcutId, yillikPlanId]);
+            }
+          }
           eklenen++;
         }
 
@@ -1455,15 +1556,8 @@ class BireyselYillikPlanService {
     List<BireyselYillikPlanDetayAdayi> satirlar,
   ) {
     final sonuc = <BireyselYillikPlanDetayAdayi>[];
-    String anahtar(BireyselYillikPlanDetayAdayi kayit) {
-      if (kayit.baslangicTarihi != null && kayit.bitisTarihi != null) {
-        return '${kayit.baslangicTarihi}/${kayit.bitisTarihi}';
-      }
-      if (kayit.tarihAraligi.isNotEmpty) {
-        return _normalize(kayit.tarihAraligi);
-      }
-      return '${_normalize(kayit.ay)}/${kayit.haftaNo}';
-    }
+    _HaftaKimligi anahtar(BireyselYillikPlanDetayAdayi kayit) =>
+        _haftaKimligi(_detayAlanlari(kayit));
 
     String birlestir(String onceki, String yeni) {
       // Birleşik hücrelerden tekrar gelen içerik yalnızca bir kez tutulur.
@@ -1474,7 +1568,9 @@ class BireyselYillikPlanService {
     }
 
     for (final satir in satirlar) {
-      if (sonuc.isEmpty || anahtar(sonuc.last) != anahtar(satir)) {
+      if (sonuc.isEmpty ||
+          (!_ayniHafta(anahtar(sonuc.last), anahtar(satir)) &&
+              anahtar(sonuc.last) != anahtar(satir))) {
         sonuc.add(satir);
         continue;
       }
@@ -2217,31 +2313,45 @@ class BireyselYillikPlanService {
     }
 
     for (final kayit in kayitlar) {
-      if (mevcutKayitlariKoru) {
-        await txn.delete('CalismaTakvimiDetay',
-          where: 'CalismaTakvimiId = ? AND KayitTuru = ? AND COALESCE(TarihAraligi, \'\') = ? AND COALESCE(HaftaNo, 0) = ?',
-          whereArgs: [calismaTakvimiId, kayit.kayitTuru, kayit.tarihAraligi, kayit.haftaNo ?? 0]);
+      final alanlar = <String, Object?>{
+        'CalismaTakvimiId': calismaTakvimiId,
+        'HaftaNo': kayit.haftaNo,
+        'Ay': _nullIfEmpty(kayit.ay),
+        'TarihAraligi': _nullIfEmpty(kayit.tarihAraligi),
+        'BaslangicTarihi': kayit.baslangicTarihi,
+        'BitisTarihi': kayit.bitisTarihi,
+        'KayitTuru': kayit.kayitTuru,
+        'CalismaVarMi': kayit.calismaVarMi ? 1 : 0,
+        'Aciklama': _nullIfEmpty(kayit.aciklama),
+        'OzelGunAciklamasi': _nullIfEmpty(kayit.ozelGunAciklamasi),
+      };
+      final onceki = mevcutKayitlariKoru
+          ? (await txn.query('CalismaTakvimiDetay',
+              where: 'CalismaTakvimiId=? AND KayitTuru=? AND Aktif=1',
+              whereArgs: [calismaTakvimiId, kayit.kayitTuru]))
+                .where((s) => _ayniHafta(_haftaKimligi(s), _haftaKimligi(alanlar))
+                    || alanlar.entries.every((e) => s[e.key] == e.value)).toList()
+          : const <Map<String, Object?>>[];
+      if (onceki.length > 1) {
+        throw StateError('Çalışma takviminde aynı döneme ait birden fazla kayıt var. '
+            'Mevcut takvim ve plan korunuyor.');
       }
-      await txn.insert(
-        'CalismaTakvimiDetay',
-        {
-          'CalismaTakvimiId': calismaTakvimiId,
-          'HaftaNo': kayit.haftaNo,
-          'Ay': _nullIfEmpty(kayit.ay),
-          'TarihAraligi': _nullIfEmpty(kayit.tarihAraligi),
-          'BaslangicTarihi': kayit.baslangicTarihi,
-          'BitisTarihi': kayit.bitisTarihi,
-          'KayitTuru': kayit.kayitTuru,
-          'CalismaVarMi': kayit.calismaVarMi ? 1 : 0,
-          'Aciklama': _nullIfEmpty(kayit.aciklama),
-          'OzelGunAciklamasi':
-              _nullIfEmpty(kayit.ozelGunAciklamasi),
+      if (onceki.isEmpty) {
+        await txn.insert('CalismaTakvimiDetay', {
+          ...alanlar,
           'Aktif': 1,
           'OlusturmaTarihi': simdi,
           'GuncellemeTarihi': null,
-        },
-      );
+        });
+      } else if (alanlar.entries.any((e) => onceki.single[e.key] != e.value)) {
+        await txn.update('CalismaTakvimiDetay', {
+          ...alanlar,
+          'GuncellemeTarihi': simdi,
+        }, where: 'CalismaTakvimiDetayId=?',
+           whereArgs: [onceki.single['CalismaTakvimiDetayId']]);
+      }
     }
+
   }
 
   static String _egitimOgretimYiliniNormalizeEt(String deger) {
