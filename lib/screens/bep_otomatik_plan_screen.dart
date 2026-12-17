@@ -5,6 +5,7 @@ import '../models/bep_plan_duzenleme.dart';
 import 'bep_plan_duzenleyici.dart';
 import '../models/bep_otomatik_plan.dart';
 import '../services/bep_otomatik_plan_service.dart';
+import '../services/bep_belge_aktar_service.dart';
 import '../services/bep_planlari_service.dart';
 import '../services/bep_sihirbaz_service.dart';
 import '../widgets/modul_ust_bar.dart';
@@ -759,8 +760,9 @@ class _KayitState extends State<BepKayitOnizlemeScreen>
         hata = null;
       });
     } on StateError catch (e) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -769,8 +771,9 @@ class _KayitState extends State<BepKayitOnizlemeScreen>
     final t = taslak!;
     setState(() => bekle = true);
     try {
-      final yeni = await BepOtomatikPlanService(widget.liste)
-          .duzenlemeyiKaydet(widget.ogrenci, t, yeniRevizyon: yeniRevizyon);
+      final yeni = await BepOtomatikPlanService(
+        widget.liste,
+      ).duzenlemeyiKaydet(widget.ogrenci, t, yeniRevizyon: yeniRevizyon);
       if (!mounted) return;
       setState(() {
         k = yeni;
@@ -800,6 +803,31 @@ class _KayitState extends State<BepKayitOnizlemeScreen>
     }
   }
 
+  Future<void> belgeAktar(BepBelgeTuru tur) async {
+    if (gizli || bekle || taslak != null) return;
+    final kayit = k;
+    setState(() => bekle = true);
+    try {
+      final kaydedildi = await BepBelgeAktarService(widget.liste).kaydet(tur, [
+        (ogrenci: widget.ogrenci, plan: kayit),
+      ], etkin: () => mounted && taslak == null && k.id == kayit.id);
+      if (mounted && kaydedildi) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${tur.ad} belgesi kaydedildi.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () =>
+              hata = e is StateError ? e.message : 'BEP belgesi kaydedilemedi.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => bekle = false);
+    }
+  }
+
   Widget islemler(bool tam) {
     final t = taslak;
     return Wrap(
@@ -807,6 +835,11 @@ class _KayitState extends State<BepKayitOnizlemeScreen>
       spacing: 6,
       children: [
         if (t == null) ...[
+          for (final tur in BepBelgeTuru.values)
+            OutlinedButton(
+              onPressed: bekle ? null : () => belgeAktar(tur),
+              child: Text(tur.ad),
+            ),
           OutlinedButton(
             onPressed: bekle ? null : () => setState(baslat),
             child: Text(
