@@ -158,6 +158,7 @@ class BepSihirbazService {
           }
         }
         g.kaynaklar = await _planlar(tx, d);
+        if (g.planId != null && g.plan == null) g.planId = null;
         if (g.planId == null && g.kaynaklar.length == 1) {
           g.planId = g.kaynaklar.single.id;
         }
