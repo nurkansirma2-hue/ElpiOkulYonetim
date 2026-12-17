@@ -148,7 +148,9 @@ class BireyselBakimService {
     await _yetki();
     return _yedekle();
   });
-  Future<BakimYedegi> _yedekle() async {
+  Future<BakimYedegi> _yedekle({
+    Future<void> Function(Transaction)? anlikDurum,
+  }) async {
     final db = await _db(), belgeler = await _klasor('bireysel_belgeler');
     final hedef = File(
       p.join(
@@ -160,7 +162,8 @@ class BireyselBakimService {
     late Map<String, Object?> m;
     try {
       await db.transaction((tx) async {
-        await DersUygulamaSemasi.hazirla(tx);
+        await _uygulamaSemasiniDogrula(tx);
+        await anlikDurum?.call(tx);
         if ((await tx.query('BelgeSilmeBekleyen')).isNotEmpty) {
           throw StateError(
             'Bekleyen belge işlemleri var. Önce Belgelerim ekranını açıp yeniden deneyin.',
@@ -222,7 +225,7 @@ class BireyselBakimService {
           throw StateError('Yedek veri boyutu sınırı aşıyor.');
         }
         await _zipYaz(hedef.path, bytes, entries);
-      });
+      }, exclusive: true);
       if (await hedef.length() > azamiBoyut) {
         throw StateError('Yedek paketi 512 MB sınırını aşıyor.');
       }
@@ -447,9 +450,35 @@ class BireyselBakimService {
           input.closeSync();
         }
       });
+  // Önizleme ve yedekleme canlı veritabanının şemasını onarmaz.
+  static Future<void> _uygulamaSemasiniDogrula(DatabaseExecutor db) async {
+    const gerekenler = {
+      'OdevTanim': {'DersUygulamalari'},
+      'OdevUygulama': {'Adet'},
+      'OdevUygulamaSonuc': {'Adet', 'Yapilan'},
+    };
+    for (final e in gerekenler.entries) {
+      final alanlar = (await db.rawQuery(
+        'PRAGMA table_info("${e.key}")',
+      )).map((r) => r['name']).toSet();
+      if (!alanlar.containsAll(e.value)) {
+        throw StateError(
+          'Veritabanı şeması eksik. Yedekleme veya geri yükleme yapılmadı.',
+        );
+      }
+    }
+  }
+
+  // Kendi bağlantımızdaki yazmaları total_changes, başka bağlantılardaki
+  // commit'leri data_version yakalar. İki ölçüm de yazma kilidi altındadır.
+  static Future<(int, int)> _veriDamgasi(DatabaseExecutor db) async => (
+    (await db.rawQuery('SELECT total_changes()')).single.values.single as int,
+    (await db.rawQuery('PRAGMA data_version')).single.values.single as int,
+  );
+
   Future<void> _dogrula(Database db, Map<String, Object?> m) async {
     final uygulamaGecisiGerekli = (m['sema'] as int) < 32;
-    await db.transaction(DersUygulamaSemasi.hazirla);
+    await _uygulamaSemasiniDogrula(db);
     // Android bu sistem tablosunu her veritabanında kendisi oluşturur.
     // Eski Android yedeklerinde de uygulama verisi olarak geri yüklenmez.
     for (final entries in [m['tablolar'] as Map, m['kolonlar'] as Map]) {
@@ -978,8 +1007,13 @@ class BireyselBakimService {
     }
     final m = await _paketiOku(yedek.dosya.path), db = await _db();
     await _dogrula(db, m);
-    final eskiBelgeler = await db.query('BireyselBelge');
-    final koruma = await _yedekle(), root = await _klasor('bireysel_belgeler');
+    late final (int, int) korumaDamgasi;
+    late final List<Map<String, Object?>> eskiBelgeler;
+    final koruma = await _yedekle(anlikDurum: (tx) async {
+      korumaDamgasi = await _veriDamgasi(tx);
+      eskiBelgeler = await tx.query('BireyselBelge');
+    });
+    final root = await _klasor('bireysel_belgeler');
     final tables = m['tablolar'] as Map,
         dirs = <Directory>[],
         map = <String, String>{};
@@ -1013,6 +1047,12 @@ class BireyselBakimService {
       final order = await _siraGetir(db, tables.keys.cast<String>().toList());
       await _yetki();
       await db.transaction((tx) async {
+        if (await _veriDamgasi(tx) != korumaDamgasi) {
+          throw StateError(
+            'Koruma yedeği alındıktan sonra kayıtlar değişti. '
+            'Geri yükleme yapılmadı. Yeniden deneyin.',
+          );
+        }
         for (final t in order.reversed) {
           await tx.delete(t);
         }
@@ -1020,7 +1060,7 @@ class BireyselBakimService {
         if ((await tx.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
           throw StateError('Geri yükleme ilişkileri doğrulanamadı.');
         }
-      });
+      }, exclusive: true);
       veriYuklendi = true;
       // Commit sonrası yalnız doğrulanmış eski özel kopyalar temizlenir.
       // Koruma ZIP'i bütün eski verileri içerir; kaynak cihaz dosyaları silinmez.
