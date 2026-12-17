@@ -342,14 +342,19 @@ class _Sihirbaz extends State<BepSihirbazScreen> with WidgetsBindingObserver {
         ),
       const SizedBox(height: 12),
       _baslik('Kazanım bazında destek'),
+      if (g.eskiGozlemVar)
+        const Text(
+          'Önceki kaynakların değerlendirmeleri saklanır; bu kaynağa otomatik aktarılmaz.',
+        ),
       if (g.plan!.kazanim.isEmpty) const Text('Bu planda kayıtlı kazanım yok.'),
     ]),
     for (final k in g.plan!.kazanim)
       _kart([
-        Text(k),
+        Text(k.metin),
+        if (k.hafta.isNotEmpty) Text(k.hafta),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text((g.destek[k] ?? BepDestek.bilinmiyor).etiket),
+          title: Text(g.destekGetir(k).etiket),
           trailing: const Icon(Icons.expand_more),
           onTap: () async {
             final v = await showModalBottomSheet<BepDestek>(
@@ -361,7 +366,7 @@ class _Sihirbaz extends State<BepSihirbazScreen> with WidgetsBindingObserver {
                     children: [
                       for (final d in BepDestek.values)
                         ListTile(
-                          selected: d == (g.destek[k] ?? BepDestek.bilinmiyor),
+                          selected: d == g.destekGetir(k),
                           title: Text(d.etiket),
                           onTap: () => Navigator.pop(ctx, d),
                         ),
@@ -371,7 +376,7 @@ class _Sihirbaz extends State<BepSihirbazScreen> with WidgetsBindingObserver {
               ),
             );
             if (v != null && mounted) {
-              setState(() => g.destek[k] = v);
+              setState(() => g.destekSec(k, v));
             }
           },
         ),
@@ -399,9 +404,10 @@ class _Sihirbaz extends State<BepSihirbazScreen> with WidgetsBindingObserver {
           ],
         for (final k in g.plan!.kazanim) ...[
           const Divider(),
-          Text(k),
+          Text(k.metin),
+          if (k.hafta.isNotEmpty) Text(k.hafta),
           Text(
-            (g.destek[k] ?? BepDestek.bilinmiyor).etiket,
+            g.destekGetir(k).etiket,
             style: Theme.of(context).textTheme.labelLarge,
           ),
         ],
