@@ -57,6 +57,9 @@ class OgretmenGorusGoogleService {
             );
           },
         );
+    if (r.statusCode != 200 && islev == 'okulOgretmenGorusErisimi') {
+      throw StateError(_erisimiDuzelt);
+    }
     if (r.statusCode != 200) {
       throw StateError(
         'Google bağlantısı başarısız (${r.statusCode}). Hesap iznini ve Apps Script dağıtımını kontrol edin.',
@@ -77,6 +80,10 @@ class OgretmenGorusGoogleService {
         throw StateError(
           'Kayıtlı Apps Script dağıtımında öğretmen görüşü işlevi çalıştırılamadı. OgretmenGorus.gs dosyasını aynı projeye ekleyip mevcut API dağıtımını yeni sürümle güncelleyin.',
         );
+      }
+      if (islev == 'okulOgretmenGorusErisimi' ||
+          islev == 'okulOgretmenGorusYayinla') {
+        throw StateError(_erisimiDuzelt);
       }
       if (mesaj.contains('ders seçeneklerini')) {
         throw StateError(
@@ -121,17 +128,56 @@ class OgretmenGorusGoogleService {
     return r;
   }
 
-  Future<Map<String, dynamic>> yayinla(
+  static const _erisimiDuzelt =
+      'Form erişimi doğrulanamadı. Google Form’da genel erişimi Kısıtlı yapın '
+      've öğretmenlerin Google hesaplarını tek tek yanıtlayıcı olarak ekleyin. '
+      'Apps Script dağıtımı da erişim kontrolünü desteklemelidir.';
+
+  Future<List<String>> erisimiDogrula(
     String token,
     String requestId,
     String formId,
   ) async {
-    final r = await _cagir(token, 'okulOgretmenGorusYayinla', [
+    final r = await _cagir(token, 'okulOgretmenGorusErisimi', [
       requestId,
       formId,
     ]);
+    if (r['requestId'] != requestId || r['formId'] != formId) {
+      throw StateError('Erişim kontrolünün form kimliği eşleşmiyor.');
+    }
+    return _alicilar(r['alicilar']);
+  }
+
+  List<String> _alicilar(Object? veri) {
+    if (veri is! List ||
+        veri.isEmpty ||
+        veri.length > 100 ||
+        !veri.every(
+          (x) =>
+              x is String && RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(x),
+        ) ||
+        veri.toSet().length != veri.length) {
+      throw StateError('Öğretmen erişim listesi doğrulanamadı.');
+    }
+    return List<String>.from(veri)..sort();
+  }
+
+  Future<Map<String, dynamic>> yayinla(
+    String token,
+    String requestId,
+    String formId,
+    List<String> onayliAlicilar,
+  ) async {
+    final erisim = _alicilar(onayliAlicilar);
+    final r = await _cagir(token, 'okulOgretmenGorusYayinla', [
+      requestId,
+      formId,
+      erisim,
+    ]);
     _sonucKontrol(r, requestId, formId: formId);
-    if (r['published'] != true || r['acceptingResponses'] != true) {
+    if (r['published'] != true ||
+        r['acceptingResponses'] != true ||
+        jsonEncode(_alicilar(r['dogrulananAlicilar'])) != jsonEncode(erisim)) {
       throw StateError(
         'Formun yayımlandığı doğrulanamadı; mesajlaşma açılmadı.',
       );
