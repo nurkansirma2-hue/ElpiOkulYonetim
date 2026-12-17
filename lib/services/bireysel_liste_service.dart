@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 import '../core/calisma_modu.dart';
 import '../database/local_database.dart';
+import '../database/ders_programi_surumu.dart';
 import '../models/rapor_sablonu.dart';
 import '../models/sinif.dart';
 import 'bireysel_import_service.dart';
@@ -55,12 +56,12 @@ class BireyselListeService {
     final rows = await db.rawQuery('''SELECT DISTINCT s.SinifSubeId, s.SinifKodu, s.Alan
       FROM SinifSube s
       WHERE s.Aktif = 1 AND s.EgitimOgretimYili = ?
-        AND (EXISTS (SELECT 1 FROM GecerliDersProgrami dp WHERE dp.SinifSubeId = s.SinifSubeId
+        AND (EXISTS (SELECT 1 FROM ${DersProgramiSurumu.kapsamSql()} dp WHERE dp.SinifSubeId = s.SinifSubeId
           AND dp.Aktif = 1 AND dp.EgitimOgretimYili = ? AND dp.OgretmenProfilId = ?)$ekSinifKosulu)
       ORDER BY s.SinifSeviyesi, s.SinifKodu''', [yil, yil, id, ...ekSiniflar]);
     final dersler = await db.rawQuery('''
       SELECT DISTINCT s.SinifSubeId, TRIM(d.DersAdi) AS DersAdi
-      FROM GecerliDersProgrami dp
+      FROM ${DersProgramiSurumu.kapsamSql()} dp
       INNER JOIN SinifSube s ON s.SinifSubeId = dp.SinifSubeId
       INNER JOIN Ders d ON d.DersId = dp.DersId
       WHERE dp.OgretmenProfilId = ? AND dp.EgitimOgretimYili = ?
@@ -203,7 +204,7 @@ class BireyselListeService {
         WHERE o.Aktif = 1 AND k.Aktif = 1 AND s.Aktif = 1
           AND (? IS NULL OR s.SinifSubeId = ?)
           AND k.EgitimOgretimYili = ? AND s.EgitimOgretimYili = ?
-          AND (EXISTS (SELECT 1 FROM GecerliDersProgrami dp WHERE dp.SinifSubeId = s.SinifSubeId
+          AND (EXISTS (SELECT 1 FROM ${DersProgramiSurumu.kapsamSql()} dp WHERE dp.SinifSubeId = s.SinifSubeId
             AND dp.OgretmenProfilId = ? AND dp.EgitimOgretimYili = ? AND dp.Aktif = 1)$ekSinifKosulu)
         ORDER BY s.SinifSeviyesi, s.SinifKodu, CAST(o.OkulNo AS INTEGER), o.OkulNo, o.Ad, o.Soyad''',
         [sinifId, sinifId, oturum.yil, oturum.yil, oturum.ogretmenId, oturum.yil, ...ekSiniflar]);
