@@ -9,6 +9,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:xml/xml.dart';
 
 import '../database/local_database.dart';
+import '../database/ders_programi_surumu.dart';
 import '../core/calisma_modu.dart';
 import 'calisma_modu_service.dart';
 
@@ -426,7 +427,7 @@ class BireyselYillikPlanService {
             throw StateError('Öğretmen veya eğitim yılı değişti. Ön izlemeyi yenileyin.');
           }
           final dersKapsami = await txn.rawQuery('''
-            SELECT dp.DersId FROM GecerliDersProgrami dp
+            SELECT dp.DersId FROM ${DersProgramiSurumu.kapsamSql()} dp
             INNER JOIN SinifSube s ON s.SinifSubeId = dp.SinifSubeId
             WHERE dp.OgretmenProfilId = ? AND dp.EgitimOgretimYili = ?
               AND dp.DersId = ? AND s.SinifSeviyesi = ? AND dp.Aktif = 1 AND s.Aktif = 1
