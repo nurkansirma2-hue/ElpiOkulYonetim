@@ -24,6 +24,26 @@ import 'package:elpi_okul_yonetim/screens/ogretmen_gorus_form_screen.dart';
 import 'package:elpi_okul_yonetim/screens/mesajlasma_screen.dart';
 import 'support/windows_memory_database.dart';
 
+const _erisilen = ['ogretmen@example.test'];
+
+Map<String, dynamic> _erisilebilir(Object? istek) => {
+  'protocol': 'okul-ogretmen-gorus/v1',
+  'requestId': istek,
+  'formId': 'form_1',
+  'alicilar': _erisilen,
+};
+
+http.Response _scriptSonucu(Map<String, dynamic> sonuc) => http.Response.bytes(
+  utf8.encode(
+    jsonEncode({
+      'done': true,
+      'response': {'result': sonuc},
+    }),
+  ),
+  200,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Database db;
@@ -972,7 +992,7 @@ void main() {
         yayinCagri++;
         expect(
           (jsonDecode(r.body) as Map)['function'],
-          'okulOgretmenGorusYayinla',
+          'okulOgretmenGorusErisimi',
         );
         return http.Response(
           jsonEncode({
@@ -1035,15 +1055,21 @@ void main() {
             olustur++;
             final g = (body['parameters'] as List).single as Map;
             expect((g['ogrenciler'] as List).length, 1);
+            expect((g['ogrenciler'] as List).single['foto'], isNull);
             expect(jsonEncode(g), isNot(contains('ÖZEL VELİ')));
             result = sonuc('${g['requestId']}');
+          } else if (islev == 'okulOgretmenGorusErisimi') {
+            return _scriptSonucu(
+              _erisilebilir((body['parameters'] as List).first),
+            );
           } else {
             expect(islev, 'okulOgretmenGorusYayinla');
             yayinla++;
-            result = sonuc(
-              '${(body['parameters'] as List).first}',
-              yayin: true,
-            );
+            expect((body['parameters'] as List).last, _erisilen);
+            result = {
+              ...sonuc('${(body['parameters'] as List).first}', yayin: true),
+              'dogrulananAlicilar': _erisilen,
+            };
           }
           return http.Response(
             jsonEncode({
@@ -1086,7 +1112,8 @@ void main() {
       await bekle(tester);
       expect(olustur, 1);
       expect(find.text('Öğretmenlere gönder'), findsNothing);
-
+      expect(find.text('Google Form erişimi'), findsOneWidget);
+      await tester.runAsync(() => tester.tap(find.text('Onayla')));
       await bekle(tester);
       expect(yayinla, 1);
       expect(find.byType(MesajlasmaScreen), findsOneWidget);
@@ -1459,8 +1486,13 @@ void main() {
           final body = jsonDecode(req.body) as Map;
           final fonksiyon = body['function'];
           Map<String, dynamic> result;
-          if (fonksiyon == 'okulOgretmenGorusYayinla') {
-            result = sonuc('a' * 32, yayin: true);
+          if (fonksiyon == 'okulOgretmenGorusErisimi') {
+            return _scriptSonucu(_erisilebilir('a' * 32));
+          } else if (fonksiyon == 'okulOgretmenGorusYayinla') {
+            result = {
+              ...sonuc('a' * 32, yayin: true),
+              'dogrulananAlicilar': _erisilen,
+            };
           } else {
             expect(fonksiyon, 'okulOgretmenGorusYanitlari');
             okumalar++;
@@ -1521,6 +1553,9 @@ void main() {
       await bekle(t);
       await t.runAsync(() => t.tap(find.text('Hatırlat')));
       await bekle(t);
+      await bekle(t);
+      expect(find.text('Google Form erişimi'), findsOneWidget);
+      await t.runAsync(() => t.tap(find.text('Onayla')));
       await bekle(t);
       expect(okumalar, greaterThan(0));
       expect(acilan, isEmpty);
