@@ -272,11 +272,13 @@ class BireyselBelgeService {
     required PlatformFile dosya,
     void Function(int, int)? ilerleme,
     String? klasorId,
+    bool coptekiTekrariGeriAl = true,
   }) => _sirali(() => _ekle(
     arsivId: arsivId,
     dosya: dosya,
     ilerleme: ilerleme,
     klasorId: klasorId,
+    coptekiTekrariGeriAl: coptekiTekrariGeriAl,
   ));
 
   Future<BelgeEklemeSonucu> _ekle({
@@ -285,6 +287,7 @@ class BireyselBelgeService {
     void Function(int, int)? ilerleme,
     String? klasorId,
     bool ayniIcerigiKullan = true,
+    bool coptekiTekrariGeriAl = true,
     Future<void> Function(Transaction, String)? kaydiBagla,
   }) async {
     await _moduDogrula();
@@ -372,6 +375,10 @@ class BireyselBelgeService {
         where:
             "ArsivId = ? AND Boyut = ? AND IcerikOzeti = ? AND Durum = 'Hazir'",
         whereArgs: [arsivId, boyut, ozet],
+        // Eski mükerrerlerde çöp kutusu yerine erişilebilir kaydı öner.
+        orderBy: coptekiTekrariGeriAl
+            ? null
+            : 'SilinmeTarihi IS NOT NULL, EklenmeTarihi DESC, BelgeId',
       );
       for (final aday in adaylar) {
         final belge = BireyselBelge.fromMap(aday);
@@ -382,13 +389,14 @@ class BireyselBelgeService {
           await _moduDogrula();
           await db.transaction((txn) async {
             await _eklemeKapsaminiDogrula(txn, arsivId, yil);
-            // Çöp kutusundaki aynı dosya yeniden eklendiğinde geri alınır.
-            await txn.update(
-              'BireyselBelge',
-              {'SilinmeTarihi': null},
-              where: 'BelgeId = ?',
-              whereArgs: [belge.id],
-            );
+            if (coptekiTekrariGeriAl && belge.silinmeTarihi != null) {
+              await txn.update(
+                'BireyselBelge',
+                {'SilinmeTarihi': null},
+                where: 'BelgeId = ?',
+                whereArgs: [belge.id],
+              );
+            }
             await txn.delete(
               'BireyselBelge',
               where: 'BelgeId = ?',
@@ -398,7 +406,9 @@ class BireyselBelgeService {
           await gecici.delete();
           tamamlandi = true;
           return BelgeEklemeSonucu(
-            BireyselBelge.fromMap({...aday, 'SilinmeTarihi': null}),
+            coptekiTekrariGeriAl
+                ? BireyselBelge.fromMap({...aday, 'SilinmeTarihi': null})
+                : belge,
             zatenVar: true,
           );
         }
