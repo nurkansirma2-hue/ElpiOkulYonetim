@@ -13,6 +13,7 @@ import '../core/calisma_modu.dart';
 import '../database/local_database.dart';
 import '../database/veli_iliskisi.dart';
 import 'calisma_modu_service.dart';
+import 'bireysel_okul_bilgi_service.dart';
 
 part 'rehberlik_modul_service.dart';
 part 'rehberlik_form_toplu_kayit.dart';

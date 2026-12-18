@@ -133,6 +133,30 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
     return formlar;
   }
 
+  /// Raporun rehber öğretmenini yetkili atamadan, müdürü okul ayarından okur.
+  Future<({String rehber, String mudur})> ogretmenGorusRaporImzalari(
+    BireyselRehberlikBaglami b,
+    int atamaId,
+  ) async {
+    final db = await _db();
+    return db.transaction((tx) async {
+      final atama = await _atama(tx, b, atamaId);
+      var mudur = '';
+      // Yönetici için geçmiş yıl kaydı yok; güncel adı geçmişe taşımayın.
+      if (atama['EgitimOgretimYili'] == b.egitimOgretimYili) {
+        final kayit = await BireyselOkulBilgiService.raporMuduruGetir(
+          tx, b.ogretmenProfilId, b.okulAdi,
+        );
+        if (kayit.okulId != b.okulId) {
+          throw StateError('Okul kimliği değişti. Raporu yeniden açın.');
+        }
+        mudur = kayit.mudur.trim();
+      }
+      await _kontrol(tx, b);
+      return (rehber: b.ogretmenAdi.trim(), mudur: mudur);
+    });
+  }
+
   /// Kapanmış toplantılar yeniden açılsa da rapor geçmişinde kalır.
   /// Yalnız yerel kayıtlar okunur; fotoğraflar rapor listesine taşınmaz.
   Future<List<KayitliGorusToplantisi>> ogretmenGorusRaporToplantilari(

@@ -14,6 +14,7 @@ class OgretmenGorusRaporu {
     required this.sinif,
     required this.yil,
     required this.toplanti,
+    this.kurumImzalari,
     required List<Map<String, dynamic>> yanitlar,
     required List<Map> ogrenciler,
   }) : yanitlar = List.unmodifiable(
@@ -36,6 +37,11 @@ class OgretmenGorusRaporu {
          ),
        );
   final String okul, sinif, yil, toplanti;
+  final ({String rehber, String mudur})? kurumImzalari;
+  static const _rehberUnvani = 'Sınıf Rehber Öğretmeni';
+  static const _mudurUnvani = 'Okul Müdürü';
+  static String _imzaAdi(String ad) =>
+      metin(ad).isEmpty ? 'Ad bilgisi kayıtlı değil' : metin(ad);
   final List<Map<String, dynamic>> yanitlar, ogrenciler;
   static String metin(Object? v) => v?.toString().trim() ?? '';
   static Map gorusler(Map y) => y['ogrenciler'] as Map? ?? {};
@@ -343,6 +349,22 @@ class OgretmenGorusRaporu {
           );
       }
     }
+    if (kurumImzalari case final imzalar?) {
+      String hucre(String ad, String rol, String yon) =>
+          '<w:tc><w:tcPr><w:tcW w:w="5233" w:type="dxa"/></w:tcPr>'
+          '${p(_imzaAdi(ad), kalin: true, hizala: yon)}'
+          '${p(rol, hizala: yon)}'
+          '${p('İmza: ........................', hizala: yon)}</w:tc>';
+      body
+        ..write('<w:p/>')
+        ..write(
+          '<w:tbl><w:tblPr><w:tblW w:w="10466" w:type="dxa"/></w:tblPr>'
+          '<w:tblGrid><w:gridCol w:w="5233"/><w:gridCol w:w="5233"/></w:tblGrid>'
+          '<w:tr><w:trPr><w:cantSplit/></w:trPr>'
+          '${hucre(imzalar.rehber, _rehberUnvani, 'left')}'
+          '${hucre(imzalar.mudur, _mudurUnvani, 'right')}</w:tr></w:tbl>',
+        );
+    }
     body.write(
       '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
       '<w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr>',
@@ -477,6 +499,38 @@ class OgretmenGorusRaporu {
         ],
       ),
     );
+    pw.Widget kurumImzaBlogu() {
+      final imzalar = kurumImzalari!;
+      pw.Widget taraf(String ad, String rol, bool sag) => pw.Expanded(
+        child: pw.Column(
+          crossAxisAlignment:
+              sag ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              _imzaAdi(ad),
+              textAlign: sag ? pw.TextAlign.right : pw.TextAlign.left,
+              style: raporBaslikStili,
+            ),
+            pw.Text(rol, style: const pw.TextStyle(fontSize: 10)),
+            pw.SizedBox(height: 15),
+            pw.Text('İmza: ........................',
+                style: const pw.TextStyle(fontSize: 10)),
+          ],
+        ),
+      );
+      return pw.Container(
+        padding: const pw.EdgeInsets.only(top: 24),
+        child: pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            taraf(imzalar.rehber, _rehberUnvani, false),
+            pw.SizedBox(width: 20),
+            taraf(imzalar.mudur, _mudurUnvani, true),
+          ],
+        ),
+      );
+    }
+
     pw.Widget tablo(Map y) => pw.Table(
       border: pw.TableBorder.all(color: siyah, width: .5),
       columnWidths: {
@@ -617,6 +671,7 @@ class OgretmenGorusRaporu {
                   pw.SizedBox(height: 8),
                 ],
             ],
+          if (kurumImzalari != null && imzacilar.isEmpty) kurumImzaBlogu(),
         ],
       ),
     );
@@ -668,6 +723,7 @@ class OgretmenGorusRaporu {
                   ),
               ],
             ),
+            if (kurumImzalari != null) kurumImzaBlogu(),
           ],
         ),
       );

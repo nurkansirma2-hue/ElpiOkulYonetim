@@ -64,7 +64,10 @@ XmlDocument belge(Uint8List bytes) {
 String metin(Uint8List bytes) =>
     belge(bytes).findAllElements('w:t').map((e) => e.innerText).join('\n');
 
-OgretmenGorusRaporu rapor() => OgretmenGorusRaporu(
+OgretmenGorusRaporu rapor({
+  ({String rehber, String mudur})? kurumImzalari,
+}) => OgretmenGorusRaporu(
+  kurumImzalari: kurumImzalari,
   okul: 'Örnek Okul',
   sinif: '9-C',
   yil: '2026-2027',
@@ -101,6 +104,40 @@ OgretmenGorusRaporu rapor() => OgretmenGorusRaporu(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   FilePicker.platform = _Kaydet('');
+
+  test('Word ve PDF kurum imzalarını birlikte ve doğru sırada gösterir', () async {
+    final r = rapor(kurumImzalari: (rehber: 'Örnek Rehber', mudur: 'Örnek Müdür'));
+    final doc = belge(r.word(
+      secilenler: {0, 1}, sinifGorusleri: true, ogrenciGorusleri: true,
+      imzaYeri: GorusImzaYeri.sonSayfa,
+    ));
+    final tablolar = doc.findAllElements('w:tbl').toList();
+    expect(tablolar[tablolar.length - 2].innerText, contains('Öğretmen adı soyadı'));
+    final hucreler = tablolar.last.findAllElements('w:tc').toList();
+    expect(hucreler.first.innerText, contains('Örnek RehberSınıf Rehber Öğretmeni'));
+    expect(hucreler.last.innerText, contains('Örnek MüdürOkul Müdürü'));
+    expect(hucreler.first.findAllElements('w:jc').first.getAttribute('w:val'), 'left');
+    expect(hucreler.last.findAllElements('w:jc').first.getAttribute('w:val'), 'right');
+    final pdf = DbfPdfOkuyucu.oku(await r.pdf(
+      secilenler: {0, 1}, sinifGorusleri: true, ogrenciGorusleri: true,
+      imzaYeri: GorusImzaYeri.sonSayfa,
+    )).join(' ');
+    for (final ifade in ['Örnek Rehber', 'Sınıf Rehber Öğretmeni', 'Örnek Müdür', 'Okul Müdürü']) {
+      expect(pdf, contains(ifade));
+    }
+  });
+
+  test('Eksik müdür adı yerine kayıt eksikliği gösterilir', () {
+    final r = rapor(kurumImzalari: (rehber: 'Örnek Rehber', mudur: ' '));
+    final word = metin(r.word(
+      secilenler: {0}, sinifGorusleri: true, ogrenciGorusleri: false,
+    ));
+    expect(word, contains('Örnek Rehber'));
+    expect(word, contains('Ad bilgisi kayıtlı değil'));
+    expect(word, contains('Okul Müdürü'));
+    expect(word, isNot(contains('Öğretmen İmza Listesi')));
+  });
+
   test(
     'PDF ve Word tek toplantı başlığını öğretmen altında tekrarlamaz',
     () async {
