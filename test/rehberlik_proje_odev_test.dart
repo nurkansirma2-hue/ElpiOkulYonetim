@@ -831,7 +831,7 @@ void main() {
           contains('9/C Sınıfı Matematik dersinizden proje ödevi alan öğrenciler:'));
       expect(mesaj.baslangicMetni,
           contains('9/C Sınıfı Fizik dersinizden proje ödevi alan öğrenciler:'));
-      expect('İyi çalışmalar.'.allMatches(mesaj.baslangicMetni!).length, 1);
+      expect('İyi çalışmalar.'.allMatches(mesaj.baslangicMetni).length, 1);
       expect(mesaj.baslangicMetni, isNot(contains('103 – Öğrenci3')));
       expect(mesaj.yalnizGonderimOnayi, true);
       await tester.pumpWidget(const SizedBox());

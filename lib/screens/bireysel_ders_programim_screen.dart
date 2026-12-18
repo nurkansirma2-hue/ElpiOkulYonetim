@@ -852,7 +852,6 @@ class _BireyselDersProgramimScreenState
         ),
         ..._gunler.map(
           (gun) {
-            final bugun = _bugunGunAdi() == gun;
 
             return _tabloKutusu(
               width: _gunSutunGenislik,
@@ -1056,7 +1055,6 @@ class _BireyselDersProgramimScreenState
 
     final ders = eslesenler.first;
     final aktif = _aktifDersMi(ders);
-    final bugun = _bugunGunAdi() == gun;
 
     final hucresel = _tabloKutusu(
       width: _gunSutunGenislik,
@@ -1230,16 +1228,6 @@ class _BireyselDersProgramimScreenState
     }
 
     return saatDegeri * 60 + dakikaDegeri;
-  }
-
-  String _bugunGunAdi() {
-    final gunNo = DateTime.now().weekday;
-
-    if (gunNo < DateTime.monday || gunNo > DateTime.friday) {
-      return '';
-    }
-
-    return _gunler[gunNo - 1];
   }
 
   String _saatKisalt(String saat) {
