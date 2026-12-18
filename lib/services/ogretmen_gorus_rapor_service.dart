@@ -1,6 +1,9 @@
+import 'dart:convert';
+import 'package:archive/archive.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:xml/xml.dart';
 
 enum GorusImzaYeri { yorumAlti, sonSayfa }
 
@@ -112,6 +115,256 @@ class OgretmenGorusRaporu {
     return result;
   }
 
+  Map<String, List<Map<String, dynamic>>> _ogretmenGruplari(
+    List<Map<String, dynamic>> rows,
+  ) {
+    final gruplar = <String, List<Map<String, dynamic>>>{};
+    for (final (i, y) in rows.indexed) {
+      final ad = metin(y['ogretmen']), kimlik = metin(y['ogretmenId']);
+      final key = kimlik.isNotEmpty
+          ? 'id:$kimlik'
+          : ad.isEmpty
+          ? 'yanit:$i'
+          : _turkce(ad);
+      gruplar.putIfAbsent(key, () => []).add(y);
+    }
+    return gruplar;
+  }
+
+  // Tek toplantıda ana başlık yeterlidir. Çoklu raporda toplantı adı,
+  // öğretmenlerin üzerinde bir kez gösterilir; adlarının altında tekrarlanmaz.
+  Map<String, List<Map<String, dynamic>>> _toplantiBolumleri(
+    List<Map<String, dynamic>> rows,
+  ) {
+    final gruplar = <String, List<Map<String, dynamic>>>{};
+    for (final y in rows) {
+      gruplar.putIfAbsent(metin(y['toplanti']), () => []).add(y);
+    }
+    return gruplar.length > 1 ? gruplar : {'': rows};
+  }
+
+  ({
+    List<Map<String, dynamic>> rows,
+    List<Map<String, dynamic>> ogrenciler,
+    bool ogretmenDuzeni,
+  })
+  _kapsam({
+    required Set<int> secilenler,
+    required bool sinifGorusleri,
+    required bool ogrenciGorusleri,
+    required bool ogretmeneGore,
+    String? ogrenciId,
+    bool gecmis = false,
+  }) {
+    final rows = gecmis
+        ? [for (final i in secilenler.toList()..sort()) yanitlar[i]]
+        : siraliYanitlar(secilenler);
+    if (ogrenciId != null &&
+        !ogrenciler.any((o) => '${o['id']}' == ogrenciId)) {
+      throw StateError('Öğrenci bu raporun toplantı kapsamında bulunmuyor.');
+    }
+    final liste = gorusluOgrenciler(
+      secilenler,
+    ).where((o) => ogrenciId == null || '${o['id']}' == ogrenciId).toList();
+    final ogretmenDuzeni = ogretmeneGore && ogrenciId == null;
+    if (rows.isEmpty ||
+        (ogretmenDuzeni && !sinifGorusleri && !ogrenciGorusleri)) {
+      throw StateError(
+        'Rapor için en az bir yanıt ve bir içerik bölümü seçin.',
+      );
+    }
+    if (!ogretmenDuzeni && liste.isEmpty) {
+      throw StateError('Seçilen kapsamda öğrenciye özel görüş bulunmuyor.');
+    }
+    return (rows: rows, ogrenciler: liste, ogretmenDuzeni: ogretmenDuzeni);
+  }
+
+  /// PDF ile aynı seçimlerden makrosuz, düzenlenebilir gerçek DOCX oluşturur.
+  Uint8List word({
+    required Set<int> secilenler,
+    required bool sinifGorusleri,
+    required bool ogrenciGorusleri,
+    bool ogretmeneGore = true,
+    GorusImzaYeri? imzaYeri,
+    String? ogrenciId,
+    bool ogrencilerAyriSayfada = true,
+  }) {
+    final kapsam = _kapsam(
+      secilenler: secilenler,
+      sinifGorusleri: sinifGorusleri,
+      ogrenciGorusleri: ogrenciGorusleri,
+      ogretmeneGore: ogretmeneGore,
+      ogrenciId: ogrenciId,
+    );
+    final rows = kapsam.rows, ogrenciListesi = kapsam.ogrenciler;
+    final gruplar = _ogretmenGruplari(rows);
+    String x(String s) => XmlText(
+      s.replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), ''),
+    ).toXmlString();
+    String p(
+      String text, {
+      bool kalin = false,
+      String hizala = 'left',
+      bool baslik = false,
+    }) => text
+        .replaceAll('\r', '')
+        .split('\n')
+        .map(
+          (satir) =>
+              '<w:p><w:pPr>'
+              '${baslik ? '<w:keepNext/><w:spacing w:before="180" w:after="100"/>' : '<w:spacing w:after="80"/>'}'
+              '<w:jc w:val="$hizala"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>'
+              '${kalin ? '<w:b/>' : ''}<w:sz w:val="22"/><w:lang w:val="tr-TR"/>'
+              '</w:rPr><w:t xml:space="preserve">${x(satir)}</w:t></w:r></w:p>',
+        )
+        .join();
+    String tablo(List<List<String>> satirlar) {
+      final genislikler = satirlar.first.length == 2
+          ? [2600, 7866]
+          : [700, 3400, 3400, 2966];
+      return '<w:tbl><w:tblPr><w:tblW w:w="10466" w:type="dxa"/><w:tblBorders>'
+          '${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((e) => '<w:$e w:val="single" w:sz="4" w:color="000000"/>').join()}'
+          '</w:tblBorders></w:tblPr><w:tblGrid>'
+          '${genislikler.map((g) => '<w:gridCol w:w="$g"/>').join()}</w:tblGrid>'
+          '${satirlar.indexed.map((e) => '<w:tr><w:trPr><w:trHeight w:val="520" w:hRule="atLeast"/>'
+              '${e.$1 == 0 ? '<w:tblHeader/>' : ''}</w:trPr>'
+              '${e.$2.indexed.map((v) => '<w:tc><w:tcPr><w:tcW w:w="${genislikler[v.$1]}" w:type="dxa"/></w:tcPr>${p(v.$2, kalin: e.$1 == 0)}</w:tc>').join()}</w:tr>').join()}</w:tbl><w:p/>';
+    }
+
+    String imza(String ad) =>
+        '${p(ad, kalin: true, hizala: 'right')}'
+        '${p('İmza: ..................................', hizala: 'right')}';
+    final body = StringBuffer()
+      ..write(p(_baslikMetni(okul), kalin: true, hizala: 'center'))
+      ..write(p(_baslikMetni(toplanti), kalin: true, hizala: 'center'));
+    if (kapsam.ogretmenDuzeni) {
+      for (final bolum in _toplantiBolumleri(rows).entries) {
+        if (bolum.key.isNotEmpty) {
+          body.write(p(bolum.key, kalin: true, baslik: true));
+        }
+        for (final grup in _ogretmenGruplari(bolum.value).values) {
+          body.write(
+            p(metin(grup.first['ogretmen']), kalin: true, baslik: true),
+          );
+          for (final y in grup) {
+            if (metin(y['ders']).isNotEmpty) {
+              body.write(p(metin(y['ders']), kalin: true));
+            }
+            if (sinifGorusleri && metin(y['sinifGorusu']).isNotEmpty) {
+              body
+                ..write(p('Sınıf görüşü'))
+                ..write(p(metin(y['sinifGorusu'])));
+            }
+            final ogrenciSatirlari = [
+              for (final o in ogrenciListesi)
+                if (metin(gorusler(y)['${o['id']}']).isNotEmpty)
+                  ['${o['no']} • ${o['ad']}', metin(gorusler(y)['${o['id']}'])],
+            ];
+            if (ogrenciGorusleri && ogrenciSatirlari.isNotEmpty) {
+              body
+                ..write(p('Öğrencilere ilişkin görüşler', kalin: true))
+                ..write(
+                  tablo([
+                    ['Öğrenci', 'Görüş'],
+                    ...ogrenciSatirlari,
+                  ]),
+                );
+            }
+          }
+          if (imzaYeri == GorusImzaYeri.yorumAlti) {
+            body.write(imza(metin(grup.first['ogretmen'])));
+          }
+        }
+      }
+    } else {
+      for (final (i, o) in ogrenciListesi.indexed) {
+        if (i > 0 && ogrencilerAyriSayfada) {
+          body.write('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+        }
+        body.write(p('${o['no']} • ${o['ad']}', kalin: true, baslik: true));
+        for (final y in rows) {
+          final gorus = metin(gorusler(y)['${o['id']}']);
+          if (gorus.isEmpty) continue;
+          if (metin(y['toplanti']).isNotEmpty) {
+            body.write(p(metin(y['toplanti']), kalin: true, baslik: true));
+          }
+          body
+            ..write(p(ogretmenDers(y), kalin: true))
+            ..write(p(gorus));
+          if (imzaYeri == GorusImzaYeri.yorumAlti) {
+            body.write(imza(metin(y['ogretmen'])));
+          }
+        }
+      }
+    }
+    if (imzaYeri == GorusImzaYeri.sonSayfa) {
+      final imzacilar = <List<String>>[];
+      for (final grup in gruplar.values) {
+        final dahil = grup
+            .where(
+              (y) =>
+                  (kapsam.ogretmenDuzeni &&
+                      sinifGorusleri &&
+                      metin(y['sinifGorusu']).isNotEmpty) ||
+                  ((!kapsam.ogretmenDuzeni || ogrenciGorusleri) &&
+                      ogrenciListesi.any(
+                        (o) => metin(gorusler(y)['${o['id']}']).isNotEmpty,
+                      )),
+            )
+            .toList();
+        if (dahil.isEmpty) continue;
+        final dersler = <String, String>{};
+        for (final y in dahil) {
+          final ders = metin(y['ders']);
+          if (ders.isNotEmpty) dersler.putIfAbsent(_turkce(ders), () => ders);
+        }
+        imzacilar.add([
+          '${imzacilar.length + 1}',
+          metin(dahil.first['ogretmen']),
+          dersler.values.join(', '),
+          '',
+        ]);
+      }
+      if (imzacilar.isNotEmpty) {
+        body
+          ..write('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
+          ..write(
+            p(
+              'Öğretmen İmza Listesi • $sinif • $yil',
+              kalin: true,
+              baslik: true,
+            ),
+          )
+          ..write(
+            tablo([
+              ['Sıra', 'Öğretmen adı soyadı', 'Ders', 'İmza'],
+              ...imzacilar,
+            ]),
+          );
+      }
+    }
+    body.write(
+      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
+      '<w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr>',
+    );
+    final files = {
+      '[Content_Types].xml':
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+      '_rels/.rels':
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+      'word/document.xml':
+          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$body</w:body></w:document>',
+    };
+    final archive = Archive();
+    for (final e in files.entries) {
+      final bytes = utf8.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${e.value}',
+      );
+      archive.addFile(ArchiveFile(e.key, bytes.length, bytes));
+    }
+    return Uint8List.fromList(ZipEncoder().encode(archive)!);
+  }
+
   Future<Uint8List> pdf({
     required Set<int> secilenler,
     required bool sinifGorusleri,
@@ -122,26 +375,16 @@ class OgretmenGorusRaporu {
     bool ogrencilerAyriSayfada = true,
     bool gecmis = false,
   }) async {
-    final rows = gecmis
-        ? [for (final i in secilenler.toList()..sort()) yanitlar[i]]
-        : siraliYanitlar(secilenler);
-    final tekOgrenci = ogrenciId != null;
-    if (tekOgrenci && !ogrenciler.any((o) => '${o['id']}' == ogrenciId)) {
-      throw StateError('Öğrenci bu raporun toplantı kapsamında bulunmuyor.');
-    }
-    final ogrenciListesi = gorusluOgrenciler(
-      secilenler,
-    ).where((o) => !tekOgrenci || '${o['id']}' == ogrenciId).toList();
-    final ogretmenDuzeni = ogretmeneGore && !tekOgrenci;
-    if (rows.isEmpty ||
-        (ogretmenDuzeni && !sinifGorusleri && !ogrenciGorusleri)) {
-      throw StateError(
-        'Rapor için en az bir yanıt ve bir içerik bölümü seçin.',
-      );
-    }
-    if (!ogretmenDuzeni && ogrenciListesi.isEmpty) {
-      throw StateError('Seçilen kapsamda öğrenciye özel görüş bulunmuyor.');
-    }
+    final kapsam = _kapsam(
+      secilenler: secilenler,
+      sinifGorusleri: sinifGorusleri,
+      ogrenciGorusleri: ogrenciGorusleri,
+      ogretmeneGore: ogretmeneGore,
+      ogrenciId: ogrenciId,
+      gecmis: gecmis,
+    );
+    final rows = kapsam.rows, ogrenciListesi = kapsam.ogrenciler;
+    final ogretmenDuzeni = kapsam.ogretmenDuzeni;
     final normal = pw.Font.ttf(
       await rootBundle.load('assets/fonts/NotoSans-Regular.ttf'),
     );
@@ -258,18 +501,7 @@ class OgretmenGorusRaporu {
             ),
       ],
     );
-    final gruplar = <String, List<Map<String, dynamic>>>{};
-    for (var i = 0; i < rows.length; i++) {
-      final y = rows[i];
-      final ad = metin(y['ogretmen']);
-      final kimlik = metin(y['ogretmenId']);
-      final key = kimlik.isNotEmpty
-          ? 'id:$kimlik'
-          : ad.isEmpty
-          ? 'yanit:$i'
-          : _turkce(ad);
-      gruplar.putIfAbsent(key, () => []).add(y);
-    }
+    final gruplar = _ogretmenGruplari(rows);
     // Sadece raporda gerçekten görüşü görünen öğretmen ve dersleri al.
     final imzacilar = <({String ad, String dersler})>[];
     if (imzaYeri == GorusImzaYeri.sonSayfa) {
@@ -318,44 +550,45 @@ class OgretmenGorusRaporu {
               pw.SizedBox(height: 8),
             ]
           else if (ogretmenDuzeni)
-            for (final grup in gruplar.values) ...[
-              baslik(metin(grup.first['ogretmen'])),
-              for (final y in grup) ...[
-                if (metin(y['toplanti']).isNotEmpty)
-                  baslik(metin(y['toplanti'])),
-                if (metin(y['ders']).isNotEmpty)
-                  pw.Text(
-                    metin(y['ders']),
-                    style: pw.TextStyle(
-                      fontWeight: pw.FontWeight.bold,
-                      fontSize: 10,
+            for (final bolum in _toplantiBolumleri(rows).entries) ...[
+              if (bolum.key.isNotEmpty) baslik(bolum.key),
+              for (final grup in _ogretmenGruplari(bolum.value).values) ...[
+                baslik(metin(grup.first['ogretmen'])),
+                for (final y in grup) ...[
+                  if (metin(y['ders']).isNotEmpty)
+                    pw.Text(
+                      metin(y['ders']),
+                      style: pw.TextStyle(
+                        fontWeight: pw.FontWeight.bold,
+                        fontSize: 10,
+                      ),
                     ),
-                  ),
-                if (sinifGorusleri && metin(y['sinifGorusu']).isNotEmpty) ...[
-                  pw.Text(
-                    'Sınıf görüşü',
-                    style: const pw.TextStyle(fontSize: 9, color: siyah),
-                  ),
-                  ...paragraflar(metin(y['sinifGorusu'])),
-                ],
-                if (ogrenciGorusleri &&
-                    ogrenciListesi.any(
-                      (o) => metin(gorusler(y)['${o['id']}']).isNotEmpty,
-                    )) ...[
-                  pw.SizedBox(height: 6),
-                  pw.Text(
-                    'Öğrencilere ilişkin görüşler',
-                    style: pw.TextStyle(
-                      fontWeight: pw.FontWeight.bold,
-                      fontSize: 10,
+                  if (sinifGorusleri && metin(y['sinifGorusu']).isNotEmpty) ...[
+                    pw.Text(
+                      'Sınıf görüşü',
+                      style: const pw.TextStyle(fontSize: 9, color: siyah),
                     ),
-                  ),
-                  tablo(y),
+                    ...paragraflar(metin(y['sinifGorusu'])),
+                  ],
+                  if (ogrenciGorusleri &&
+                      ogrenciListesi.any(
+                        (o) => metin(gorusler(y)['${o['id']}']).isNotEmpty,
+                      )) ...[
+                    pw.SizedBox(height: 6),
+                    pw.Text(
+                      'Öğrencilere ilişkin görüşler',
+                      style: pw.TextStyle(
+                        fontWeight: pw.FontWeight.bold,
+                        fontSize: 10,
+                      ),
+                    ),
+                    tablo(y),
+                  ],
+                  pw.SizedBox(height: 8),
                 ],
-                pw.SizedBox(height: 8),
+                if (imzaYeri == GorusImzaYeri.yorumAlti)
+                  imza(metin(grup.first['ogretmen'])),
               ],
-              if (imzaYeri == GorusImzaYeri.yorumAlti)
-                imza(metin(grup.first['ogretmen'])),
             ],
           if (!ogretmenDuzeni)
             for (var i = 0; i < ogrenciListesi.length; i++) ...[

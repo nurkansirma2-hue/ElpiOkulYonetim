@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
+import 'package:open_file/open_file.dart';
+import 'package:path_provider/path_provider.dart';
 import '../services/ogretmen_gorus_rapor_service.dart';
 import '../widgets/ortak_ui.dart';
 import '../widgets/modul_ust_bar.dart';
@@ -43,6 +45,8 @@ class _RaporState extends State<OgretmenGorusRaporScreen>
   String get _dosyaAdi => _ogrenciId == null
       ? 'Ogretmen_Gorusleri.pdf'
       : 'Ogretmen_Gorusleri_Ogrenci_${_ogrenciId!.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}.pdf';
+  String get _wordDosyaAdi =>
+      _dosyaAdi.replaceFirst(RegExp(r'\.pdf$'), '.docx');
   late Future<Uint8List> _pdf;
   @override
   void initState() {
@@ -144,6 +148,87 @@ class _RaporState extends State<OgretmenGorusRaporScreen>
     }
   }
 
+  Future<void> _wordAktar({required bool duzenle}) async {
+    if (_busy || _gizli || !_gecerli) return;
+    setState(() => _busy = true);
+    try {
+      await widget.yetkiKontrol();
+      if (!mounted || _gizli) return;
+      final bytes = widget.rapor.word(
+        secilenler: Set<int>.of(_secilen),
+        sinifGorusleri: _ogretmeneGore && _sinif,
+        ogrenciGorusleri: !_ogretmeneGore || _ogrenci,
+        ogretmeneGore: _ogretmeneGore,
+        imzaYeri: _imza ? _imzaYeri : null,
+        ogrenciId: _ogrenciId,
+        ogrencilerAyriSayfada: _ayriSayfa,
+      );
+      await widget.yetkiKontrol();
+      if (!mounted || _gizli) return;
+      if (duzenle) {
+        final dizin = await getApplicationDocumentsDirectory();
+        final alan = Directory('${dizin.path}/Gorus_Raporlari');
+        await alan.create(recursive: true);
+        await widget.yetkiKontrol();
+        if (!mounted || _gizli) return;
+        // Yeni kopya; Word'de daha önce düzenlenen dosya ezilmez.
+        final dosya = File(
+          '${alan.path}/${DateTime.now().microsecondsSinceEpoch}_$_wordDosyaAdi',
+        );
+        await dosya.writeAsBytes(bytes, flush: true);
+        await widget.yetkiKontrol();
+        if (!mounted || _gizli) return;
+        final sonuc = await OpenFile.open(
+          dosya.path,
+          type:
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        );
+        if (mounted && !_gizli && sonuc.type != ResultType.done) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                sonuc.type == ResultType.noAppToOpen
+                    ? 'Word belgesini açacak uygulama bulunamadı. Word veya uyumlu bir uygulama yükleyin.'
+                    : 'Word belgesi açılamadı. Word Kaydet ile dosyayı kaydedebilirsiniz.',
+              ),
+            ),
+          );
+        }
+      } else {
+        final path = await FilePicker.platform.saveFile(
+          dialogTitle: 'Word raporunu kaydet',
+          fileName: _wordDosyaAdi,
+          type: FileType.custom,
+          allowedExtensions: ['docx'],
+          bytes: bytes,
+        );
+        if (path == null) return;
+        if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+          await widget.yetkiKontrol();
+          if (!mounted || _gizli) return;
+          await File(path).writeAsBytes(bytes, flush: true);
+        }
+        if (mounted && !_gizli) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Word belgesi kaydedildi.')),
+          );
+        }
+      }
+    } catch (_) {
+      if (mounted && !_gizli) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Word belgesi oluşturulamadı veya açılamadı. Raporu kontrol edip yeniden deneyin.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => OrtakSayfa(
     appBar: const ModulUstBar(
@@ -152,22 +237,55 @@ class _RaporState extends State<OgretmenGorusRaporScreen>
     ),
     bottomNavigationBar: _gizli
         ? null
-        : Row(
+        : Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _busy || !_gecerli ? null : () => _aktar(false),
-                  icon: const Icon(Icons.picture_as_pdf_outlined),
-                  label: const Text('PDF Kaydet'),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _busy || !_gecerli
+                          ? null
+                          : () => _aktar(false),
+                      icon: const Icon(Icons.picture_as_pdf_outlined),
+                      label: const Text('PDF Kaydet'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _busy || !_gecerli ? null : () => _aktar(true),
+                      icon: const Icon(Icons.print_outlined),
+                      label: const Text('Yazdır'),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: _busy || !_gecerli ? null : () => _aktar(true),
-                  icon: const Icon(Icons.print_outlined),
-                  label: const Text('Yazdır'),
-                ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('gorus-word-kaydet'),
+                      onPressed: _busy || !_gecerli
+                          ? null
+                          : () => _wordAktar(duzenle: false),
+                      icon: const Icon(Icons.description_outlined),
+                      label: const Text('Word Kaydet'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton.icon(
+                      key: const ValueKey('gorus-word-duzenle'),
+                      onPressed: _busy || !_gecerli
+                          ? null
+                          : () => _wordAktar(duzenle: true),
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('Düzenle'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
