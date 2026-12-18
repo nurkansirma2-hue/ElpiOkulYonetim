@@ -12,6 +12,8 @@ import 'rehberlik_kayit_editor.dart';
 import 'mesaj_form_screen.dart';
 import 'bilgi_toplama_ogretmen_gorus_screen.dart';
 import 'ogrenci_gorus_gecmisi_screen.dart';
+import 'ogretmen_gorus_rapor_screen.dart';
+import '../services/ogretmen_gorus_rapor_service.dart';
 import 'mesajlasma_screen.dart';
 import 'rehberlik_proje_odev_screen.dart';
 
@@ -39,6 +41,15 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
     'Öğretmen Görüşleri',
   ];
   List<Map<String, Object?>> _kayitlar = [], _ogrenciler = [];
+  List<KayitliGorusToplantisi> _raporToplantilari = [];
+  Set<int>? _seciliToplantiIdleri;
+  List<KayitliGorusToplantisi> get _seciliToplantilar => _raporToplantilari
+      .where(
+        (t) =>
+            _seciliToplantiIdleri == null ||
+            _seciliToplantiIdleri!.contains(t.id),
+      )
+      .toList();
   String? _hata;
   int _bolum = -1, _istek = 0;
   final _gorunum = OrtakGorunumTercihi.instance;
@@ -95,20 +106,25 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
     ),
   );
 
-  void _gecmis({int? ogrenciId}) => _ac(
-    OgrenciGorusGecmisiScreen(
-      okul: widget.baglam.okulAdi,
-      ogrenciler: _ogrenciler,
-      ogrenciId: ogrenciId,
-      hassasOnay: _hassas,
-      getir: (id) => widget.service.ogrenciGorusGecmisi(
-        widget.baglam,
-        _id,
-        id,
+  void _gecmis({int? ogrenciId, bool toplantilariFiltrele = false}) {
+    final ids = toplantilariFiltrele
+        ? _seciliToplantilar.map((t) => t.id).toSet()
+        : null;
+    _ac(
+      OgrenciGorusGecmisiScreen(
+        okul: widget.baglam.okulAdi,
+        ogrenciler: _ogrenciler,
+        ogrenciId: ogrenciId,
         hassasOnay: _hassas,
+        getir: (id) async => (await widget.service.ogrenciGorusGecmisi(
+          widget.baglam,
+          _id,
+          id,
+          hassasOnay: _hassas,
+        )).where((g) => ids == null || ids.contains(g.toplantiId)).toList(),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _ogrenciKarti(Map<String, Object?> o) => Card(
     key: ValueKey('rehberlik-ogrenci-${o['OgrenciId']}'),
@@ -253,6 +269,8 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
         _hassas = false;
         _kayitlar = [];
         _ogrenciler = [];
+        _raporToplantilari = [];
+        _seciliToplantiIdleri = null;
       });
     }
   }
@@ -270,10 +288,17 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
         hassasOnay: _hassas,
       );
       final o = await widget.service.sinifOgrencileri(widget.baglam, _id);
+      final toplantilar = await widget.service.ogretmenGorusRaporToplantilari(
+        widget.baglam,
+        _id,
+        hassasOnay: _hassas,
+      );
       if (mounted && istek == _istek) {
         setState(() {
           _kayitlar = k;
           _ogrenciler = o;
+          _raporToplantilari = toplantilar;
+          _seciliToplantiIdleri?.retainAll(toplantilar.map((t) => t.id));
         });
       }
     } catch (e) {
@@ -282,6 +307,7 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
           _hata = 'Rehberlik dosyası okunamadı.\nOrijinal hata: $e';
           _kayitlar = [];
           _ogrenciler = [];
+          _raporToplantilari = [];
         });
       }
     } finally {
@@ -403,40 +429,248 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
     );
   }
 
-  Widget _ogretmenGorusleri() => AnaMenuYerlesimi(
-    kompakt: true,
-    yatay: true,
-    children: [
-      AnaMenuKart(
-        icon: Icons.person_outline,
-        renk: const Color(0xffcd690d),
-        baslik: 'Öğrenci Bazlı Görüşler',
-        aciklama: 'Bir öğrenci seçerek öğretmenlerin görüşlerini inceleyin.',
-        onTap: _islem ? null : () => _gecmis(),
-      ),
-      AnaMenuKart(
-        icon: Icons.groups_outlined,
-        renk: const Color(0xff1675ed),
-        baslik: 'Sınıf Bazlı Görüşler',
-        aciklama:
-            '$_sinif için toplantılarda paylaşılan genel görüşleri inceleyin.',
-        onTap: _islem
-            ? null
-            : () => _ac(
-                OgrenciGorusGecmisiScreen.sinif(
-                  okul: widget.baglam.okulAdi,
-                  sinif: '$_sinif • ${widget.atama['EgitimOgretimYili']}',
-                  hassasOnay: _hassas,
-                  sinifGetir: () => widget.service.sinifGorusGecmisi(
-                    widget.baglam,
-                    _id,
-                    hassasOnay: _hassas,
+  Future<void> _toplantilariSec() async {
+    final secim = _seciliToplantilar.map((t) => t.id).toSet();
+    _detayAcik = true;
+    final sonuc = await showDialog<Set<int>>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, yenile) => AlertDialog(
+          title: const Text('Toplantı seçimi'),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CheckboxListTile(
+                    title: const Text('Tüm toplantılar'),
+                    value: secim.length == _raporToplantilari.length
+                        ? true
+                        : secim.isEmpty
+                        ? false
+                        : null,
+                    tristate: true,
+                    onChanged: (_) => yenile(() {
+                      if (secim.length == _raporToplantilari.length) {
+                        secim.clear();
+                      } else {
+                        secim.addAll(_raporToplantilari.map((t) => t.id));
+                      }
+                    }),
                   ),
-                ),
+                  for (final t in _raporToplantilari)
+                    CheckboxListTile(
+                      key: ValueKey('gorus-toplanti-${t.id}'),
+                      title: Text(t.baslik),
+                      subtitle: Text(
+                        [
+                          t.tarih,
+                          '${t.yanitlar.length} öğretmen yanıtı',
+                        ].where((s) => s.isNotEmpty).join(' • '),
+                      ),
+                      value: secim.contains(t.id),
+                      onChanged: (v) => yenile(() {
+                        if (v == true) {
+                          secim.add(t.id);
+                        } else {
+                          secim.remove(t.id);
+                        }
+                      }),
+                    ),
+                ],
               ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('İptal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, secim),
+              child: const Text('Uygula'),
+            ),
+          ],
+        ),
       ),
-    ],
-  );
+    );
+    _detayAcik = false;
+    if (sonuc != null && mounted) setState(() => _seciliToplantiIdleri = sonuc);
+  }
+
+  String _raporOzeti(List<KayitliGorusToplantisi> toplantilar) => jsonEncode([
+    for (final t in toplantilar)
+      {
+        'id': t.id,
+        'baslik': t.baslik,
+        'tarih': t.tarih,
+        'yil': t.yil,
+        'sinif': t.sinif,
+        'ogrenciler': t.ogrenciler,
+        'yanitlar': t.yanitlar,
+      },
+  ]);
+
+  Future<void> _raporAc() async {
+    final toplantilar = _seciliToplantilar;
+    if (_islem || toplantilar.isEmpty) return;
+    final ids = toplantilar.map((t) => t.id).toSet();
+    final ozet = _raporOzeti(toplantilar);
+    Future<void> kontrol() async {
+      final guncel = (await widget.service.ogretmenGorusRaporToplantilari(
+        widget.baglam,
+        _id,
+        hassasOnay: _hassas,
+      )).where((t) => ids.contains(t.id)).toList();
+      if (_raporOzeti(guncel) != ozet) {
+        throw StateError(
+          'Seçilen toplantılar veya görüşler değişti. Raporu yeniden açın.',
+        );
+      }
+    }
+
+    setState(() => _islem = true);
+    try {
+      await kontrol();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Toplantılar veya erişim değişti. Liste yenilendi; yeniden seçin.',
+            ),
+          ),
+        );
+        await _yukle();
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _islem = false);
+    }
+    if (!mounted) return;
+    final ogrenciler = <Object?, Map<String, dynamic>>{};
+    for (final t in toplantilar) {
+      for (final o in t.ogrenciler) {
+        ogrenciler.putIfAbsent(o['id'], () => o);
+      }
+    }
+    await _ac(
+      OgretmenGorusRaporScreen(
+        rapor: OgretmenGorusRaporu(
+          okul: widget.baglam.okulAdi,
+          sinif: _sinif,
+          yil: widget.atama['EgitimOgretimYili'] as String,
+          toplanti: toplantilar.length == 1
+              ? toplantilar.single.baslik
+              : '${toplantilar.length} toplantı • Öğretmen Görüşleri',
+          ogrenciler: ogrenciler.values.toList(),
+          yanitlar: [
+            for (final t in toplantilar)
+              for (final y in t.yanitlar)
+                {
+                  ...y,
+                  'responseId': '${t.id}:${y['responseId']}',
+                  'toplanti': [
+                    t.baslik,
+                    t.yil,
+                    if (t.tarih.isNotEmpty) t.tarih,
+                  ].join(' • '),
+                },
+          ],
+        ),
+        yetkiKontrol: kontrol,
+      ),
+    );
+  }
+
+  Widget _ogretmenGorusleri() {
+    final toplantilar = _seciliToplantilar;
+    final ids = toplantilar.map((t) => t.id).toSet();
+    final gorusAcik = !_islem;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton.icon(
+          key: const ValueKey('gorus-toplanti-secimi'),
+          onPressed: _islem || _raporToplantilari.isEmpty
+              ? null
+              : _toplantilariSec,
+          icon: const Icon(Icons.arrow_drop_down),
+          label: Text(
+            _raporToplantilari.isEmpty
+                ? 'Toplantı seçin'
+                : toplantilar.length == 1
+                ? toplantilar.single.baslik
+                : '${toplantilar.length} / ${_raporToplantilari.length} toplantı seçili',
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text(
+            _raporToplantilari.isEmpty
+                ? 'Yanıt alımı kapatılan toplantılar burada kalıcı olarak listelenir.'
+                : 'Görüşler ve rapor seçili toplantılara göre gösterilir.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+        AnaMenuYerlesimi(
+          kompakt: true,
+          yatay: true,
+          children: [
+            AnaMenuKart(
+              icon: Icons.person_outline,
+              renk: const Color(0xffcd690d),
+              baslik: 'Öğrenci Bazlı Görüşler',
+              aciklama:
+                  'Bir öğrenci seçerek öğretmenlerin görüşlerini inceleyin.',
+              onTap: gorusAcik
+                  ? () => _gecmis(toplantilariFiltrele: true)
+                  : null,
+            ),
+            AnaMenuKart(
+              icon: Icons.groups_outlined,
+              renk: const Color(0xff1675ed),
+              baslik: 'Sınıf Bazlı Görüşler',
+              aciklama:
+                  '$_sinif için toplantılarda paylaşılan genel görüşleri inceleyin.',
+              onTap: !gorusAcik
+                  ? null
+                  : () => _ac(
+                      OgrenciGorusGecmisiScreen.sinif(
+                        okul: widget.baglam.okulAdi,
+                        sinif: '$_sinif • ${widget.atama['EgitimOgretimYili']}',
+                        hassasOnay: _hassas,
+                        sinifGetir: () async =>
+                            (await widget.service.sinifGorusGecmisi(
+                                  widget.baglam,
+                                  _id,
+                                  hassasOnay: _hassas,
+                                ))
+                                .where((g) => ids.contains(g.toplantiId))
+                                .toList(),
+                      ),
+                    ),
+            ),
+            AnaMenuKart(
+              key: const ValueKey('kayitli-gorus-raporu'),
+              icon: Icons.picture_as_pdf_outlined,
+              renk: Theme.of(context).colorScheme.tertiary,
+              baslik: 'Öğretmen Görüşleri Raporu',
+              aciklama:
+                  'Seçili toplantıların sınıf ve öğrenci görüşlerini raporlayın.',
+              onTap:
+                  gorusAcik &&
+                      ids.isNotEmpty &&
+                      toplantilar.any((t) => t.yanitlar.isNotEmpty)
+                  ? _raporAc
+                  : null,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 
   Widget _toplantiKarti(Map<String, Object?> k) {
     final gizli = k['Hassas'] == 1 && !_hassas;

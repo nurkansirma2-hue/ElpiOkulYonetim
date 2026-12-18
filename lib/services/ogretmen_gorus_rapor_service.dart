@@ -321,6 +321,8 @@ class OgretmenGorusRaporu {
             for (final grup in gruplar.values) ...[
               baslik(metin(grup.first['ogretmen'])),
               for (final y in grup) ...[
+                if (metin(y['toplanti']).isNotEmpty)
+                  baslik(metin(y['toplanti'])),
                 if (metin(y['ders']).isNotEmpty)
                   pw.Text(
                     metin(y['ders']),
@@ -365,7 +367,7 @@ class OgretmenGorusRaporu {
                 if (metin(
                   gorusler(y)['${ogrenciListesi[i]['id']}'],
                 ).isNotEmpty) ...[
-                  if (gecmis && metin(y['toplanti']).isNotEmpty)
+                  if (metin(y['toplanti']).isNotEmpty)
                     baslik(metin(y['toplanti'])),
                   pw.Text(
                     ogretmenDers(y),

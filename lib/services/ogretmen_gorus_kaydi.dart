@@ -11,6 +11,16 @@ typedef OgrenciGorusu = ({
   String gorus,
 });
 
+typedef KayitliGorusToplantisi = ({
+  int id,
+  String baslik,
+  String tarih,
+  String yil,
+  String sinif,
+  List<Map<String, dynamic>> ogrenciler,
+  List<Map<String, dynamic>> yanitlar,
+});
+
 /// Ayrı tablo gerektirmeyen, toplantı/okul/profil/yıl kapsamlı form kaydı.
 extension OgretmenGorusKaydi on BireyselRehberlikService {
   String _gorusAnahtari(
@@ -65,7 +75,13 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
         final grup = keys.sublist(i, min(i + 200, keys.length));
         final rows = await tx.rawQuery(
           '''
-          SELECT Anahtar, json_extract(Deger, '\$.yanitlar') AS Yanitlar
+          SELECT Anahtar, json_extract(Deger, '\$.yanitlar') AS Yanitlar,
+            json_extract(Deger, '\$.yonetim') AS Yonetim,
+            (SELECT json_group_array(json_object(
+              'id',json_extract(o.value,'\$.id'),
+              'no',json_extract(o.value,'\$.no'),
+              'ad',json_extract(o.value,'\$.ad')))
+             FROM json_each(Deger,'\$.istek.ogrenciler') o) AS Ogrenciler
           FROM UygulamaAyarlari WHERE Anahtar IN (${List.filled(grup.length, '?').join(',')})
             AND json_extract(Deger, '\$.istek.kapsam')=Anahtar
             AND (? IS NULL OR EXISTS (SELECT 1 FROM json_each(Deger,'\$.istek.ogrenciler') o
@@ -76,6 +92,8 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
         for (final row in rows) {
           formlar[row['Anahtar'] as String] = {
             'yanitlar': jsonDecode(row['Yanitlar'] as String? ?? '[]'),
+            'yonetim': jsonDecode(row['Yonetim'] as String? ?? '{}'),
+            'ogrenciler': jsonDecode(row['Ogrenciler'] as String? ?? '[]'),
           };
         }
       }
@@ -101,11 +119,89 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
                 (istek['ogrenciler'] as List).any(
                   (o) => o['id'] == ogrenciId,
                 ))) {
-          formlar[key] = {'yanitlar': form['yanitlar']};
+          formlar[key] = {
+            'yanitlar': form['yanitlar'],
+            'yonetim': form['yonetim'] ?? {},
+            'ogrenciler': [
+              for (final o in istek['ogrenciler'] as List)
+                {'id': o['id'], 'no': o['no'], 'ad': o['ad']},
+            ],
+          };
         }
       }
     }
     return formlar;
+  }
+
+  /// Kapanmış toplantılar yeniden açılsa da rapor geçmişinde kalır.
+  /// Yalnız yerel kayıtlar okunur; fotoğraflar rapor listesine taşınmaz.
+  Future<List<KayitliGorusToplantisi>> ogretmenGorusRaporToplantilari(
+    BireyselRehberlikBaglami b,
+    int atama, {
+    bool hassasOnay = false,
+  }) async {
+    final db = await _db();
+    return db.transaction((tx) async {
+      final a = await _atama(tx, b, atama);
+      final toplantilar = await tx.rawQuery(
+        '''
+        SELECT k.Id,k.AtamaId,k.Baslik,k.Tarih,a.EgitimOgretimYili,s.SinifKodu
+        FROM RehberlikKayit k
+        JOIN RehberlikAtama a ON a.RehberlikAtamaId=k.AtamaId
+        JOIN SinifSube s ON s.SinifSubeId=a.SinifSubeId
+          AND s.EgitimOgretimYili=a.EgitimOgretimYili
+        WHERE k.Tur='Toplanti' AND a.OkulId=? AND a.OgretmenProfilId=?
+          AND a.SinifSubeId=? AND a.EgitimOgretimYili=?
+          AND (k.Hassas=0 OR ?=1)
+        ORDER BY k.Tarih DESC,k.Id DESC
+      ''',
+        [
+          b.okulId,
+          b.ogretmenProfilId,
+          a['SinifSubeId'],
+          a['EgitimOgretimYili'],
+          hassasOnay ? 1 : 0,
+        ],
+      );
+      final keys = {
+        for (final k in toplantilar)
+          k['Id']: _gorusAnahtari(
+            b,
+            k['AtamaId'] as int,
+            k['Id'] as int,
+            yil: k['EgitimOgretimYili'] as String,
+          ),
+      };
+      final formlar = await _gecmisFormlari(tx, keys.values.toList(), null);
+      final sonuc = <KayitliGorusToplantisi>[];
+      for (final k in toplantilar) {
+        final form = formlar[keys[k['Id']]];
+        if (form == null) continue;
+        final yonetim = form['yonetim'] as Map;
+        if (yonetim['acik'] != false && yonetim['raporHazir'] != true) continue;
+        sonuc.add((
+          id: k['Id'] as int,
+          baslik: k['Baslik'] as String,
+          tarih: k['Tarih'] as String? ?? '',
+          yil: k['EgitimOgretimYili'] as String,
+          sinif: k['SinifKodu'] as String,
+          ogrenciler: List.unmodifiable(
+            (form['ogrenciler'] as List).map(
+              (o) => Map<String, dynamic>.unmodifiable(
+                Map<String, dynamic>.from(o as Map),
+              ),
+            ),
+          ),
+          yanitlar: List.unmodifiable(
+            (form['yanitlar'] as List? ?? []).map(
+              (y) => Map<String, dynamic>.from(y as Map),
+            ),
+          ),
+        ));
+      }
+      await _kontrol(tx, b);
+      return sonuc;
+    });
   }
 
   Future<List<OgrenciGorusu>> ogrenciGorusGecmisi(
@@ -481,9 +577,13 @@ extension OgretmenGorusKaydi on BireyselRehberlikService {
         }
         final m = Map<String, dynamic>.from(v['yonetim'] as Map? ?? {});
         if (islem != null) {
+          // Önceki sürümde kapatılmış toplantı da yeniden açılınca kaybolmaz.
+          if (m['acik'] == false) m['raporHazir'] = true;
           switch (islem) {
             case 'Kapat':
               m['acik'] = false;
+              m['raporHazir'] = true;
+              m['kapanisTarihi'] = simdi;
               break;
             case 'Aç':
               m['acik'] = true;

@@ -1,5 +1,8 @@
 import 'dart:convert';
 import 'package:elpi_okul_yonetim/screens/ogrenci_gorus_gecmisi_screen.dart';
+import 'package:elpi_okul_yonetim/screens/bireysel_rehberlik_dosyasi_screen.dart';
+import 'package:elpi_okul_yonetim/screens/ogretmen_gorus_rapor_screen.dart';
+import 'package:elpi_okul_yonetim/widgets/ana_sayfa_gorunumu.dart';
 import 'dart:io';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -187,6 +190,274 @@ void main() {
       requestId: 'a' * 32,
       hesap: 'test@okul.com',
       sonuc: sonuc('a' * 32),
+    );
+  }
+
+  Future<void> gorusKaydet(String metin, {bool kapat = true}) async {
+    await kaydet();
+    await s.ogretmenGorusYonet(
+      b,
+      1,
+      toplanti,
+      requestId: 'a' * 32,
+      formId: 'form_1',
+      yanitlar: [
+        {
+          'responseId': 'ayni-yanit',
+          'ogretmen': 'Ali',
+          'ders': 'Matematik',
+          'sinifGorusu': 'Genel $metin',
+          'ogrenciler': {'1': 'Öğrenci $metin'},
+        },
+      ],
+      islem: kapat ? 'Kapat' : null,
+    );
+  }
+
+  test(
+    'kapanan toplantı raporu yeni serviste ve yeniden açılınca kalır',
+    () async {
+      await gorusKaydet('bir', kapat: false);
+      expect(await s.ogretmenGorusRaporToplantilari(b, 1), isEmpty);
+      await s.ogretmenGorusYonet(
+        b,
+        1,
+        toplanti,
+        requestId: 'a' * 32,
+        formId: 'form_1',
+        islem: 'Kapat',
+      );
+      final ilk = (await s.ogretmenGorusRaporToplantilari(b, 1)).single;
+      expect(ilk.yanitlar.single['sinifGorusu'], 'Genel bir');
+      expect(ilk.ogrenciler.single.keys, unorderedEquals(['id', 'no', 'ad']));
+      await s.ogretmenGorusYonet(
+        b,
+        1,
+        toplanti,
+        requestId: 'a' * 32,
+        formId: 'form_1',
+        islem: 'Aç',
+      );
+      final yeni = BireyselRehberlikService(
+        databaseGetir: () async => db,
+        modGetir: () async => mod,
+      );
+      expect(
+        (await yeni.ogretmenGorusRaporToplantilari(b, 1)).single.id,
+        toplanti,
+      );
+      expect(await yeni.ogretmenGorusRaporToplantilari(b, 2), isEmpty);
+      await db.update(
+        'RehberlikKayit',
+        {'Hassas': 1},
+        where: 'Id=?',
+        whereArgs: [toplanti],
+      );
+      expect(await yeni.ogretmenGorusRaporToplantilari(b, 1), isEmpty);
+      expect(
+        await yeni.ogretmenGorusRaporToplantilari(b, 1, hassasOnay: true),
+        hasLength(1),
+      );
+    },
+  );
+
+  test('eski kapalı toplantı rapor işareti olmadan da bulunur', () async {
+    await gorusKaydet('eski');
+    final key = s.ogretmenGorusKapsamAnahtari(b, 1, toplanti);
+    final row = (await db.query(
+      'UygulamaAyarlari',
+      where: 'Anahtar=?',
+      whereArgs: [key],
+    )).single;
+    final veri = jsonDecode(row['Deger'] as String) as Map;
+    (veri['yonetim'] as Map).remove('raporHazir');
+    await db.update(
+      'UygulamaAyarlari',
+      {'Deger': jsonEncode(veri)},
+      where: 'Anahtar=?',
+      whereArgs: [key],
+    );
+    expect(
+      (await s.ogretmenGorusRaporToplantilari(
+        b,
+        1,
+      )).single.yanitlar.single['sinifGorusu'],
+      'Genel eski',
+    );
+    await s.ogretmenGorusYonet(
+      b,
+      1,
+      toplanti,
+      requestId: 'a' * 32,
+      formId: 'form_1',
+      islem: 'Aç',
+    );
+    expect(await s.ogretmenGorusRaporToplantilari(b, 1), hasLength(1));
+  });
+
+  for (final width in [320.0, 420.0]) {
+    testWidgets(
+      'toplantı seçimi sınıf öğrenci ve raporu birlikte filtreler $width',
+      (t) async {
+        late int ilk, ikinci;
+        await t.runAsync(() async {
+          await gorusKaydet('bir');
+          ilk = toplanti;
+          toplanti = await s.kayitKaydet(
+            b,
+            1,
+            tur: 'Toplanti',
+            baslik: 'İkinci toplantı',
+            icerik: {},
+          );
+          await gorusKaydet('iki');
+          ikinci = toplanti;
+        });
+        await t.binding.setSurfaceSize(Size(width, 900));
+        addTearDown(() => t.binding.setSurfaceSize(null));
+        const channel = MethodChannel('net.nfet.printing');
+        t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          (c) async => c.method == 'printingInfo'
+              ? {'canRaster': false, 'canPrint': false}
+              : null,
+        );
+        addTearDown(
+          () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            channel,
+            null,
+          ),
+        );
+        final atama = (await s.atamalariGetir(
+          b,
+        )).firstWhere((a) => a['RehberlikAtamaId'] == 1);
+        await t.pumpWidget(
+          MaterialApp(
+            builder: (c, w) => MediaQuery(
+              data: MediaQuery.of(
+                c,
+              ).copyWith(textScaler: TextScaler.linear(width == 420 ? 1.5 : 1)),
+              child: w!,
+            ),
+            home: BireyselRehberlikDosyasiScreen(
+              service: s,
+              baglam: b,
+              atama: atama,
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        Finder kart(String title) => find.byWidgetPredicate(
+          (w) => w is AnaMenuKart && w.baslik == title,
+        );
+        await t.ensureVisible(kart('Öğretmen Görüşleri'));
+        await t.tap(kart('Öğretmen Görüşleri'));
+        await t.pumpAndSettle();
+        Future<void> kartAc(String title) async {
+          await t.ensureVisible(kart(title));
+          await t.tap(kart(title));
+          await t.pumpAndSettle();
+        }
+
+        await t.tap(find.byKey(const ValueKey('gorus-toplanti-secimi')));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(ValueKey('gorus-toplanti-$ikinci')));
+        await t.tap(find.text('Uygula'));
+        await t.pumpAndSettle();
+        await kartAc('Sınıf Bazlı Görüşler');
+        expect(find.text('Genel bir'), findsOneWidget);
+        expect(find.text('Genel iki'), findsNothing);
+        await t.pageBack();
+        await t.pumpAndSettle();
+        await kartAc('Öğrenci Bazlı Görüşler');
+        await t.tap(find.byType(DropdownButton<int>));
+        await t.pumpAndSettle();
+        await t.tap(find.text('1 • Öğrenci1 Test').last);
+        await t.pumpAndSettle();
+        expect(find.text('Öğrenci bir'), findsOneWidget);
+        expect(find.text('Öğrenci iki'), findsNothing);
+        await t.pageBack();
+        await t.pumpAndSettle();
+        await kartAc('Öğretmen Görüşleri Raporu');
+        final tek = t.widget<OgretmenGorusRaporScreen>(
+          find.byType(OgretmenGorusRaporScreen),
+        );
+        expect(tek.rapor.yanitlar.single['sinifGorusu'], 'Genel bir');
+        expect(
+          tek.rapor.yanitlar.single['toplanti'],
+          contains('Sınıf toplantısı'),
+        );
+        await t.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+        });
+        await t.pageBack();
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const ValueKey('gorus-toplanti-secimi')));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(ValueKey('gorus-toplanti-$ilk')));
+        await t.tap(find.text('İptal'));
+        await t.pumpAndSettle();
+        expect(
+          find.widgetWithText(OutlinedButton, 'Sınıf toplantısı'),
+          findsOneWidget,
+        );
+        await t.tap(find.byKey(const ValueKey('gorus-toplanti-secimi')));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(ValueKey('gorus-toplanti-$ilk')));
+        await t.tap(find.text('Uygula'));
+        await t.pumpAndSettle();
+        expect(
+          t
+              .widget<AnaMenuKart>(
+                find.byKey(const ValueKey('kayitli-gorus-raporu')),
+              )
+              .onTap,
+          isNull,
+        );
+        await t.tap(find.byKey(const ValueKey('gorus-toplanti-secimi')));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Tüm toplantılar'));
+        await t.tap(find.text('Uygula'));
+        await t.pumpAndSettle();
+        await kartAc('Sınıf Bazlı Görüşler');
+        expect(find.text('Genel bir'), findsOneWidget);
+        expect(find.text('Genel iki'), findsOneWidget);
+        await t.pageBack();
+        await t.pumpAndSettle();
+        await kartAc('Öğretmen Görüşleri Raporu');
+        final cok = t.widget<OgretmenGorusRaporScreen>(
+          find.byType(OgretmenGorusRaporScreen),
+        );
+        expect(cok.rapor.yanitlar, hasLength(2));
+        expect(
+          cok.rapor.yanitlar.map((y) => y['responseId']).toSet(),
+          hasLength(2),
+        );
+        expect(cok.rapor.ogrenciler, hasLength(1));
+        await cok.yetkiKontrol();
+        await t.runAsync(
+          () => s.ogretmenGorusYonet(
+            b,
+            1,
+            ilk,
+            requestId: 'a' * 32,
+            formId: 'form_1',
+            yanitlar: [
+              {
+                'responseId': 'yeni',
+                'sinifGorusu': 'Son değişiklik',
+                'ogrenciler': {},
+              },
+            ],
+          ),
+        );
+        await expectLater(cok.yetkiKontrol(), throwsStateError);
+        await t.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+        });
+        await t.pump();
+        expect(t.takeException(), isNull);
+      },
     );
   }
 
