@@ -151,6 +151,38 @@ void main() {
     }
   });
   tearDown(() async => LocalDatabase.instance.close());
+
+  test('Rapor imzası yetkili atama ve okul ayarından, tahmin etmeden okunur', () async {
+    expect(await s.ogretmenGorusRaporImzalari(b, 1),
+        (rehber: 'Öğretmen', mudur: ''));
+    await db.insert('UygulamaAyarlari', {
+      'Anahtar': 'okul_bilgileri:okul:1',
+      'Deger': jsonEncode({'mudurAdi': ' Örnek Müdür '}),
+      'GuncellemeTarihi': 'test',
+    });
+    await db.update('SinifSube', {'RehberOgretmen': 'İçe aktarılan başka isim'},
+        where: 'SinifSubeId = 1');
+    expect(await s.ogretmenGorusRaporImzalari(b, 1),
+        (rehber: 'Öğretmen', mudur: 'Örnek Müdür'));
+    await expectLater(s.ogretmenGorusRaporImzalari(b, 99), throwsStateError);
+    final eskiSinif = await db.insert('SinifSube', {
+      'SinifKodu': '9-1',
+      'EgitimOgretimYili': '2025-2026',
+      'OlusturmaTarihi': 'test',
+    });
+    final eskiAtama = await db.insert('RehberlikAtama', {
+      'OkulId': 'okul',
+      'OgretmenProfilId': 1,
+      'SinifSubeId': eskiSinif,
+      'EgitimOgretimYili': '2025-2026',
+      'BaslangicTarihi': '2025-09-01',
+      'BitisTarihi': '2026-06-30',
+      'OlusturmaTarihi': 'test',
+    });
+    expect(await s.ogretmenGorusRaporImzalari(b, eskiAtama),
+        (rehber: 'Öğretmen', mudur: ''));
+  });
+
   Map<String, dynamic> istek() => {
     'requestId': 'a' * 32,
     'kapsam': s.ogretmenGorusKapsamAnahtari(b, 1, toplanti),

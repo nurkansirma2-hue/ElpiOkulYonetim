@@ -906,8 +906,12 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
 
   Future<void> _raporAc() => _is(() async {
     await _kapsam();
+    final imzalar = await widget.service.ogretmenGorusRaporImzalari(
+      widget.baglam, widget.atamaId,
+    );
     if (!mounted || _gizli || _durum == null) return;
     final rapor = OgretmenGorusRaporu(
+      kurumImzalari: imzalar,
       okul: widget.baglam.okulAdi,
       sinif: '${_durum!['SinifKodu']}',
       yil: widget.baglam.egitimOgretimYili,
@@ -921,6 +925,11 @@ class _GorusState extends State<BilgiToplamaOgretmenGorusScreen>
           rapor: rapor,
           yetkiKontrol: () async {
             await _kapsam();
+            if (await widget.service.ogretmenGorusRaporImzalari(
+              widget.baglam, widget.atamaId,
+            ) != imzalar) {
+              throw StateError('İmza bilgileri değişti. Raporu yeniden açın.');
+            }
           },
         ),
       ),

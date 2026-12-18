@@ -531,8 +531,12 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
     }
 
     setState(() => _islem = true);
+    late final ({String rehber, String mudur}) imzalar;
     try {
       await kontrol();
+      imzalar = await widget.service.ogretmenGorusRaporImzalari(
+        widget.baglam, _id,
+      );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -558,6 +562,7 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
     await _ac(
       OgretmenGorusRaporScreen(
         rapor: OgretmenGorusRaporu(
+          kurumImzalari: imzalar,
           okul: widget.baglam.okulAdi,
           sinif: _sinif,
           yil: widget.atama['EgitimOgretimYili'] as String,
@@ -579,7 +584,14 @@ class _DosyaState extends State<BireyselRehberlikDosyasiScreen>
                 },
           ],
         ),
-        yetkiKontrol: kontrol,
+        yetkiKontrol: () async {
+          await kontrol();
+          if (await widget.service.ogretmenGorusRaporImzalari(
+            widget.baglam, _id,
+          ) != imzalar) {
+            throw StateError('İmza bilgileri değişti. Raporu yeniden açın.');
+          }
+        },
       ),
     );
   }
