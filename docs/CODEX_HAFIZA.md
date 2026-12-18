@@ -72,3 +72,11 @@ Son güncelleme 17 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya de
 - Raporlar başlığı girişle aynı; rapor işlemleri önde ve aktarım ile öğrenci/veli işleri ayrı. Gömülü Öğrenci İşlemleri davranışı korunur. Mesajlaşma Geçmişi açıklaması dar ekranda daha az yer kaplar.
 - Aylık Şeflik ve Öğrenci Görüş Geçmişi ortak sayfa kabına alındı. Aylık form kaydırılabilir, dar ekranda dört çıktı eylemi iki sıra. Veri şeması, gönderim, ihracat ve öğrenci gizlilik akışı değişmedi.
 - 24 hedefli test ve üç görsel örnek senaryosu geçti. Geniş kontrolde beş önceden mevcut rapor/liste testi aynı şekilde başarısız; ortak sayfa iskeleti artık geçiyor. Cihaz ve APK testi yapılmadı. Ayrıntılar: docs/05_Kalite/GORSEL_DUZELTMELER_17_ARALIK.md.
+
+## 17–18 Aralık 2026 — Görüş geçmişi PDF açma (YAZ teslimi)
+
+- Sınıf Bazlı Görüşler ve aynı ekranın Öğrenci Bazlı Görüşler görünümünde PDF düğmesi, filtrelenmiş raporu uygulamanın geçici dizinine yazıp mevcut open_file eklentisiyle varsayılan PDF uygulamasına gönderir. Kaydetme diyaloğu kaldırıldı; görüntüleyici bulunamazsa açıklayıcı hata gösterilir.
+- Görüşlerin güncellik kontrolü, arka plana geçişte gizlilik kilidi ve işlem sırasında tekrar tıklama engeli korunur. Yeni bağımlılık eklenmedi; veritabanı ve gerçek kullanıcı kayıtları değiştirilmedi.
+- Değişen iki Dart dosyasının CLI analizi temiz; dört yeni açma testi ile mevcut rapor ve görsel regresyon testlerinin toplamı 16/16 geçti. Dosyanın tamamının yazılması, PDF MIME türü, eksik görüntüleyici ve değişen veride aktarımı engelleme doğrulandı. git diff --check temiz.
+- Flutter MCP erişimi olmadığı için canlı cihaz, Hot Reload ve widget ağacı kontrolü yapılamadı. APK oluşturulmadı. Cihazda varsayılan PDF uygulamasının açılması henüz kullanıcı tarafından doğrulanmadı.
+- 18 Aralık YAZ kontrolü: PDF ekranı ve dört yeni testin GitHub master ve yerel a965744 kaydında bulunduğu canlı uzak sorgusuyla doğrulandı; ilgili çalışma dosyaları bu kayıtla aynı. Daha önce geçen 16 test ve temiz analizden sonra ilgili Dart dosyalarında yeni değişiklik yok; kontroller gereksiz tekrarlanmadı. Kullanıcının YAZ onayıyla yalnız bu PDF çalışma notu teslim kapsamına alındı; ilgisiz yerel BEP notları ve dosyaları dahil edilmedi.
