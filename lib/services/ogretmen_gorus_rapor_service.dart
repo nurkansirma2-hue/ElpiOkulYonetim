@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+enum GorusImzaYeri { yorumAlti, sonSayfa }
+
 /// Formu ve ham yanıtları değiştirmeyen, toplantı kapsamlı çıktı anlık görüntüsü.
 class OgretmenGorusRaporu {
   OgretmenGorusRaporu({
@@ -115,7 +117,7 @@ class OgretmenGorusRaporu {
     required bool sinifGorusleri,
     required bool ogrenciGorusleri,
     bool ogretmeneGore = true,
-    bool imzaAlani = false,
+    GorusImzaYeri? imzaYeri,
     String? ogrenciId,
     bool ogrencilerAyriSayfada = true,
     bool gecmis = false,
@@ -268,6 +270,34 @@ class OgretmenGorusRaporu {
           : _turkce(ad);
       gruplar.putIfAbsent(key, () => []).add(y);
     }
+    // Sadece raporda gerçekten görüşü görünen öğretmen ve dersleri al.
+    final imzacilar = <({String ad, String dersler})>[];
+    if (imzaYeri == GorusImzaYeri.sonSayfa) {
+      for (final grup in gruplar.values) {
+        final dahil = grup
+            .where(
+              (y) =>
+                  (ogretmenDuzeni &&
+                      sinifGorusleri &&
+                      metin(y['sinifGorusu']).isNotEmpty) ||
+                  ((!ogretmenDuzeni || ogrenciGorusleri) &&
+                      ogrenciListesi.any(
+                        (o) => metin(gorusler(y)['${o['id']}']).isNotEmpty,
+                      )),
+            )
+            .toList();
+        if (dahil.isEmpty) continue;
+        final dersler = <String, String>{};
+        for (final y in dahil) {
+          final ders = metin(y['ders']);
+          if (ders.isNotEmpty) dersler.putIfAbsent(_turkce(ders), () => ders);
+        }
+        imzacilar.add((
+          ad: metin(dahil.first['ogretmen']),
+          dersler: dersler.values.join(', '),
+        ));
+      }
+    }
     belge.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
@@ -322,7 +352,8 @@ class OgretmenGorusRaporu {
                 ],
                 pw.SizedBox(height: 8),
               ],
-              if (imzaAlani) imza(metin(grup.first['ogretmen'])),
+              if (imzaYeri == GorusImzaYeri.yorumAlti)
+                imza(metin(grup.first['ogretmen'])),
             ],
           if (!ogretmenDuzeni)
             for (var i = 0; i < ogrenciListesi.length; i++) ...[
@@ -346,13 +377,66 @@ class OgretmenGorusRaporu {
                   ...paragraflar(
                     metin(gorusler(y)['${ogrenciListesi[i]['id']}']),
                   ),
-                  if (imzaAlani) imza(metin(y['ogretmen'])),
+                  if (imzaYeri == GorusImzaYeri.yorumAlti)
+                    imza(metin(y['ogretmen'])),
                   pw.SizedBox(height: 8),
                 ],
             ],
         ],
       ),
     );
+    if (imzacilar.isNotEmpty) {
+      belge.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(36),
+          maxPages: 500,
+          theme: pw.ThemeData.withFont(base: normal, bold: kalin),
+          header: (_) => pw.Column(
+            children: [
+              raporBaslik(),
+              baslik('Öğretmen İmza Listesi • $sinif • $yil'),
+            ],
+          ),
+          build: (_) => [
+            pw.Table(
+              border: pw.TableBorder.all(color: siyah, width: .5),
+              defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+              columnWidths: const {
+                0: pw.FixedColumnWidth(40),
+                1: pw.FlexColumnWidth(3),
+                2: pw.FlexColumnWidth(3),
+                3: pw.FlexColumnWidth(2),
+              },
+              children: [
+                pw.TableRow(
+                  repeat: true,
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                  children: [
+                    for (final ad in [
+                      'Sıra',
+                      'Öğretmen adı soyadı',
+                      'Ders',
+                      'İmza',
+                    ])
+                      hucre(ad, kalin: true),
+                  ],
+                ),
+                for (final (i, kisi) in imzacilar.indexed)
+                  pw.TableRow(
+                    children: [
+                      hucre('${i + 1}'),
+                      hucre(kisi.ad),
+                      hucre(kisi.dersler),
+                      pw.SizedBox(height: 36),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     return belge.save();
   }
 }

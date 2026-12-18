@@ -331,10 +331,33 @@ void main() {
         await t.tap(imza);
         await bekle();
         expect(t.widget<CheckboxListTile>(imza).value, isTrue);
+        final grup = find.byType(RadioGroup<GorusImzaYeri>);
+        expect(
+          t.widget<RadioGroup<GorusImzaYeri>>(grup).groupValue,
+          GorusImzaYeri.yorumAlti,
+        );
+        final tablo = find.text('Son sayfada imza tablosu');
+        await t.ensureVisible(tablo);
+        await t.tap(tablo);
+        await bekle();
+        expect(
+          t.widget<RadioGroup<GorusImzaYeri>>(grup).groupValue,
+          GorusImzaYeri.sonSayfa,
+        );
         await t.runAsync(() => t.tap(find.text('PDF Kaydet')));
         await bekle();
         expect(picker.kayitAdi, 'Ogretmen_Gorusleri_Ogrenci_1.pdf');
         expect(File(picker.path).existsSync(), isTrue);
+        expect(_sayfaSayisi(File(picker.path).readAsBytesSync()), 2);
+        final yorum = find.text('Yorum altında imza');
+        await t.ensureVisible(yorum);
+        await t.pump();
+        await t.tap(yorum);
+        await bekle();
+        expect(
+          t.widget<RadioGroup<GorusImzaYeri>>(grup).groupValue,
+          GorusImzaYeri.yorumAlti,
+        );
         if (const bool.fromEnvironment('GORUS_GORSEL')) {
           File(
             picker.path,
@@ -409,8 +432,23 @@ void main() {
         secilenler: secim,
         sinifGorusleri: true,
         ogrenciGorusleri: true,
-        imzaAlani: true,
+        imzaYeri: GorusImzaYeri.yorumAlti,
       );
+      final tablolu = await r.pdf(
+        secilenler: secim,
+        sinifGorusleri: true,
+        ogrenciGorusleri: true,
+        imzaYeri: GorusImzaYeri.sonSayfa,
+      );
+      final tekTablo = await r.pdf(
+        secilenler: secim,
+        sinifGorusleri: false,
+        ogrenciGorusleri: true,
+        ogrenciId: '1',
+        imzaYeri: GorusImzaYeri.sonSayfa,
+      );
+      expect(_sayfaSayisi(tekTablo), 2);
+      expect(_sayfaSayisi(tablolu), greaterThan(1));
       final bireysel = await r.pdf(
         secilenler: secim,
         sinifGorusleri: true,
@@ -443,6 +481,10 @@ void main() {
         await File(
           'build/gorus-tasarim/ogretmen-imzali.pdf',
         ).writeAsBytes(imzali);
+        await File(
+          'build/gorus-tasarim/imza-tablosu.pdf',
+        ).writeAsBytes(tablolu);
+        await File('build/gorus-tasarim/tek-tablo.pdf').writeAsBytes(tekTablo);
         await File('build/gorus-tasarim/ogrenci-1.pdf').writeAsBytes(bireysel);
         await File(
           'build/gorus-tasarim/ogrenciler-ayri.pdf',
@@ -450,4 +492,39 @@ void main() {
       }
     },
   );
+
+  test('Kalabalık imza tablosu sonraki sayfaya taşar', () async {
+    final r = OgretmenGorusRaporu(
+      okul: 'Okul',
+      sinif: '9-C',
+      yil: '2026–2027',
+      toplanti: 'Kurul',
+      ogrenciler: [],
+      yanitlar: [
+        for (var i = 0; i < 45; i++)
+          {
+            'ogretmenId': i,
+            'ogretmen': 'Öğretmen $i',
+            'ders': 'Matematik',
+            'sinifGorusu': 'Katılım sağlandı.',
+          },
+      ],
+    );
+    Future<Uint8List> belge(GorusImzaYeri? yer) => r.pdf(
+      secilenler: {for (var i = 0; i < 45; i++) i},
+      sinifGorusleri: true,
+      ogrenciGorusleri: false,
+      imzaYeri: yer,
+    );
+    final normal = await belge(null);
+    final tablo = await belge(GorusImzaYeri.sonSayfa);
+    expect(_sayfaSayisi(tablo), greaterThan(_sayfaSayisi(normal) + 1));
+    if (const bool.fromEnvironment('GORUS_GORSEL')) {
+      await Directory('build/gorus-tasarim').create(recursive: true);
+      await File('build/gorus-tasarim/kalabalik.pdf').writeAsBytes(tablo);
+    }
+  });
 }
+
+int _sayfaSayisi(Uint8List bytes) =>
+    RegExp(r'/Type\s*/Page\b').allMatches(latin1.decode(bytes)).length;

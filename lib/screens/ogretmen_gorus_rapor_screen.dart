@@ -31,6 +31,7 @@ class _RaporState extends State<OgretmenGorusRaporScreen>
       _busy = false,
       _gizli = false;
   bool _ogretmeneGore = true, _imza = false, _ayriSayfa = true;
+  GorusImzaYeri _imzaYeri = GorusImzaYeri.yorumAlti;
   String? _ogrenciId;
   bool get _gecerli =>
       _secilen.isNotEmpty &&
@@ -76,7 +77,9 @@ class _RaporState extends State<OgretmenGorusRaporScreen>
   void _yenile() {
     final secim = Set<int>.of(_secilen);
     final sinif = _sinif, ogrenci = _ogrenci;
-    final ogretmeneGore = _ogretmeneGore, imza = _imza, ayriSayfa = _ayriSayfa;
+    final ogretmeneGore = _ogretmeneGore,
+        imza = _imza ? _imzaYeri : null,
+        ayriSayfa = _ayriSayfa;
     final ogrenciId = _ogrenciId;
     _pdf = () async {
       await widget.yetkiKontrol();
@@ -85,7 +88,7 @@ class _RaporState extends State<OgretmenGorusRaporScreen>
         sinifGorusleri: ogretmeneGore && sinif,
         ogrenciGorusleri: !ogretmeneGore || ogrenci,
         ogretmeneGore: ogretmeneGore,
-        imzaAlani: imza,
+        imzaYeri: imza,
         ogrenciId: ogrenciId,
         ogrencilerAyriSayfada: ayriSayfa,
       );
@@ -341,9 +344,7 @@ class _RaporState extends State<OgretmenGorusRaporScreen>
                       CheckboxListTile(
                         key: const ValueKey('gorus-rapor-imza'),
                         contentPadding: EdgeInsets.zero,
-                        title: const Text(
-                          'Öğretmen yorumlarının altına imza alanı ekle',
-                        ),
+                        title: const Text('Öğretmen imzası ekle'),
                         value: _imza,
                         onChanged: _busy
                             ? null
@@ -352,6 +353,32 @@ class _RaporState extends State<OgretmenGorusRaporScreen>
                                 _yenile();
                               }),
                       ),
+                      if (_imza)
+                        RadioGroup<GorusImzaYeri>(
+                          groupValue: _imzaYeri,
+                          onChanged: (v) {
+                            if (_busy || v == null || v == _imzaYeri) return;
+                            setState(() {
+                              _imzaYeri = v;
+                              _yenile();
+                            });
+                          },
+                          child: Column(
+                            children: [
+                              for (final yer in GorusImzaYeri.values)
+                                RadioListTile<GorusImzaYeri>(
+                                  value: yer,
+                                  enabled: !_busy,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(
+                                    yer == GorusImzaYeri.yorumAlti
+                                        ? 'Yorum altında imza'
+                                        : 'Son sayfada imza tablosu',
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       const Text(
                         'Yalnız yanıtlayan öğretmenler eklenir. Rapor seçimi silme seçiminden bağımsızdır.',
                       ),

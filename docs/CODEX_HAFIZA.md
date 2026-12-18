@@ -80,3 +80,9 @@ Son güncelleme 17 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya de
 - Değişen iki Dart dosyasının CLI analizi temiz; dört yeni açma testi ile mevcut rapor ve görsel regresyon testlerinin toplamı 16/16 geçti. Dosyanın tamamının yazılması, PDF MIME türü, eksik görüntüleyici ve değişen veride aktarımı engelleme doğrulandı. git diff --check temiz.
 - Flutter MCP erişimi olmadığı için canlı cihaz, Hot Reload ve widget ağacı kontrolü yapılamadı. APK oluşturulmadı. Cihazda varsayılan PDF uygulamasının açılması henüz kullanıcı tarafından doğrulanmadı.
 - 18 Aralık YAZ kontrolü: PDF ekranı ve dört yeni testin GitHub master ve yerel a965744 kaydında bulunduğu canlı uzak sorgusuyla doğrulandı; ilgili çalışma dosyaları bu kayıtla aynı. Daha önce geçen 16 test ve temiz analizden sonra ilgili Dart dosyalarında yeni değişiklik yok; kontroller gereksiz tekrarlanmadı. Kullanıcının YAZ onayıyla yalnız bu PDF çalışma notu teslim kapsamına alındı; ilgisiz yerel BEP notları ve dosyaları dahil edilmedi.
+
+## 18 Aralık 2026 — Öğretmen görüşleri raporunda imza konumu
+
+- Cloud'da 69d65c1 tabanında hazırlandı.
+- Öğretmen imzası etkinleştirildiğinde yorum altı ve son sayfa tablosu birbirini dışlar. Tabloda yalnız rapora giren görüşlerin öğretmenleri ve dersleri yer alır. Kalabalık listede sütun başlıkları tekrarlanır.
+- Geçici Flutter 3.50.3 kopyasında 14 rapor ve PDF açma testi geçti. 320 ve 390 piksel genişliklerde seçim ve PDF kaydı, tek öğrenci ve 45 öğretmen örnekleri doğrulandı. Analizde iki material.dart bilgi bildirimi var. Cihaz ve fiziksel yazıcı denenmedi. Projenin bağımlılık dosyaları değişmedi.
