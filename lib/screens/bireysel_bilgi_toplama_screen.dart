@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import '../services/ortak_google_oturum_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/bireysel_bilgi_toplama_service.dart';
@@ -377,7 +376,7 @@ class _FormlarState extends State<BireyselBilgiToplamaScreen> {
                 ? await widget.hesapBagla!()
                 : await OrtakGoogleOturumService.token();
             // Uzak durum doğrulanmadan yerel arşiv işareti yazılmaz.
-            await google.yanitAliminiAyarla(_service, b, id, token!, false);
+            await google.yanitAliminiAyarla(_service, b, id, token, false);
           } else {
             // Henüz Google'da oluşturulmamış taslak için yanıt alımı yok.
             // Mevcut yerel arşiv güvenlik koşulu korunur.
@@ -3204,7 +3203,7 @@ class _DetayState extends State<BireyselBilgiFormDetayScreen>
                   InkWell(
                     onTap: () async {
                       try {
-                        if (!await launchUrl(uri!, mode: LaunchMode.externalApplication)) {
+                        if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
                           throw StateError('Form bağlantısı açılamadı.');
                         }
                       } catch (e) {
