@@ -197,6 +197,8 @@ class _FormAnaIslem extends StatelessWidget {
   );
 }
 
+enum FormListeIslemi { filtre, yenile, sec, tumunuSec, duzenle, secimiKapat }
+
 class BireyselBilgiToplamaScreen extends StatefulWidget {
   const BireyselBilgiToplamaScreen({
     super.key,
@@ -204,16 +206,17 @@ class BireyselBilgiToplamaScreen extends StatefulWidget {
     this.google,
     this.hesapBagla,
     this.sekmeIcinde = false,
+    this.usttenListeIslemleri = false,
   });
-  final bool sekmeIcinde;
+  final bool sekmeIcinde, usttenListeIslemleri;
   final BireyselBilgiToplamaService? service;
   final BilgiToplamaGoogleService? google;
   final Future<String> Function()? hesapBagla;
   @override
-  State<BireyselBilgiToplamaScreen> createState() => _FormlarState();
+  State<BireyselBilgiToplamaScreen> createState() => BireyselBilgiToplamaScreenState();
 }
 
-class _FormlarState extends State<BireyselBilgiToplamaScreen> {
+class BireyselBilgiToplamaScreenState extends State<BireyselBilgiToplamaScreen> {
   late final _service = widget.service ?? BireyselBilgiToplamaService.instance;
   BilgiToplamaOturumu? _b;
   List<Map<String, Object?>> _formlar = [];
@@ -753,15 +756,233 @@ class _FormlarState extends State<BireyselBilgiToplamaScreen> {
     if (id != null && mounted) await _ac(id, hazirla: true);
   }
 
+  bool get _kompaktListe => widget.sekmeIcinde && widget.usttenListeIslemleri;
+
+  static const _durumlar = [
+    'Tümü',
+    'Taslak',
+    'Yanıt bekleniyor',
+    'Tamamlandı',
+    'Arşiv',
+  ];
+
+  List<Map<String, Object?>> get _filtreliFormlar => _formlar
+      .where(
+        (f) =>
+            _durumFiltresi == 'Tümü' ||
+            _yonetim[f['Id']]?['durum'] == _durumFiltresi,
+      )
+      .toList();
+
+  List<PopupMenuEntry<FormListeIslemi>> listeIslemleri() {
+    if (!_kompaktListe || _busy) return const [];
+    if (_secimModu) {
+      final gorunenler = _filtreliFormlar;
+      final tumuSecili =
+          gorunenler.isNotEmpty &&
+          gorunenler.every((f) => _secilenFormlar.contains(f['Id']));
+      return [
+        PopupMenuItem(
+          value: FormListeIslemi.tumunuSec,
+          enabled: gorunenler.isNotEmpty,
+          child: Text(tumuSecili ? 'Tüm seçimleri kaldır' : 'Tümünü seç'),
+        ),
+        PopupMenuItem(
+          value: FormListeIslemi.duzenle,
+          enabled: _secilenFormlar.length == 1,
+          child: const Text('Formu düzenle'),
+        ),
+        const PopupMenuItem(
+          value: FormListeIslemi.secimiKapat,
+          child: Text('Seçimi kapat'),
+        ),
+      ];
+    }
+    return [
+      PopupMenuItem(
+        value: FormListeIslemi.filtre,
+        enabled: _hata == null && _b != null,
+        child: const Text('Durum filtresi'),
+      ),
+      const PopupMenuItem(value: FormListeIslemi.yenile, child: Text('Yenile')),
+      PopupMenuItem(
+        value: FormListeIslemi.sec,
+        enabled: _hata == null && _b != null && _filtreliFormlar.isNotEmpty,
+        child: const Text('Form seç'),
+      ),
+    ];
+  }
+
+  Future<void> listeIsleminiCalistir(FormListeIslemi islem) async {
+    if (!mounted ||
+        !listeIslemleri().whereType<PopupMenuItem<FormListeIslemi>>().any(
+          (madde) => madde.value == islem && madde.enabled,
+        )) {
+      return;
+    }
+    switch (islem) {
+      case FormListeIslemi.filtre:
+        final sonuc = await showModalBottomSheet<String>(
+          context: context,
+          showDragHandle: true,
+          isScrollControlled: true,
+          builder: (sheet) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                const ListTile(title: Text('Durum filtresi')),
+                for (final durum in _durumlar)
+                  ListTile(
+                    title: Text(durum),
+                    selected: durum == _durumFiltresi,
+                    trailing: durum == _durumFiltresi
+                        ? const Icon(Icons.check)
+                        : null,
+                    onTap: () => Navigator.pop(sheet, durum),
+                  ),
+              ],
+            ),
+          ),
+        );
+        if (mounted && sonuc != null) setState(() => _durumFiltresi = sonuc);
+      case FormListeIslemi.yenile:
+        await _yukle();
+      case FormListeIslemi.sec:
+        if (_filtreliFormlar.isNotEmpty) setState(() => _secimModu = true);
+      case FormListeIslemi.tumunuSec:
+        final ids = _filtreliFormlar.map((f) => f['Id'] as int).toSet();
+        setState(() {
+          if (_secilenFormlar.containsAll(ids)) {
+            _secilenFormlar.removeAll(ids);
+          } else {
+            _secilenFormlar.addAll(ids);
+          }
+        });
+      case FormListeIslemi.duzenle:
+        if (_secilenFormlar.length == 1) await _formDuzenle();
+      case FormListeIslemi.secimiKapat:
+        _secimiKapat();
+    }
+  }
+
+  Widget _ozetSeridi({
+    required int toplam,
+    required int bekleyen,
+    required int tamamlanan,
+  }) {
+    final tema = Theme.of(context);
+    final renk = tema.colorScheme;
+    final yazi = tema.textTheme.labelLarge?.copyWith(
+      color: renk.onPrimaryContainer,
+      fontWeight: FontWeight.w700,
+    );
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: OrtakUi.bosluk,
+        vertical: 8,
+      ),
+      decoration: BoxDecoration(
+        color: renk.primaryContainer,
+        borderRadius: BorderRadius.circular(OrtakUi.radius),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 7,
+            runSpacing: 3,
+            children: [
+              Text('$toplam form ·', style: yazi),
+              Text('$bekleyen bekleyen ·', style: yazi),
+              Text('$tamamlanan tamamlanan', style: yazi),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            'Durum: $_durumFiltresi',
+            style: tema.textTheme.bodySmall?.copyWith(
+              color: renk.onPrimaryContainer,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _secimSeridi() {
+    final tema = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: const EdgeInsets.symmetric(horizontal: OrtakUi.bosluk),
+      decoration: BoxDecoration(
+        color: tema.colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(OrtakUi.radius),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              '${_secilenFormlar.length} form seçildi',
+              style: tema.textTheme.labelLarge?.copyWith(
+                color: tema.colorScheme.onPrimaryContainer,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: _busy ? null : _secimiKapat,
+            child: const Text('Seçimi temizle'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _kompaktSecimDugmeleri() {
+    final eylemVar = !_busy && _secilenFormlar.isNotEmpty;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton(
+          onPressed: eylemVar ? _seciliFormlariArsivle : null,
+          child: const Text('Arşive Gönder', textAlign: TextAlign.center),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _busy ? null : _secimiKapat,
+                child: const Text('Vazgeç', textAlign: TextAlign.center),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: eylemVar ? _formlariSil : null,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                ),
+                child: const Text('Sil', textAlign: TextAlign.center),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final normal = _formlar
-        .where(
-          (f) => _durumFiltresi == 'Tümü'
-              ? true
-              : (_yonetim[f['Id']]?['durum'] == _durumFiltresi),
-        )
-        .toList();
+    final normal = _filtreliFormlar;
     final gorusler = _gorusFormlari
         .where(
           (f) => _durumFiltresi == 'Tümü' ? true : f['Durum'] == _durumFiltresi,
@@ -847,7 +1068,7 @@ class _FormlarState extends State<BireyselBilgiToplamaScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 7, 10, 9),
           child: _secimModu
-              ? Row(children: [
+              ? (_kompaktListe ? _kompaktSecimDugmeleri() : Row(children: [
                   Expanded(flex: 3, child: FilledButton.icon(
                     onPressed: _busy || _secilenFormlar.isEmpty
                         ? null : _seciliFormlariArsivle,
@@ -869,7 +1090,7 @@ class _FormlarState extends State<BireyselBilgiToplamaScreen> {
                     onPressed: _busy ? null : _secimiKapat,
                     child: const Text('Vazgeç'),
                   )),
-                ])
+                ]))
               : Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minWidth: 164, maxWidth: 240),
@@ -884,7 +1105,8 @@ class _FormlarState extends State<BireyselBilgiToplamaScreen> {
       ),
       body: Column(
         children: [
-          if (_secimModu) Padding(
+          if (_kompaktListe && _secimModu) _secimSeridi(),
+          if (_secimModu && !_kompaktListe) Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
             child: Container(
               decoration: BoxDecoration(
@@ -905,7 +1127,9 @@ class _FormlarState extends State<BireyselBilgiToplamaScreen> {
               ]),
             ),
           ),
-          if (!_secimModu) Padding(
+          if (_kompaktListe && !_secimModu)
+            _ozetSeridi(toplam: toplam, bekleyen: bekleyen, tamamlanan: tamamlanan),
+          if (!_secimModu && !_kompaktListe) Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
             child: Row(children: [
               _formOzetKutusu(Icons.description_outlined,
@@ -918,19 +1142,13 @@ class _FormlarState extends State<BireyselBilgiToplamaScreen> {
                 'Tamamlanan', tamamlanan, const Color(0xFFDEF5E7)),
             ]),
           ),
-          if (!_secimModu)
+          if (!_secimModu && !_kompaktListe)
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.all(8),
               child: Row(
                 children: [
-                  for (final d in [
-                    'Tümü',
-                    'Taslak',
-                    'Yanıt bekleniyor',
-                    'Tamamlandı',
-                    'Arşiv',
-                  ])
+                  for (final d in _durumlar)
                     Padding(
                       padding: const EdgeInsets.only(right: 6),
                       child: ChoiceChip(
@@ -982,10 +1200,19 @@ class _FormlarState extends State<BireyselBilgiToplamaScreen> {
                     ),
                   )
                 : ListView.builder(
-                    padding: const EdgeInsets.only(bottom: 96),
-                    itemCount:
-                        normal.length + (_secimModu ? 0 : gorusler.length),
+                    padding: EdgeInsets.only(bottom: _kompaktListe ? 12 : 96),
+                    itemCount: normal.length + (_secimModu
+                        ? (_kompaktListe && gorusler.isNotEmpty ? 1 : 0)
+                        : gorusler.length),
                     itemBuilder: (c, i) {
+                      if (i >= normal.length && _secimModu) {
+                        return const Padding(
+                          padding: EdgeInsets.fromLTRB(12, 12, 12, 4),
+                          child: Text(
+                            'Öğretmen görüşü formları bu toplu seçime dahil değildir.',
+                          ),
+                        );
+                      }
                       if (i >= normal.length) {
                         final g = gorusler[i - normal.length];
                         return Card(

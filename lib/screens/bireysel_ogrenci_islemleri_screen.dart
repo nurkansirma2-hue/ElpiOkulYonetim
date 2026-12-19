@@ -26,8 +26,11 @@ class _BireyselOgrenciIslemleriScreenState
   bool _baslikDar = false;
   bool _listeAcik = true;
   final _ogrenciEkrani = GlobalKey<RaporOlusturScreenState>();
+  final _formEkrani = GlobalKey<BireyselBilgiToplamaScreenState>();
 
-  // Form sekmesi ve rapor alt bölümleri kendi eski düzenlerini korur.
+  bool get _kompaktFormlar => _sekme == 1 && widget.formlar == null;
+
+  // Raporun alt bölümleri ve dışarıdan verilen sekmeler kendi düzenini korur.
   bool get _kompaktListe =>
       _sekme == 0 && _listeAcik && widget.ogrenciler == null;
 
@@ -103,8 +106,11 @@ class _BireyselOgrenciIslemleriScreenState
   }
 
   double _sekmeYuksekligi(BuildContext context) {
-    final stil = Theme.of(context).textTheme.labelLarge!
-        .copyWith(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0);
+    final stil = Theme.of(context).textTheme.labelLarge!.copyWith(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0,
+    );
     final p = TextPainter(
       text: TextSpan(text: 'Form İşlemleri', style: stil),
       textDirection: Directionality.of(context),
@@ -130,7 +136,9 @@ class _BireyselOgrenciIslemleriScreenState
               overflow: TextOverflow.ellipsis,
             ),
             baslikOncelikli: true,
-            darBaslikMetni: _kompaktListe ? 'Öğrenci İşlemleri' : null,
+            darBaslikMetni: (_kompaktListe || _kompaktFormlar)
+                ? 'Öğrenci İşlemleri'
+                : null,
           ),
           ustIslemler: [
             if (_kompaktListe)
@@ -145,10 +153,22 @@ class _BireyselOgrenciIslemleriScreenState
                       ?.ogrenciListeIsleminiCalistir(secim);
                 },
               ),
+            if (_kompaktFormlar)
+              PopupMenuButton<FormListeIslemi>(
+                key: const ValueKey('form-liste-islemleri'),
+                tooltip: 'İşlemler',
+                icon: const Icon(Icons.tune),
+                itemBuilder: (_) =>
+                    _formEkrani.currentState?.listeIslemleri() ?? const [],
+                onSelected: (islem) async {
+                  await _formEkrani.currentState?.listeIsleminiCalistir(islem);
+                },
+              ),
           ],
           body: Column(
             children: [
               if (!_kompaktListe &&
+                  !_kompaktFormlar &&
                   MediaQuery.viewInsetsOf(context).bottom == 0)
                 Container(
                   width: double.infinity,
@@ -284,7 +304,11 @@ class _BireyselOgrenciIslemleriScreenState
                               MediaQuery.viewInsetsOf(context).bottom > 0,
                         ),
                     widget.formlar ??
-                        const BireyselBilgiToplamaScreen(sekmeIcinde: true),
+                        BireyselBilgiToplamaScreen(
+                          key: _formEkrani,
+                          sekmeIcinde: true,
+                          usttenListeIslemleri: true,
+                        ),
                   ],
                 ),
               ),

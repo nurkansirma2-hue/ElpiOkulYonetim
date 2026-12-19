@@ -103,3 +103,11 @@ Son güncelleme 17 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya de
 - Ortak rapor ekranı liste için seçenekli düzen kullanır. Bağımsız Raporlar, gömülü rapor tasarım/yazdırma ve Form İşlemleri ekran düzenleri değiştirilmedi. Veri tabanı, servis ve kişisel veri değişikliği yoktur.
 - 16 liste ekranı testi geçti; geniş doğrulama 58 başarılı, temel sürümde de görülen aynı 5 başarısız Ödev Kontrol/PDF testi. 320–900 px ve %100/%160 açık/koyu widget kontrolleri yapıldı. Flutter 3.50.3 test ortamının geçici bağımlılık çözümü yamaya alınmadı.
 - Karşılaştırma taslak ve gerçek Flutter widget çıktılarıyla yapıldı. Windows ve fiziksel telefon testi, APK ve GitHub yazımı yapılmadı. YAZ bekleniyor.
+
+## 19 Aralık — Öğrenci İşlemleri / Form İşlemleri listesi (UYGULA)
+
+- Kaynak GitHub master `de93fbd`. Onay yalnız gömülü Form İşlemleri form listesi ve seçim moduna aittir.
+- Tek başlık, kompakt toplam/bekleyen/tamamlanan özeti ve üst İşlemler uygulanır. Durum filtresi ve yenileme üstte, Yeni Form altta kalır. Seçim kipinde Arşive Gönder, Vazgeç ve Sil görünür; öğretmen görüşü kayıtları toplu kapsama alınmaz.
+- Seçili kayıt ve mevcut onay adımları korunur. Form oluşturma, ayrıntı, bağımsız form listesi görünümü, Raporlar, Google servisleri, gönderim ve veri tabanı değişmedi.
+- 9 hedefli Flutter testi geçti (320–800 px, %100/%160, açık/koyu). Silme ve arşiv onayından vazgeçme kurgusal kayıtlarla kontrol edildi. Geniş regresyonda temel sürümle aynı 25 başarısızlık görüldü. Canlı Google veya fiziksel cihaz testi ve APK yapılmadı.
+- Görseller Flutter testinden, veri kurgusaldır. Ayrı doğrulama kopyasında uygulandı; Windows çalışma kopyasına veya GitHub’a yazılmadı. YAZ bekleniyor.
