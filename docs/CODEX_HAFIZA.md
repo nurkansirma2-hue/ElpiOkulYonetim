@@ -119,3 +119,11 @@ Son güncelleme 17 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya de
 - Paylaş ve Yazdır, güncel ön izlemenin aynı PDF baytlarını kullanır. İstem dışı kapsam, şablon, PDF/içe aktarma servisi, veri tabanı veya Öğrenci İşlemleri’ne gömülü ekran değişikliği yoktur.
 - 10 hedefli Flutter testi geçti (320–960 px, %100/%160, açık/koyu). PDF, paylaşım/yazdırma ve fotoğraf tercihi kurgusal veriyle doğrulandı. Geniş grupta iki başarısız testin ikisi de temel sürümde görüldü.
 - Karşılaştırma gerçek Flutter widget çıktılarından, PDF görüntüleme testte yerel rasterdan. Fiziksel yazıcı/telefon ve APK testi yapılmadı. Windows kopyası veya GitHub güncellenmedi; YAZ bekleniyor.
+
+## 19 Aralık — Ödev Kontrol / Ödevlerim listesi ve filtreler (UYGULA)
+
+- Taban GitHub master `82d7077`. Onay yalnız Ödevlerim listesi ve filtre penceresine ait.
+- Tek başlık, görünür arama, durum sayaçları, yıl ve görüntülenen ödev sayısı, Liste/Kart seçimi ve sabit Yeni Ödev eylemi. Filtreler üst İşlemler menüsünde açılır. Sınıfın ders seçenekleri mevcut öğretmen ve eğitim yılı kapsamından gelir; Vazgeç listeyi ve seçimi değiştirmez. Uygula değişen veri filtresini bir kez yükler, durum sekmesini korur; değişmeyen filtre mevcut seçimi bozmaz.
+- Ödev tanım ve detay ekranı, onaylı Ders İçi Uygulamalar tablosu, performans hesabı, silme/birleştirme onayları, veritabanı şeması, servisler ve veri kapsamı değiştirilmedi.
+- 18 hedefli liste/işlem testi; 320–800 px, açık/koyu, %160 yazı, klavye, filtre iptali ve uygulama. Ayrı sentetik testte Yeni Ödev düğmesi, SQLite kaydı ve aynı kaydın detayına geçiş doğrulandı. Geniş grupta 100 başarılı; kalan 17 başarısız test temel sürümde de vardı. Analizde hata/uyarı yok; mevcut Material içe aktarma bildirimleri var.
+- Gerçek Flutter widget görüntüleri 320 px taslakla karşılaştırıldı. Açık görünümde satır ve eylem yerleşimi taslağı izler; koyu ve büyük yazıda seçimler gerekirse alt satıra geçer. Fiziksel telefon, Hot Reload ve APK yok. Windows kopyasına veya GitHub’a yazılmadı; bu kapsam YAZ bekliyor.

@@ -1,4 +1,5 @@
 import '../widgets/ortak_ui.dart';
+import '../widgets/modul_ust_bar.dart';
 import 'package:flutter/material.dart';
 
 import '../models/odev_kontrol.dart';
@@ -8,7 +9,6 @@ import 'bireysel_ders_programim_screen.dart';
 import 'odev_kontrol_detay_screen.dart';
 import 'odev_tanim_screen.dart';
 import 'performans_not_screen.dart';
-import '../widgets/odev_gorunum.dart';
 import '../widgets/odev_islem_menusu.dart';
 
 class OdevKontrolScreen extends StatefulWidget {
@@ -32,8 +32,7 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
   String? _hata;
   bool _excelIslem = false;
   int _durumFiltresi = 0;
-  bool _filtreleriGoster = false;
-  bool _aramaAcik = false;
+  final _aramaDenetleyicisi = TextEditingController();
   String _arama = "";
   int _siralama = 0;
   bool _kartGorunumu = false;
@@ -72,6 +71,52 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
   void initState() {
     super.initState();
     _yukle();
+  }
+
+  @override
+  void dispose() {
+    _aramaDenetleyicisi.dispose();
+    super.dispose();
+  }
+
+  Future<void> _filtrePenceresiniAc() async {
+    final oturum = _oturum;
+    if (oturum == null || _bekle || _kilitli || _hata != null) return;
+    FocusScope.of(context).unfocus();
+    final secim = await showModalBottomSheet<_OdevListeFiltresi>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => OrtakTema(
+        child: _OdevFiltrePenceresi(
+          oturum: oturum,
+          ilkDersler: _dersler,
+          ilkFiltre: (
+            sinifId: _sinifId,
+            dersId: _dersId,
+            tur: _turFiltresi,
+            pasifler: _pasifler,
+          ),
+        ),
+      ),
+    );
+    if (!mounted || secim == null || _oturum != oturum || _kilitli || _bekle) {
+      return;
+    }
+    final veriDegisti =
+        secim.sinifId != _sinifId ||
+        secim.dersId != _dersId ||
+        secim.pasifler != _pasifler;
+    if (!veriDegisti && secim.tur == _turFiltresi) return;
+    setState(() {
+      _sinifId = secim.sinifId;
+      _dersId = secim.dersId;
+      _turFiltresi = secim.tur;
+      _pasifler = secim.pasifler;
+      _secili.clear();
+    });
+    if (veriDegisti) await _yukle();
   }
 
   Future<void> _yukle({bool yenidenHazirla = false}) async {
@@ -328,27 +373,24 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
       enabled: !_bekle && !_kilitli,
       onSelected: (v) async {
         switch (v) {
-          case 'ara':
-            setState(() {
-              _aramaAcik = !_aramaAcik;
-              if (!_aramaAcik) _arama = '';
-            });
           case 'filtre':
-            setState(() => _filtreleriGoster = !_filtreleriGoster);
+            await _filtrePenceresiniAc();
           case 'sira0':
             setState(() => _siralama = 0);
           case 'sira1':
             setState(() => _siralama = 1);
           case 'sira2':
             setState(() => _siralama = 2);
-          case 'yeni':
-            await _yeni();
           case 'excel':
             await _excelAktar();
           case 'not':
             if (_oturum != null) {
-              await Navigator.push(context, MaterialPageRoute(
-                builder: (_) => PerformansNotScreen(oturum: _oturum!)));
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PerformansNotScreen(oturum: _oturum!),
+                ),
+              );
             }
           case 'yenile':
             await _yukle(yenidenHazirla: true);
@@ -361,32 +403,68 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
         }
       },
       islemler: [
-        OdevMenuIslemi('yeni', 'Yeni Ödev', Icons.add_circle_outline, enabled: hazir),
-        OdevMenuIslemi('ara', 'Ara', Icons.search, enabled: hazir),
-        OdevMenuIslemi('filtre', 'Filtrele', Icons.filter_alt_outlined, enabled: hazir),
-        OdevMenuIslemi('sira', 'Sırala', Icons.swap_vert, enabled: hazir, altIslemler: const [
-          OdevMenuIslemi('sira0', 'Sınıf ve şube', Icons.sort),
-          OdevMenuIslemi('sira1', 'Ödev adı (A–Z)', Icons.sort_by_alpha),
-          OdevMenuIslemi('sira2', 'Son teslim tarihi', Icons.calendar_month_outlined),
-        ]),
-        OdevMenuIslemi('not', 'Not Hesaplama', Icons.calculate_outlined, enabled: hazir, ayrac: true),
-        OdevMenuIslemi('excel', 'Excel’e aktar', Icons.file_download_outlined, enabled: hazir),
+        OdevMenuIslemi(
+          'filtre',
+          'Filtrele',
+          Icons.filter_alt_outlined,
+          enabled: hazir,
+        ),
+        OdevMenuIslemi(
+          'sira',
+          'Sırala',
+          Icons.swap_vert,
+          enabled: hazir,
+          altIslemler: const [
+            OdevMenuIslemi('sira0', 'Sınıf ve şube', Icons.sort),
+            OdevMenuIslemi('sira1', 'Ödev adı (A–Z)', Icons.sort_by_alpha),
+            OdevMenuIslemi(
+              'sira2',
+              'Son teslim tarihi',
+              Icons.calendar_month_outlined,
+            ),
+          ],
+        ),
+        OdevMenuIslemi(
+          'not',
+          'Not Hesaplama',
+          Icons.calculate_outlined,
+          enabled: hazir,
+          ayrac: true,
+        ),
+        OdevMenuIslemi(
+          'excel',
+          'Excel’e aktar',
+          Icons.file_download_outlined,
+          enabled: hazir,
+        ),
         const OdevMenuIslemi('yenile', 'Yenile', Icons.refresh),
         if (_secili.isNotEmpty) ...[
-          const OdevMenuIslemi('temizle', 'Seçimi temizle', Icons.close, ayrac: true),
-          if (_secili.length > 1 && _gorevler.where((g) => _secili.contains(g.odevId))
-              .every((g) => g.baslik.toLowerCase().contains('defter')))
-            OdevMenuIslemi('birlestir', 'Defter ödevlerini birleştir', Icons.merge, enabled: hazir),
-          OdevMenuIslemi('sil', 'Seçili ödevleri sil', Icons.delete_outline, enabled: hazir),
+          const OdevMenuIslemi(
+            'temizle',
+            'Seçimi temizle',
+            Icons.close,
+            ayrac: true,
+          ),
+          if (_secili.length > 1 &&
+              _gorevler
+                  .where((g) => _secili.contains(g.odevId))
+                  .every((g) => g.baslik.toLowerCase().contains('defter')))
+            OdevMenuIslemi(
+              'birlestir',
+              'Defter ödevlerini birleştir',
+              Icons.merge,
+              enabled: hazir,
+            ),
+          OdevMenuIslemi(
+            'sil',
+            'Seçili ödevleri sil',
+            Icons.delete_outline,
+            enabled: hazir,
+          ),
         ],
       ],
     );
   }
-
-  ShapeBorder get _gorevCercevesi => RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(12),
-    side: const BorderSide(color: odevCizgi),
-  );
 
   Widget _gorevSatiri(OdevTanim g) => Builder(
     builder: (context) {
@@ -416,7 +494,8 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
         : girilen == 0
         ? const Color(0xff69798e)
         : const Color(0xffa76a00);
-    final sonuc = '$girilen/$toplam ${g.dersUygulamalari ? 'uygulama sonucu' : 'kontrol'}';
+    final sonuc =
+        '$girilen/$toplam ${g.dersUygulamalari ? 'uygulama sonucu' : 'kontrol'}';
 
     void secimiDegistir() => setState(() {
       if (!_secili.add(g.odevId)) _secili.remove(g.odevId);
@@ -445,11 +524,16 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
                     message: secili ? 'Ödev seçimini kaldır' : 'Ödev seç',
                     child: Container(
                       constraints: const BoxConstraints(maxWidth: 76),
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: renkler.primaryContainer,
                         borderRadius: BorderRadius.circular(7),
-                        border: secili ? Border.all(color: renkler.primary) : null,
+                        border: secili
+                            ? Border.all(color: renkler.primary)
+                            : null,
                       ),
                       child: Text(
                         secili ? '✓ $sinifEtiketi' : sinifEtiketi,
@@ -470,16 +554,19 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        OrtakBaslik(
                           g.baslik,
                           maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: metin.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                          style: metin.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         OrtakBaslik(
                           _dersAdlari[g.dersId] ?? 'Ders adı bulunamadı',
                           maxLines: 2,
-                          style: metin.bodySmall?.copyWith(color: renkler.onSurfaceVariant),
+                          style: metin.bodySmall?.copyWith(
+                            color: renkler.onSurfaceVariant,
+                          ),
                         ),
                         if (!_kartGorunumu)
                           Text(sonuc, style: metin.bodySmall)
@@ -505,7 +592,10 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
                                     ? 'Tarih yok'
                                     : odevTarihYaz(g.teslimTarihi!),
                               ),
-                              _bilgi(Icons.attach_file, '${_ekSayilari[g.odevId] ?? 0} dosya'),
+                              _bilgi(
+                                Icons.attach_file,
+                                '${_ekSayilari[g.odevId] ?? 0} dosya',
+                              ),
                             ],
                           ),
                           const SizedBox(height: 6),
@@ -519,7 +609,10 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
                           ),
                           const SizedBox(height: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
                               color: durumRenk.withValues(alpha: .10),
                               borderRadius: BorderRadius.circular(5),
@@ -528,7 +621,8 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
                               durum,
                               style: metin.labelSmall?.copyWith(
                                 color: renkler.brightness == Brightness.dark
-                                    ? renkler.onSurface : durumRenk,
+                                    ? renkler.onSurface
+                                    : durumRenk,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -541,7 +635,11 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
                 ),
                 Padding(
                   padding: const EdgeInsets.only(top: 9),
-                  child: Icon(Icons.chevron_right, size: 20, color: renkler.primary),
+                  child: Icon(
+                    Icons.chevron_right,
+                    size: 20,
+                    color: renkler.primary,
+                  ),
                 ),
               ],
             ),
@@ -551,33 +649,30 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
     );
   }
 
-  Widget _bilgi(IconData ikon, String metin) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(ikon, size: 13, color: const Color(0xff7389ad)),
-      const SizedBox(width: 4),
-      Text(
-        metin,
-        style: const TextStyle(fontSize: 10, color: Color(0xff65758b)),
-      ),
-    ],
+  Widget _bilgi(IconData ikon, String metin) => Builder(
+    builder: (context) {
+      final tema = Theme.of(context);
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(ikon, size: 13, color: tema.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 4),
+          Flexible(child: Text(metin, style: tema.textTheme.bodySmall)),
+        ],
+      );
+    },
   );
 
   Widget _gorunumSecici(ColorScheme renkler) => SegmentedButton<bool>(
     segments: const [
-      ButtonSegment(
-        value: false,
-        label: Text('Liste'),
-        icon: Icon(Icons.view_list_outlined),
-      ),
-      ButtonSegment(
-        value: true,
-        label: Text('Kart'),
-        icon: Icon(Icons.grid_view_outlined),
-      ),
+      ButtonSegment(value: false, label: Text('Liste', softWrap: false)),
+      ButtonSegment(value: true, label: Text('Kart', softWrap: false)),
     ],
     showSelectedIcon: false,
     style: ButtonStyle(
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 12),
+      ),
       backgroundColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
             ? renkler.primary
@@ -598,104 +693,121 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
   @override
   Widget build(BuildContext context) {
     final oturum = _oturum;
-    final gorunenler = _bekle || _hata != null || oturum == null
-        ? const <OdevTanim>[]
-        : _gorunenler;
-    return OdevTema(
-      child: OrtakSayfa(
-        appBar: OdevBaslik(
-          kompakt: true,
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _secili.isEmpty ? 'Ödevlerim' : '${_secili.length} ödev seçili',
+    final hazir = !_bekle && _hata == null && oturum != null;
+    final baslik = _secili.isEmpty
+        ? 'Ödevlerim'
+        : '${_secili.length} ödev seçili';
+    final gorunenler = hazir ? _gorunenler : const <OdevTanim>[];
+    final kapsam = hazir ? _temelListe : const <OdevTanim>[];
+    final tamamlanan = kapsam.where((g) => g.tamamlandi).length;
+    return OrtakSayfa(
+      appBar: ModulUstBar(
+        baslikOncelikli: true,
+        darBaslikMetni: baslik,
+        title: Text(baslik, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+      ustIslemler: [_islemMenusu()],
+      bottomNavigationBar:
+          hazir &&
+              oturum.siniflar.isNotEmpty &&
+              MediaQuery.viewInsetsOf(context).bottom == 0
+          ? SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _kilitli ? null : _yeni,
+                icon: const Icon(Icons.add),
+                label: const Text('Yeni Ödev'),
               ),
-              if (oturum != null && _secili.isEmpty)
-                Text(
-                  oturum.yil,
-                  style: const TextStyle(fontSize: 11, color: Colors.white),
+            )
+          : null,
+      body: _bekle
+          ? const Center(child: CircularProgressIndicator())
+          : _hata != null
+          ? ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                const Text('Ödev listesi yüklenemedi. Lütfen tekrar deneyin.'),
+                const SizedBox(height: OrtakUi.bosluk),
+                FilledButton(
+                  onPressed: () => _yukle(yenidenHazirla: true),
+                  child: const Text('Tekrar dene'),
                 ),
-            ],
-          ),
-        ),
-        ustIslemler: [_islemMenusu()],
-        body: SafeArea(
-          child: _bekle
-              ? const Center(child: CircularProgressIndicator())
-              : _hata != null
-              ? ListView(
-                  padding: const EdgeInsets.all(20),
+              ],
+            )
+          : oturum == null
+          ? const SizedBox.shrink()
+          : Builder(
+              builder: (context) {
+                final tema = Theme.of(context);
+                final renkler = tema.colorScheme;
+                return ListView(
+                  padding: const EdgeInsets.all(OrtakUi.bosluk),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   children: [
-                    Text(_hata!),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: () => _yukle(yenidenHazirla: true),
-                      child: const Text('Tekrar dene'),
-                    ),
-                  ],
-                )
-              : oturum == null
-              ? const SizedBox.shrink()
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 88),
-                  children: [
-                    if (_aramaAcik) ...[
-                      TextField(
-                        autofocus: true,
-                        decoration: InputDecoration(
-                          hintText: 'Ödev ara...',
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: IconButton(
-                            tooltip: 'Aramayı kapat',
-                            icon: const Icon(Icons.close),
-                            onPressed: () => setState(() {
-                              _aramaAcik = false;
-                              _arama = "";
-                            }),
-                          ),
-                        ),
-                        onChanged: (v) => setState(() => _arama = v),
+                    TextField(
+                      controller: _aramaDenetleyicisi,
+                      enabled: !_kilitli,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: 'Ödev ara…',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: _arama.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Aramayı temizle',
+                                icon: const Icon(Icons.close),
+                                onPressed: () {
+                                  _aramaDenetleyicisi.clear();
+                                  setState(() => _arama = '');
+                                },
+                              ),
                       ),
-                      const SizedBox(height: 10),
-                    ],
-
-                    Row(
+                      onChanged: (v) => setState(() => _arama = v),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 4,
                       children: [
                         for (final (id, ad) in [
-                          (0, 'Tümü'),
-                          (1, 'Bekleyen'),
-                          (2, 'Tamamlanan'),
-                        ]) ...[
-                          if (id > 0) const SizedBox(width: 6),
-                          Expanded(
-                            child: ChoiceChip(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                              ),
-                              label: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  '$ad (${_temelListe.where((g) => id == 0 || g.tamamlandi == (id == 2)).length})',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: _durumFiltresi == id
-                                        ? Colors.white
-                                        : const Color(0xff65758b),
-                                  ),
-                                ),
-                              ),
-                              selectedColor: odevMavi,
-                              selected: _durumFiltresi == id,
-                              onSelected: _kilitli
-                                  ? null
-                                  : (_) => setState(() => _durumFiltresi = id),
+                          (0, 'Tümü (${kapsam.length})'),
+                          (1, 'Bekleyen (${kapsam.length - tamamlanan})'),
+                          (2, 'Tamamlanan ($tamamlanan)'),
+                        ])
+                          ChoiceChip(
+                            label: Text(ad, softWrap: false),
+                            labelStyle: tema.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: _durumFiltresi == id
+                                  ? renkler.onPrimary
+                                  : renkler.onSurface,
                             ),
+                            padding: EdgeInsets.zero,
+                            labelPadding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                            ),
+                            selectedColor: renkler.primary,
+                            selected: _durumFiltresi == id,
+                            onSelected: _kilitli
+                                ? null
+                                : (_) => setState(() => _durumFiltresi = id),
                           ),
-                        ],
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${oturum.yil} · ${gorunenler.length} ödev',
+                          style: tema.textTheme.labelLarge,
+                        ),
+                        _gorunumSecici(renkler),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
                     if (oturum.siniflar.isEmpty)
                       Card(
                         child: Padding(
@@ -725,150 +837,216 @@ class _OdevKontrolScreenState extends State<OdevKontrolScreen> {
                           ),
                         ),
                       ),
-                    if (_filtreleriGoster) ...[
-                      DropdownButtonFormField<int>(
-                        key: ValueKey('sinif-$_sinifId'),
-                        initialValue: _sinifId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Sınıf / şube',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: [
-                          const DropdownMenuItem(
-                            value: 0,
-                            child: Text('Tüm sınıflar'),
-                          ),
-                          ...oturum.siniflar.map(
-                            (s) => DropdownMenuItem(
-                              value: s.sinifSubeId,
-                              child: Text(s.sinif),
+                    if (gorunenler.isEmpty && oturum.siniflar.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 28),
+                        child: Column(
+                          children: [
+                            const Icon(Icons.assignment_outlined),
+                            const SizedBox(height: 8),
+                            Text(
+                              _arama.trim().isNotEmpty
+                                  ? 'Aramana uyan ödev bulunamadı.'
+                                  : _gorevler.isEmpty &&
+                                        _sinifId == 0 &&
+                                        _dersId == 0 &&
+                                        _turFiltresi == null
+                                  ? 'Henüz ödev yok.'
+                                  : 'Bu seçim için görev bulunamadı.',
+                              textAlign: TextAlign.center,
                             ),
-                          ),
-                        ],
-                        onChanged: _kilitli
-                            ? null
-                            : (id) {
-                                if (id == null) return;
-                                _secili.clear();
-                                _sinifId = id;
-                                _dersId = 0;
-                                _yukle();
-                              },
-                      ),
-                      const SizedBox(height: 16),
-                      DropdownButtonFormField<int>(
-                        key: ValueKey('ders-$_sinifId-$_dersId'),
-                        initialValue: _dersId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Ders',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: [
-                          const DropdownMenuItem(
-                            value: 0,
-                            child: Text('Tüm dersler'),
-                          ),
-                          ..._dersler.map(
-                            (d) => DropdownMenuItem(
-                              value: d.dersId,
-                              child: Text(d.dersAdi),
-                            ),
-                          ),
-                        ],
-                        onChanged: _dersler.isEmpty || _kilitli
-                            ? null
-                            : (id) {
-                                if (id == null) return;
-                                _secili.clear();
-                                _dersId = id;
-                                _yukle();
-                              },
-                      ),
-                      const SizedBox(height: 16),
-                      DropdownButtonFormField<String?>(
-                        initialValue: _turFiltresi,
-                        decoration: const InputDecoration(
-                          labelText: 'Ödev türü',
-                          border: OutlineInputBorder(),
-                        ),
-                        isExpanded: true,
-                        items: [
-                          const DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text('Tüm ödev türleri'),
-                          ),
-                          const DropdownMenuItem<String?>(value:'DersUygulamalari', child:Text('Ders Uygulamaları')),
-                          ...OdevGorevTuru.values.map(
-                            (t) => DropdownMenuItem<String?>(
-                              value: t.kayitDegeri,
-                              child: Text(
-                                t.baslik,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                        ],
-                        onChanged: _kilitli
-                            ? null
-                            : (t) => setState(() {
-                                _secili.clear();
-                                _turFiltresi = t;
-                              }),
-                      ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Pasif görevleri göster'),
-                        value: _pasifler,
-                        onChanged: _kilitli
-                            ? null
-                            : (v) {
-                                _secili.clear();
-                                _pasifler = v;
-                                _yukle();
-                              },
-                      ),
-                    ],
-                    Builder(
-                      builder: (context) =>
-                          _gorunumSecici(Theme.of(context).colorScheme),
-                    ),
-                    const SizedBox(height: 10),
-                    if (gorunenler.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 28),
-                        child: Text(
-                          'Bu seçim için görev bulunamadı.',
-                          textAlign: TextAlign.center,
+                          ],
                         ),
                       )
-                    else if (_kartGorunumu)
+                    else
                       for (final gorev in gorunenler)
                         Card(
                           clipBehavior: Clip.antiAlias,
-                          margin: const EdgeInsets.only(bottom: 8),
-                          shape: _gorevCercevesi,
+                          margin: EdgeInsets.only(
+                            bottom: _kartGorunumu ? 8 : 4,
+                          ),
                           child: _gorevSatiri(gorev),
-                        )
-                    else
-                      Card(
-                        clipBehavior: Clip.antiAlias,
-                        margin: EdgeInsets.zero,
-                        shape: _gorevCercevesi,
-                        child: Column(
-                          children: [
-                            for (var i = 0; i < gorunenler.length; i++) ...[
-                              if (i > 0) const Divider(height: 1),
-                              _gorevSatiri(gorunenler[i]),
-                            ],
-                          ],
                         ),
-                      ),
                   ],
-                ),
-        ),
-      ),
+                );
+              },
+            ),
     );
   }
+}
+
+typedef _OdevListeFiltresi = ({
+  int sinifId,
+  int dersId,
+  String? tur,
+  bool pasifler,
+});
+
+class _OdevFiltrePenceresi extends StatefulWidget {
+  const _OdevFiltrePenceresi({
+    required this.oturum,
+    required this.ilkDersler,
+    required this.ilkFiltre,
+  });
+
+  final BireyselListeOturumu oturum;
+  final List<OdevDersSecenegi> ilkDersler;
+  final _OdevListeFiltresi ilkFiltre;
+
+  @override
+  State<_OdevFiltrePenceresi> createState() => _OdevFiltrePenceresiState();
+}
+
+class _OdevFiltrePenceresiState extends State<_OdevFiltrePenceresi> {
+  late int _sinif = widget.ilkFiltre.sinifId;
+  late int _ders = widget.ilkFiltre.dersId;
+  late String _tur = widget.ilkFiltre.tur ?? '';
+  late bool _pasifler = widget.ilkFiltre.pasifler;
+  Future<List<OdevDersSecenegi>>? _dersSorgusu;
+
+  void _sinifSec(int sinif) {
+    setState(() {
+      _sinif = sinif;
+      _ders = 0;
+      _dersSorgusu = sinif == widget.ilkFiltre.sinifId
+          ? null
+          : BireyselOdevKontrolService.dersler(
+              widget.oturum,
+              sinif == 0 ? null : sinif,
+            );
+    });
+  }
+
+  DropdownMenuItem<T> _secenek<T>(T deger, String ad) => DropdownMenuItem(
+    value: deger,
+    child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis),
+  );
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<OdevDersSecenegi>>(
+    future: _dersSorgusu,
+    builder: (context, sonuc) {
+      final bekliyor = sonuc.connectionState == ConnectionState.waiting;
+      final hata = _dersSorgusu != null && !bekliyor && sonuc.hasError;
+      final dersler = _dersSorgusu == null
+          ? widget.ilkDersler
+          : bekliyor || hata
+          ? const <OdevDersSecenegi>[]
+          : sonuc.data!;
+      final yaziOlcegi = MediaQuery.textScalerOf(context).scale(14);
+      final dikeyDugmeler =
+          yaziOlcegi > 18 && MediaQuery.sizeOf(context).width < 430;
+      final vazgec = OutlinedButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Vazgeç'),
+      );
+      final uygula = FilledButton(
+        onPressed: bekliyor || hata
+            ? null
+            : () => Navigator.pop(context, (
+                sinifId: _sinif,
+                dersId: _ders,
+                tur: _tur.isEmpty ? null : _tur,
+                pasifler: _pasifler,
+              )),
+        child: const Text('Filtreyi uygula', textAlign: TextAlign.center),
+      );
+      return SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .85,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Filtreler',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 18),
+                DropdownButtonFormField<int>(
+                  key: ValueKey('sinif-$_sinif'),
+                  initialValue: _sinif,
+                  isExpanded: true,
+                  itemHeight: null,
+                  decoration: const InputDecoration(labelText: 'Sınıf / şube'),
+                  items: [
+                    _secenek(0, 'Tüm sınıflar'),
+                    for (final s in widget.oturum.siniflar)
+                      _secenek(s.sinifSubeId, s.sinif),
+                  ],
+                  onChanged: (id) {
+                    if (id != null && id != _sinif) _sinifSec(id);
+                  },
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<int>(
+                  key: ValueKey('ders-$_sinif-$_ders'),
+                  initialValue: _ders,
+                  isExpanded: true,
+                  itemHeight: null,
+                  decoration: const InputDecoration(labelText: 'Ders'),
+                  items: [
+                    _secenek(0, 'Tüm dersler'),
+                    for (final d in dersler) _secenek(d.dersId, d.dersAdi),
+                  ],
+                  onChanged: bekliyor || hata || dersler.isEmpty
+                      ? null
+                      : (id) {
+                          if (id != null) setState(() => _ders = id);
+                        },
+                ),
+                if (bekliyor) const LinearProgressIndicator(),
+                if (hata)
+                  TextButton(
+                    onPressed: () => _sinifSec(_sinif),
+                    child: const Text('Dersler yüklenemedi. Tekrar dene.'),
+                  ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  initialValue: _tur,
+                  isExpanded: true,
+                  itemHeight: null,
+                  decoration: const InputDecoration(labelText: 'Ödev türü'),
+                  items: [
+                    _secenek('', 'Tüm ödev türleri'),
+                    _secenek('DersUygulamalari', 'Ders Uygulamaları'),
+                    for (final t in OdevGorevTuru.values)
+                      _secenek(t.kayitDegeri, t.baslik),
+                  ],
+                  onChanged: (tur) {
+                    if (tur != null) setState(() => _tur = tur);
+                  },
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Pasif görevleri göster'),
+                  value: _pasifler,
+                  onChanged: (v) => setState(() => _pasifler = v),
+                ),
+                const SizedBox(height: 24),
+                if (dikeyDugmeler) ...[
+                  vazgec,
+                  const SizedBox(height: 8),
+                  uygula,
+                ] else
+                  Row(
+                    children: [
+                      Expanded(child: vazgec),
+                      const SizedBox(width: 8),
+                      Expanded(child: uygula),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }

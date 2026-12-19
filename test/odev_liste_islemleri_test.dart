@@ -264,8 +264,9 @@ void main() {
     await tikla(t, find.text('Filtrele'));
     expect(find.text('Tüm sınıflar'), findsOneWidget);
     expect(find.text('Tüm dersler'), findsOneWidget);
+    await tikla(t, find.text('Vazgeç'));
     expect(find.text('Tümü (2)'), findsOneWidget);
-    expect(find.text('Diğer sınıf ödevi'), findsOneWidget);
+    expect(find.byTooltip('Diğer sınıf ödevi'), findsOneWidget);
     await tikla(t, find.byKey(ValueKey('odev-sec-$a')));
     await tikla(t, find.byTooltip('İşlemler'));
     await tikla(t, find.text('Seçili ödevleri sil'));
@@ -275,7 +276,7 @@ void main() {
     await tikla(t, find.text('Seçili ödevleri sil'));
     await tikla(t, find.text('Sil'));
     expect(await db.query('OdevTanim'), hasLength(1));
-    expect(find.text('Diğer sınıf ödevi'), findsOneWidget);
+    expect(find.byTooltip('Diğer sınıf ödevi'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
   testWidgets('tüm sınıflarda dersler alfabetik, tekil ve seçilebilir', (
@@ -336,12 +337,28 @@ void main() {
     expect(alan.onChanged, isNotNull);
     await tikla(t, find.byKey(const ValueKey('ders-0-0')));
     await tikla(t, find.text('Cebir'));
+    await tikla(t, find.text('Filtreyi uygula'));
     expect(find.text('Cebir ödevi'), findsOneWidget);
-    expect(find.text('Diğer ders ödevi'), findsNothing);
+    expect(find.byTooltip('Diğer ders ödevi'), findsNothing);
+    await tikla(t, find.byTooltip('İşlemler'));
+    await tikla(t, find.text('Filtrele'));
     await tikla(t, find.byKey(const ValueKey('sinif-0')));
-    await tikla(t, find.text('9-C'));
+    await tikla(t, find.text('9-C').last);
     expect(find.text('Tüm dersler'), findsOneWidget);
-    expect(find.text('Diğer ders ödevi'), findsOneWidget);
+    final sinifDersleri = t.widget<DropdownButtonFormField<int>>(
+      find.byKey(const ValueKey('ders-1-0')),
+    );
+    expect(sinifDersleri.onChanged, isNotNull);
+    await tikla(t, find.byKey(const ValueKey('ders-1-0')));
+    expect(
+      find.widgetWithText(DropdownMenuItem<int>, 'Cebir'),
+      findsNothing,
+    );
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await tikla(t, find.text('Filtreyi uygula'));
+    expect(find.byTooltip('Diğer ders ödevi'), findsOneWidget);
+    expect(find.text('Cebir ödevi'), findsNothing);
     expect(t.takeException(), isNull);
   });
   testWidgets('seçili defterler onayla tek ödevde birleşir', (t) async {

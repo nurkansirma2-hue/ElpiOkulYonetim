@@ -87,8 +87,14 @@ void main() {
     ogrenciIdleri: [sinif],
   );
 
-  Future<void> ac(WidgetTester t, double genislik) async {
-    t.view.physicalSize = Size(genislik, 740);
+  Future<void> ac(
+    WidgetTester t,
+    double genislik, {
+    double scale = 1,
+    bool dark = false,
+    double height = 740,
+  }) async {
+    t.view.physicalSize = Size(genislik, height);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
@@ -101,11 +107,21 @@ void main() {
       await icons.load();
     }
     await t.pumpWidget(
-      const RepaintBoundary(
-        key: ValueKey('goruntu'),
+      RepaintBoundary(
+        key: const ValueKey('goruntu'),
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          home: OdevKontrolScreen(),
+          theme: ThemeData(
+            colorSchemeSeed: const Color(0xff12679b),
+            brightness: dark ? Brightness.dark : Brightness.light,
+          ),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: const OdevKontrolScreen(),
         ),
       ),
     );
@@ -143,29 +159,31 @@ void main() {
       t.getTopLeft(find.text('Alfa')).dy,
       lessThan(t.getTopLeft(find.text('Zebra')).dy),
     );
-    await t.tap(find.byTooltip('İşlemler'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Ara'));
-    await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'Zebra');
     await t.pumpAndSettle();
     expect(find.text('Alfa'), findsNothing);
-    await t.tap(find.byTooltip('Aramayı kapat'));
+    await t.tap(find.byTooltip('Aramayı temizle'));
     await t.pumpAndSettle();
     expect(find.text('Alfa'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
     await t.tap(find.text('Tamamlanan (1)'));
     await t.pumpAndSettle();
     expect(find.text('Zebra'), findsNothing);
     expect(find.text('Alfa'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
-  testWidgets('sınıf sırası ve açıklama iki görünümde doğru çalışır', (t) async {
+  testWidgets('sınıf sırası ve açıklama iki görünümde doğru çalışır', (
+    t,
+  ) async {
     await gorev('Üst sınıf ödevi', sinif: 3);
     await gorev('D şubesi ödevi', sinif: 2);
     await gorev('C şubesi ödevi', aciklama: 'Kayıtlı ödev açıklaması');
     await db.update('Ders', {'DersAdi': 'Bilgisayarlı Tasarım Uygulamaları'});
-    await ac(t, 390);
-    expect(find.byTooltip('Bilgisayarlı Tasarım Uygulamaları'),findsNWidgets(3));
+    await ac(t, 390, height: 950);
+    expect(
+      find.byTooltip('Bilgisayarlı Tasarım Uygulamaları'),
+      findsNWidgets(3),
+    );
 
     double konum(String sinif) => t.getTopLeft(find.text(sinif)).dy;
 
@@ -175,7 +193,10 @@ void main() {
 
     await t.tap(find.text('Kart'));
     await t.pumpAndSettle();
-    expect(find.byTooltip('Bilgisayarlı Tasarım Uygulamaları'),findsNWidgets(3));
+    expect(
+      find.byTooltip('Bilgisayarlı Tasarım Uygulamaları'),
+      findsNWidgets(3),
+    );
     expect(konum('9-C'), lessThan(konum('9-D')));
     expect(konum('9-D'), lessThan(konum('10-D')));
     expect(find.text('Kayıtlı ödev açıklaması'), findsOneWidget);
@@ -235,4 +256,112 @@ void main() {
     expect(find.byTooltip('Bildirimler'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
+
+  Future<void> tikla(WidgetTester t, Finder f) async {
+    await t.ensureVisible(f);
+    await t.pumpAndSettle();
+    await t.tap(f);
+    await t.pumpAndSettle();
+  }
+
+  Future<void> filtreyiAc(WidgetTester t) async {
+    await tikla(t, find.byTooltip('İşlemler'));
+    await tikla(t, find.text('Filtrele'));
+  }
+
+  testWidgets('filtre taslağı, vazgeçme ve değişmemiş onay seçimi korur', (
+    t,
+  ) async {
+    final a = await gorev('Kalan ödev');
+    await gorev('Tamamlanan ödev', sinif: 2);
+    await ac(t, 390);
+    await tikla(t, find.byKey(ValueKey('odev-sec-$a')));
+    await filtreyiAc(t);
+    await tikla(t, find.byKey(const ValueKey('sinif-0')));
+    await tikla(t, find.text('9-D').last);
+    await tikla(t, find.text('Pasif görevleri göster'));
+    await tikla(t, find.text('Vazgeç'));
+    expect(find.text('1 ödev seçili'), findsOneWidget);
+    expect(find.text('Kalan ödev'), findsOneWidget);
+    expect(find.text('Tamamlanan ödev'), findsOneWidget);
+    await filtreyiAc(t);
+    expect(find.text('Tüm sınıflar'), findsOneWidget);
+    expect(t.widget<SwitchListTile>(find.byType(SwitchListTile)).value, false);
+    await tikla(t, find.text('Filtreyi uygula'));
+    expect(find.text('1 ödev seçili'), findsOneWidget);
+  });
+
+  testWidgets(
+    'pasif ve tür filtreleri onaydan sonra uygulanır, durum sekmesi korunur',
+    (t) async {
+      final proje = await gorev('Proje görevi', tur: OdevGorevTuru.proje);
+      final pasif = await gorev('Pasif proje', tur: OdevGorevTuru.proje);
+      final odev = await gorev('Normal ödev');
+      await db.update(
+        'OdevTanim',
+        {'Aktif': 0},
+        where: 'OdevId = ?',
+        whereArgs: [pasif],
+      );
+      for (final id in [proje, pasif, odev]) {
+        await db.update(
+          'OdevTanim',
+          {'Tamamlandi': 1},
+          where: 'OdevId = ?',
+          whereArgs: [id],
+        );
+      }
+      await ac(t, 390);
+      await tikla(t, find.text('Tamamlanan (2)'));
+      await filtreyiAc(t);
+      await tikla(t, find.byType(DropdownButtonFormField<String>));
+      await tikla(t, find.text(OdevGorevTuru.proje.baslik).last);
+      await tikla(t, find.text('Pasif görevleri göster'));
+      await tikla(t, find.text('Filtreyi uygula'));
+      expect(find.text('Normal ödev'), findsNothing);
+      expect(find.text('Pasif proje'), findsOneWidget);
+      expect(
+        t
+            .widget<ChoiceChip>(
+              find.widgetWithText(ChoiceChip, 'Tamamlanan (2)'),
+            )
+            .selected,
+        true,
+      );
+    },
+  );
+
+  for (final (width, height, scale, dark) in [
+    (320.0, 568.0, 1.6, true),
+    (360.0, 640.0, 1.0, false),
+    (390.0, 740.0, 1.0, true),
+    (800.0, 640.0, 1.3, false),
+  ]) {
+    testWidgets(
+      '$width px / $scale yazı: liste, kart, klavye ve filtre erişimi',
+      (t) async {
+        await gorev(
+          'BilgisayarlıTasarımUygulamaları İçin Uzun Ödev Başlığı',
+          aciklama: 'Deneme açıklaması',
+        );
+        await ac(t, width, height: height, scale: scale, dark: dark);
+        expect(find.text('Yeni Ödev'), findsOneWidget);
+        t.view.viewInsets = const FakeViewPadding(bottom: 220);
+        addTearDown(t.view.resetViewInsets);
+        await t.enterText(find.byType(TextField), 'eşleşme yok');
+        await t.pumpAndSettle();
+        expect(find.text('Yeni Ödev'), findsNothing);
+        expect(t.takeException(), isNull);
+        t.view.resetViewInsets();
+        t.testTextInput.hide();
+        await t.pumpAndSettle();
+        await tikla(t, find.byTooltip('Aramayı temizle'));
+        await tikla(t, find.text('Kart'));
+        await filtreyiAc(t);
+        await tikla(t, find.text('Filtreyi uygula'));
+        expect(find.text('Yeni Ödev'), findsOneWidget);
+        expect(t.takeException(), isNull);
+      },
+    );
+  }
 }

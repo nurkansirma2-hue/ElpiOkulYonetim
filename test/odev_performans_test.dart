@@ -949,20 +949,21 @@ void main() {
     await t.pumpWidget(gorselApp(const OdevKontrolScreen()));
     await t.pumpAndSettle();
     await gorsel(t, '09_odevlerim');
-    await tikla(t, find.byTooltip('Yeni Ödev'));
+    await tikla(t, find.text('Yeni Ödev'));
     await gorsel(t, '10_yeni_odev');
     final f = find.widgetWithText(TextFormField, 'Başlık');
     await t.enterText(f, 'Yeni deneme');
     await tikla(t, find.text('Kaydet'));
-    expect(
-      (await db.query(
-        'OdevTanim',
-        where: 'Baslik=?',
-        whereArgs: ['Yeni deneme'],
-      )),
-      hasLength(1),
+    final kayitlar = await db.query(
+      'OdevTanim',
+      where: 'Baslik=?',
+      whereArgs: ['Yeni deneme'],
     );
-    expect(find.text('Ödev Not Girişi'), findsOneWidget);
+    expect(kayitlar, hasLength(1));
+    final detay = t.widget<OdevKontrolDetayScreen>(
+      find.byType(OdevKontrolDetayScreen),
+    );
+    expect(detay.odevId, kayitlar.single['OdevId']);
     expect(t.takeException(), isNull);
   });
   test(
