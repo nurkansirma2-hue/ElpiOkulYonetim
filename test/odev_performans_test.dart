@@ -951,7 +951,7 @@ void main() {
     await gorsel(t, '09_odevlerim');
     await tikla(t, find.text('Yeni Ödev'));
     await gorsel(t, '10_yeni_odev');
-    final f = find.widgetWithText(TextFormField, 'Başlık');
+    final f = find.widgetWithText(TextFormField, 'Başlık *');
     await t.enterText(f, 'Yeni deneme');
     await tikla(t, find.text('Kaydet'));
     final kayitlar = await db.query(

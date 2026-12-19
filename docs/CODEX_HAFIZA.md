@@ -127,3 +127,11 @@ Son güncelleme 17 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya de
 - Ödev tanım ve detay ekranı, onaylı Ders İçi Uygulamalar tablosu, performans hesabı, silme/birleştirme onayları, veritabanı şeması, servisler ve veri kapsamı değiştirilmedi.
 - 18 hedefli liste/işlem testi; 320–800 px, açık/koyu, %160 yazı, klavye, filtre iptali ve uygulama. Ayrı sentetik testte Yeni Ödev düğmesi, SQLite kaydı ve aynı kaydın detayına geçiş doğrulandı. Geniş grupta 100 başarılı; kalan 17 başarısız test temel sürümde de vardı. Analizde hata/uyarı yok; mevcut Material içe aktarma bildirimleri var.
 - Gerçek Flutter widget görüntüleri 320 px taslakla karşılaştırıldı. Açık görünümde satır ve eylem yerleşimi taslağı izler; koyu ve büyük yazıda seçimler gerekirse alt satıra geçer. Fiziksel telefon, Hot Reload ve APK yok. Windows kopyasına veya GitHub’a yazılmadı; bu kapsam YAZ bekliyor.
+
+## 19 Aralık — Ödev Kontrol / Yeni Ödev formu (UYGULA)
+
+- Taban GitHub master `1a5fd3e`. Onay yalnız yeni ödev oluşturma ekranını ve açık öğrenci seçimi görünümünü kapsar.
+- Sınıf, ders, ödev türü ve başlık tek grupta. Öğrenci listesi ve seçili/toplam sayısı hemen altta. Teslim tarihi ve bildirim görünür; açıklama/ek ile dönem/başlangıç alanları açılır bölümlerde. Kaydet sabit alt alandadır; klavye açıkken içerik alanı için gizlenir. Zorunlu başlık, form kaydırılmışken de doğrulanır.
+- Ödevi Düzenle görünümü, Ders İçi Uygulamalar tablosu, mevcut kayıt ve bildirim onay kuralları, veri kapsamı ve SQLite şeması değişmedi.
+- 7 yeni hedefli Flutter testi geçti: öğrenci seçimi ve sınıf değişimi, boş seçimi engelleme, SQLite kayıt/dosya eki, bildirim ekranına yalnız seçili öğrencilerin aktarılması (mesaj gönderilmedi), teslim tarihi ve 320 px/%160/klavye. Geniş regresyonda 107 başarılı ve temel sürümle aynı 17 başarısızlık. Analizde hata/uyarı yok, Material içe aktarma bilgi bildirimleri var.
+- Aynı kurgusal 23 öğrenciyle 320 px açık ve koyu Flutter çıktıları taslakla karşılaştırıldı. Form ve liste düzeni taslağı izler; uzun ders adları dar alanda kısalır ve tam ada araç ipucuyla erişilir. Fiziksel cihaz, canlı dosya seçici, SMS/WhatsApp ve APK test edilmedi. Windows çalışma kopyasına ve GitHub’a yazılmadı; YAZ bekleniyor.

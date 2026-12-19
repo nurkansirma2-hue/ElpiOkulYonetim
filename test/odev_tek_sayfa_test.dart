@@ -197,12 +197,10 @@ void main() {
   ]) {
     testWidgets('ödev türü başlığı otomatik doldurur ve kaydeder: $tur', (t) async {
       await sayfa(t, OdevTanimScreen(oturum: oturum));
-      final baslik = find.widgetWithText(TextFormField, 'Başlık');
+      final baslik = find.widgetWithText(TextFormField, 'Başlık *');
       expect(t.widget<TextFormField>(baslik).controller!.text, 'Normal ödev');
       await tikla(t, baslik);
       await t.enterText(baslik, 'Önceki başlık');
-      await t.drag(find.byType(ListView).first, const Offset(0, 1000));
-      await t.pumpAndSettle();
       await tikla(t, find.byKey(const ValueKey('odev-gorev-turu')));
       await tikla(t, find.text(ad).last);
       expect(t.widget<TextFormField>(baslik).controller!.text, ad);
@@ -289,7 +287,7 @@ void main() {
     );
     await foto(t, '02-yeni-odev-ogrenciler');
     await t.enterText(
-      find.widgetWithText(TextFormField, 'Başlık'),
+      find.widgetWithText(TextFormField, 'Başlık *'),
       'Deneme ödevi',
     );
     await tikla(t, find.widgetWithText(FilledButton, 'Kaydet'));
