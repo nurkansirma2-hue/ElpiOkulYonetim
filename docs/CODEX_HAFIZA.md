@@ -111,3 +111,11 @@ Son güncelleme 17 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya de
 - Seçili kayıt ve mevcut onay adımları korunur. Form oluşturma, ayrıntı, bağımsız form listesi görünümü, Raporlar, Google servisleri, gönderim ve veri tabanı değişmedi.
 - 9 hedefli Flutter testi geçti (320–800 px, %100/%160, açık/koyu). Silme ve arşiv onayından vazgeçme kurgusal kayıtlarla kontrol edildi. Geniş regresyonda temel sürümle aynı 25 başarısızlık görüldü. Canlı Google veya fiziksel cihaz testi ve APK yapılmadı.
 - Görseller Flutter testinden, veri kurgusaldır. Ayrı doğrulama kopyasında uygulandı; Windows çalışma kopyasına veya GitHub’a yazılmadı. YAZ bekleniyor.
+
+## 19 Aralık — Ana menü / Raporlar (UYGULA)
+
+- Kaynak GitHub master `fd06c4a`. Yalnız ana menüdeki Raporlar ekranının Liste, Tasarım ve Yazdır düzeni onaylandı.
+- Sekme ve sınıf alanı ortak; liste ve tasarım ana eylemleri sabit alt alanda. Tasarım bölümleri sade ortak başlıkla açılır. Yazdır ekranında kapsam ve PDF ayrıdır, fotoğraf tercihi aynı kuralla etkinleşir.
+- Paylaş ve Yazdır, güncel ön izlemenin aynı PDF baytlarını kullanır. İstem dışı kapsam, şablon, PDF/içe aktarma servisi, veri tabanı veya Öğrenci İşlemleri’ne gömülü ekran değişikliği yoktur.
+- 10 hedefli Flutter testi geçti (320–960 px, %100/%160, açık/koyu). PDF, paylaşım/yazdırma ve fotoğraf tercihi kurgusal veriyle doğrulandı. Geniş grupta iki başarısız testin ikisi de temel sürümde görüldü.
+- Karşılaştırma gerçek Flutter widget çıktılarından, PDF görüntüleme testte yerel rasterdan. Fiziksel yazıcı/telefon ve APK testi yapılmadı. Windows kopyası veya GitHub güncellenmedi; YAZ bekleniyor.

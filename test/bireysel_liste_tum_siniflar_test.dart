@@ -8,6 +8,7 @@ import 'package:elpi_okul_yonetim/screens/admin_import_screen.dart';
 import 'package:elpi_okul_yonetim/screens/rapor_olustur_screen.dart';
 import 'package:elpi_okul_yonetim/services/bireysel_liste_service.dart';
 import 'package:elpi_okul_yonetim/services/bireysel_odev_kontrol_service.dart';
+import 'package:elpi_okul_yonetim/widgets/ortak_genisleyen_bolum.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdf/pdf.dart';
@@ -222,7 +223,38 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> tasarimBolumunuAc(WidgetTester tester, String ad) async {
+    final baslik = find.text(ad);
+    if (baslik.evaluate().isEmpty) {
+      final kaydirma = find.descendant(
+        of: find.byType(ListView).first, matching: find.byType(Scrollable),
+      ).first;
+      tester.state<ScrollableState>(kaydirma).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      if (baslik.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(baslik, 180, scrollable: kaydirma);
+      }
+    }
+    await tester.ensureVisible(baslik);
+    await tester.pumpAndSettle();
+    final kabuk = find.ancestor(
+      of: baslik, matching: find.byType(OrtakBolumBasligi),
+    ).first;
+    if (!tester.widget<OrtakBolumBasligi>(kabuk).acik) {
+      await tester.tap(baslik);
+      await tester.pumpAndSettle();
+    }
+  }
+
   Future<void> tasarimdaGorunurYap(WidgetTester tester, Finder hedef) async {
+    if (hedef.evaluate().isEmpty) {
+      final aciklama = hedef.toString();
+      if (aciklama.contains('ortak-bilgi-')) {
+        await tasarimBolumunuAc(tester, 'Bilgiler');
+      } else if (aciklama.contains('ortak-sutun-')) {
+        await tasarimBolumunuAc(tester, 'Sütunlar');
+      }
+    }
     if (hedef.evaluate().isEmpty &&
         (hedef.toString().contains('ortak-bilgi-goster-') ||
          hedef.toString().contains('ortak-bilgi-konum-'))) {
@@ -269,8 +301,17 @@ void main() {
 
   Future<String> onIzlemeMetni(WidgetTester tester) async {
     await tester.runAsync(() async {
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Ön izleme / Yazdır'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Yazdır'));
       await tester.pump();
+      final tumSiniflar = find.ancestor(
+        of: find.textContaining('Tüm sınıflar ('),
+        matching: find.byType(ChoiceChip),
+      );
+      if (tumSiniflar.evaluate().isNotEmpty) {
+        await tester.ensureVisible(tumSiniflar);
+        await tester.tap(tumSiniflar);
+        await tester.pump();
+      }
       await Future<void>.delayed(const Duration(milliseconds: 300));
       for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 300));
@@ -638,6 +679,7 @@ void main() {
     await ekraniAc(tester);
     await tester.tap(find.widgetWithText(ChoiceChip, 'Tasarım'));
     await tester.pumpAndSettle();
+    await tasarimBolumunuAc(tester, 'Başlıklar');
     expect(tester.widget<DropdownButton<String>>(dersSecimi()).value, '');
 
     await sinifSec(tester, '9-A');
@@ -674,6 +716,7 @@ void main() {
     await sinifSec(tester, '9-A');
     await tester.tap(find.widgetWithText(ChoiceChip, 'Tasarım'));
     await tester.pumpAndSettle();
+    await tasarimBolumunuAc(tester, 'Başlıklar');
     expect(tester.widget<DropdownButton<String>>(dersSecimi()).value, 'Matematik');
     expect(tester.widget<TextField>(metinAlani('Okul adı')).controller!.text,
         'Test Okulu');
@@ -699,8 +742,17 @@ void main() {
     await tester.enterText(metinAlani('Okul müdürü'), 'Son Yönetici');
 
     await tester.runAsync(() async {
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Ön izleme / Yazdır'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Yazdır'));
       await tester.pump();
+      final tumSiniflar = find.ancestor(
+        of: find.textContaining('Tüm sınıflar ('),
+        matching: find.byType(ChoiceChip),
+      );
+      if (tumSiniflar.evaluate().isNotEmpty) {
+        await tester.ensureVisible(tumSiniflar);
+        await tester.tap(tumSiniflar);
+        await tester.pump();
+      }
       await Future<void>.delayed(const Duration(milliseconds: 300));
       for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 300));
@@ -740,6 +792,7 @@ void main() {
     await ekraniAc(tester);
     await kayitliTasarimiAc(tester, 'Görünürlük testi');
     await isaretDegistir(tester, 'ortak-bilgi-goster-0');
+    await tasarimBolumunuAc(tester, 'Başlıklar');
     await tasarimdaGorunurYap(tester, metinAlani('Okul adı'));
     expect(tester.widget<TextField>(metinAlani('Okul adı')).controller!.text,
         'Test Okulu');
@@ -950,8 +1003,17 @@ void main() {
     await tester.tap(find.text('Kaydım: Özel liste').last);
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Ön izleme / Yazdır'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Yazdır'));
       await tester.pump();
+      final tumSiniflar = find.ancestor(
+        of: find.textContaining('Tüm sınıflar ('),
+        matching: find.byType(ChoiceChip),
+      );
+      if (tumSiniflar.evaluate().isNotEmpty) {
+        await tester.ensureVisible(tumSiniflar);
+        await tester.tap(tumSiniflar);
+        await tester.pump();
+      }
       await Future<void>.delayed(const Duration(milliseconds: 300));
       for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 300));

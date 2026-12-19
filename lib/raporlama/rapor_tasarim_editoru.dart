@@ -11,6 +11,8 @@ class RaporTasarimEditoru extends StatelessWidget {
     required this.veri,
     required this.onDegistir,
     this.onMetinDegisti,
+    this.bolumlerAcikBaslasin = true,
+    this.sadeBasliklar = false,
   });
 
   final RaporTanimi tanim;
@@ -18,6 +20,7 @@ class RaporTasarimEditoru extends StatelessWidget {
   final RaporVerisi veri;
   final ValueChanged<VoidCallback> onDegistir;
   final VoidCallback? onMetinDegisti;
+  final bool bolumlerAcikBaslasin, sadeBasliklar;
 
   String _etiket(List<RaporAlanTanimi> katalog, String id) {
     for (final alan in katalog) {
@@ -86,9 +89,13 @@ class RaporTasarimEditoru extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (sadeBasliklar) const SizedBox(height: 5),
       OrtakGenisleyenBolum(
+        key: bolumlerAcikBaslasin ? null : const ValueKey('rapor-bilgiler'),
         title: const Text('Bilgiler'),
-        initiallyExpanded: true,
+        sadeBaslik: sadeBasliklar,
+        dense: sadeBasliklar ? true : null,
+        initiallyExpanded: bolumlerAcikBaslasin,
         children: [
           const Text('Tiklenen bilgiler çıktıda görünür. Yerini seçin veya tutamaktan sıralayın.'),
           ConstrainedBox(
@@ -162,7 +169,8 @@ class RaporTasarimEditoru extends StatelessWidget {
               icon: const Icon(Icons.add),
               label: Text('${alan.etiket} ekle'),
             ),
-          OrtakGenisleyenBolum(
+          if (sadeBasliklar) const SizedBox(height: 5),
+      OrtakGenisleyenBolum(
             title: const Text('Bilgi ayrıntıları'),
             children: [
               for (final bilgi in tasarim.bilgiler)
@@ -205,15 +213,22 @@ class RaporTasarimEditoru extends StatelessWidget {
           ),
         ],
       ),
+      if (sadeBasliklar) const SizedBox(height: 5),
       OrtakGenisleyenBolum(
         key: const ValueKey('ortak-yerlesim-paneli'),
         title: const Text('Sürükle bırak yerleşimi'),
+        sadeBaslik: sadeBasliklar,
+        dense: sadeBasliklar ? true : null,
         children: [RaporYerlesimAlani(tanim: tanim, tasarim: tasarim,
             veri: veri, onDegistir: onDegistir)],
       ),
+      if (sadeBasliklar) const SizedBox(height: 5),
       OrtakGenisleyenBolum(
+        key: bolumlerAcikBaslasin ? null : const ValueKey('rapor-sutunlar'),
         title: const Text('Sütunlar'),
-        initiallyExpanded: true,
+        sadeBaslik: sadeBasliklar,
+        dense: sadeBasliklar ? true : null,
+        initiallyExpanded: bolumlerAcikBaslasin,
         children: [
           const Text('Tiklenen sütunlar çıktıda görünür. Tutamaktan sürükleyerek sıralayın.'),
           ConstrainedBox(
@@ -300,6 +315,8 @@ class RaporTasarimEditoru extends StatelessWidget {
       ),
       OrtakGenisleyenBolum(
         title: const Text('Sayfa düzeni'),
+        sadeBaslik: sadeBasliklar,
+        dense: sadeBasliklar ? true : null,
         children: [
           SwitchListTile(title: const Text('Yatay A4'), value: tasarim.yatay,
               onChanged: (v) => onDegistir(() => tasarim.yatay = v)),

@@ -74,6 +74,11 @@ class RaporOlusturScreenState extends State<RaporOlusturScreen> {
       widget.usttenListeIslemleri && widget.sekmeIcinde && _bolum == 0;
   bool get _klavyeAcik => widget.klavyeAcik || MediaQuery.viewInsetsOf(context).bottom > 0;
   Future<Uint8List>? _pdf;
+  bool _ciktiMesgul = false;
+  static const _pdfDosyaAdi = 'sinif_listesi.pdf';
+  PdfPageFormat get _pdfSayfasi =>
+      _tasarim.yatay ? PdfPageFormat.a4.landscape : PdfPageFormat.a4;
+
   Timer? _onIzlemeZamani;
   Timer? _mudurKayitZamani;
   Future<void> _mudurKaydi = Future<void>.value();
@@ -588,6 +593,403 @@ class RaporOlusturScreenState extends State<RaporOlusturScreen> {
       },
     );
   }
+  bool get _raporHazir =>
+      !_bekle && _hata == null && (_oturum?.siniflar.isNotEmpty ?? false);
+
+  Widget _raporSekmeleri() {
+    const adlar = ['Liste', 'Tasarım', 'Yazdır'];
+    final renk = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: renk.surface,
+        border: Border.all(color: renk.outlineVariant),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < adlar.length; i++)
+            Expanded(
+              child: ChoiceChip(
+                showCheckmark: false,
+                selected: _bolum == i,
+                onSelected: (_) => _bolumSec(i),
+                selectedColor: renk.primary,
+                backgroundColor: renk.surface,
+                side: BorderSide.none,
+                shape: const StadiumBorder(),
+                labelPadding: EdgeInsets.zero,
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                label: Center(
+                  child: Text(
+                    adlar[i],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: _bolum == i ? renk.onPrimary : renk.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _raporSinifSecimi() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+    child: DropdownButtonFormField<int>(
+      key: ObjectKey(_oturum),
+      initialValue: _sinif?.sinifSubeId ?? 0,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Sınıf'),
+      items: [
+        const DropdownMenuItem(
+          value: 0,
+          child: Text(
+            'Tüm Sınıflar',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        for (final s in _oturum!.siniflar)
+          DropdownMenuItem(
+            value: s.sinifSubeId,
+            child: Text(s.sinif, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: _sinifSec,
+    ),
+  );
+
+  Widget _bagimsizRaporIcerigi() {
+    if (!_raporHazir) return _icerik();
+    return Column(
+      children: [
+        _raporSekmeleri(),
+        _raporSinifSecimi(),
+        Expanded(
+          child: switch (_bolum) {
+            0 => _liste(),
+            1 => LayoutBuilder(
+              builder: (_, constraints) => constraints.maxWidth >= 900
+                  ? Row(
+                      children: [
+                        SizedBox(width: 420, child: _tasarimAlani()),
+                        Expanded(child: _onIzleme()),
+                      ],
+                    )
+                  : _tasarimAlani(),
+            ),
+            _ => _bagimsizYazdir(),
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget? _raporAltIslemleri() {
+    if (widget.sekmeIcinde || !_raporHazir || _klavyeAcik) return null;
+    if (_bolum == 0) {
+      return SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: _ogrenciler.isEmpty ? null : () => _bolumSec(1),
+          icon: const Icon(Icons.print_outlined),
+          label: const Text('Liste Tasarla / Yazdır'),
+        ),
+      );
+    }
+    if (_bolum != 1) return null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton.icon(
+          onPressed: _kaydet,
+          icon: const Icon(Icons.save_outlined),
+          label: const Text('Şablonu Kaydet'),
+        ),
+        const SizedBox(height: 4),
+        FilledButton.icon(
+          onPressed: () => _bolumSec(2),
+          icon: const Icon(Icons.preview_outlined),
+          label: const Text('Ön İzle / Yazdır'),
+        ),
+      ],
+    );
+  }
+
+  Widget _bagimsizKapsamSecimi() {
+    final aramaAdedi = _ogrenciArama.trim().isEmpty ? 0 : OgrenciRaporUyarlayici.ogrenciKapsami(
+      _ogrenciler,
+      arama: _ogrenciArama,
+    ).length;
+    final fotoSutunu = _ortakTasarim.sutunlar.any(
+      (s) => s.alanId == 'fotograf' && s.goster,
+    );
+    final tema = Theme.of(context);
+
+    Widget secenek(bool arama, String yazi) {
+      final secili = _aramaSonucunuYazdir == arama;
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: ChoiceChip(
+          showCheckmark: false,
+          selected: secili,
+          avatar: Icon(
+            secili ? Icons.radio_button_checked : Icons.radio_button_off,
+            size: 18,
+            color: secili ? tema.colorScheme.primary : null,
+          ),
+          label: Text(yazi),
+          onSelected: arama && _ogrenciArama.trim().isEmpty
+              ? null
+              : (_) => _degistir(() => _aramaSonucunuYazdir = arama),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _aramaMetni,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              labelText: _raporAramaEtiketi(),
+            ),
+            onChanged: _aramaDegisti,
+          ),
+          if (!_klavyeAcik) ...[
+            const SizedBox(height: 8),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Yazdırılacak kapsam',
+                      style: tema.textTheme.titleMedium,
+                    ),
+                    secenek(
+                      false,
+                      _sinif == null
+                          ? 'Tüm sınıflar (${_ogrenciler.length})'
+                          : 'Seçili sınıfın tamamı (${_ogrenciler.length})',
+                    ),
+                    secenek(true, 'Arama sonucu ($aramaAdedi)'),
+                  ],
+                ),
+              ),
+            ),
+            if (fotoSutunu)
+              CheckboxListTile(
+                dense: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('PDF’ye öğrenci fotoğraflarını ekle'),
+                value: _fotografliCikti,
+                onChanged: (deger) =>
+                    _degistir(() => _fotografliCikti = deger == true),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _raporAramaEtiketi() =>
+      MediaQuery.sizeOf(context).width < 390 &&
+          MediaQuery.textScalerOf(context).scale(13) > 18
+      ? 'Ad, soyad, okul no'
+      : 'Ad, soyad veya okul no ara';
+
+  Future<void> _pdfCikti(
+    BuildContext dugmeBaglami,
+    Uint8List bytes,
+    PdfPageFormat format, {
+    required bool paylas,
+  }) async {
+    if (_ciktiMesgul || _bolum != 2) return;
+    final surum = _surum;
+    final kutu = dugmeBaglami.findRenderObject();
+    final konum = kutu is RenderBox && kutu.hasSize
+        ? kutu.localToGlobal(Offset.zero) & kutu.size
+        : null;
+    setState(() => _ciktiMesgul = true);
+    try {
+      final bilgi = await Printing.info();
+      // Kapsam veya şablon beklerken değiştiyse eski PDF'yi dışarı vermeyiz.
+      if (!mounted || _bolum != 2 || _surum != surum) return;
+      if (paylas && bilgi.canShare) {
+        await Printing.sharePdf(
+          bytes: bytes,
+          filename: _pdfDosyaAdi,
+          bounds: konum,
+        );
+      } else if (!paylas && bilgi.canPrint) {
+        await Printing.layoutPdf(
+          onLayout: (_) async => bytes,
+          name: _pdfDosyaAdi,
+          format: format,
+        );
+      } else {
+        _mesaj(
+          paylas
+              ? 'Bu cihazda PDF paylaşımı desteklenmiyor.'
+              : 'Bu cihazda yazdırma desteklenmiyor.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        _mesaj(
+          paylas
+              ? 'PDF paylaşılamadı. Orijinal hata: $e'
+              : 'PDF yazdırılamadı. Orijinal hata: $e',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _ciktiMesgul = false);
+    }
+  }
+
+  Widget _pdfAltIslemleri(Uint8List? bytes, PdfPageFormat format) {
+    final hazir = bytes != null && !_ciktiMesgul;
+    return OrtakIslemCubugu(
+      child: Row(
+        children: [
+          Expanded(
+            child: Builder(
+              builder: (c) => OutlinedButton(
+                onPressed: hazir
+                    ? () => _pdfCikti(c, bytes, format, paylas: true)
+                    : null,
+                child: const Text('Paylaş'),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Builder(
+              builder: (c) => FilledButton(
+                onPressed: hazir
+                    ? () => _pdfCikti(c, bytes, format, paylas: false)
+                    : null,
+                child: const Text('Yazdır'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bagimsizYazdir() {
+    if (_klavyeAcik) {
+      return SingleChildScrollView(child: _bagimsizKapsamSecimi());
+    }
+    final satirlar = _raporSatirlari;
+    final kapsamSecildi = _aramaSonucunuYazdir != null;
+    final gunlukPdf = kapsamSecildi && satirlar.isNotEmpty
+        ? (_pdf ??= _pdfHazirla(satirlar))
+        : null;
+    final format = _pdfSayfasi;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Dar/yatay ekranda üst seçenekler kaydırılır; PDF alanı tamamen kapanmaz.
+        final kapsamYukseklik =
+            constraints.maxHeight * .56;
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: constraints.maxHeight),
+          child: Column(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: kapsamYukseklik),
+                child: SingleChildScrollView(child: _bagimsizKapsamSecimi()),
+              ),
+              Expanded(
+                child: FutureBuilder<Uint8List>(
+                  key: ValueKey(_surum),
+                  future: gunlukPdf,
+                  builder: (context, snapshot) {
+                    final bytes = snapshot.data;
+                    final Widget icerik;
+                    if (!kapsamSecildi) {
+                      icerik = const Text(
+                        'Önizlemek için rapor kapsamını seçin.',
+                      );
+                    } else if (satirlar.isEmpty) {
+                      icerik = const Text(
+                        'Bu kapsamda yazdırılacak öğrenci yok.',
+                      );
+                    } else if (snapshot.hasError) {
+                      icerik = Text(
+                        'PDF hazırlanamadı. Tasarım ayarlarını kontrol edin.\n'
+                        'Orijinal hata: ${snapshot.error}',
+                      );
+                    } else if (bytes == null) {
+                      icerik = const Center(child: CircularProgressIndicator());
+                    } else {
+                      icerik = Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+                            child: Text(
+                              '${satirlar.length} öğrenci · Önizleme ve PDF',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                          ),
+                          Expanded(
+                            child: PdfPreview(
+                              key: ValueKey('rapor-bagimsiz-pdf-$_surum'),
+                              build: (_) async => bytes,
+                              pdfFileName: _pdfDosyaAdi,
+                              initialPageFormat: format,
+                              canChangeOrientation: false,
+                              canChangePageFormat: false,
+                              canDebug: false,
+                              useActions: false,
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+                    return Column(
+                      children: [
+                        Expanded(
+                          child: bytes != null
+                              ? icerik
+                              : Center(
+                                  child: SingleChildScrollView(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                    ),
+                                    child: icerik,
+                                  ),
+                                ),
+                        ),
+                        _pdfAltIslemleri(bytes, format),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return OrtakSayfa(
@@ -599,11 +1001,12 @@ class RaporOlusturScreenState extends State<RaporOlusturScreen> {
               darBaslikMetni: 'Raporlar',
             ),
       ustIslemler: widget.sekmeIcinde ? null : [_araclar(ustte: true)],
+      bottomNavigationBar: _raporAltIslemleri(),
       body: SafeArea(
         top: false,
         child: Column(
           children: [
-            Expanded(child: _icerik()),
+            Expanded(child: widget.sekmeIcinde ? _icerik() : _bagimsizRaporIcerigi()),
           ],
         ),
       ),
@@ -1047,7 +1450,7 @@ class RaporOlusturScreenState extends State<RaporOlusturScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (widget.sekmeIcinde) ...[
             if (!_yeniListeDuzeni) _listeOzeti(gorunenler.length),
-          ] else Text('${gorunenler.length} öğrenci', style: Theme.of(context).textTheme.titleMedium),
+          ],
           const SizedBox(height: 4),
           TextField(controller: _aramaMetni, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13, letterSpacing: 0),
             decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
@@ -1057,15 +1460,17 @@ class RaporOlusturScreenState extends State<RaporOlusturScreen> {
                       MediaQuery.sizeOf(context).width < 390 &&
                       MediaQuery.textScalerOf(context).scale(13) > 18
                   ? 'Ad, soyad, okul no'
+                  : !widget.sekmeIcinde ? _raporAramaEtiketi()
                   : 'Ad, soyad veya okul no ara'),
             onChanged: _aramaDegisti),
           if (_yeniListeDuzeni) ...[
             const SizedBox(height: 8),
             _listeOzeti(gorunenler.length),
           ],
-          if (!widget.sekmeIcinde) const SizedBox(height: 8),
-          if (!widget.sekmeIcinde) FilledButton.icon(onPressed: _ogrenciler.isEmpty ? null : () => _bolumSec(1),
-            icon: const Icon(Icons.print_outlined), label: const Text('Liste Tasarla / Yazdır')),
+          if (!widget.sekmeIcinde) ...[
+            const SizedBox(height: 8),
+            Text('${gorunenler.length} öğrenci', style: Theme.of(context).textTheme.titleMedium),
+          ],
         ]))),
       if (gorunenler.isEmpty) SliverFillRemaining(hasScrollBody: false, child: Center(child: Text(
         _ogrenciler.isNotEmpty ? 'Arama sonucu yok.' : _sinif == null
@@ -1188,7 +1593,11 @@ class RaporOlusturScreenState extends State<RaporOlusturScreen> {
   }
   Widget _tasarimAlani() => ListView(padding: const EdgeInsets.all(12), children: [
     DropdownButtonFormField<String>(key: ValueKey('sablon-$_surum'), isExpanded: true,
-      decoration: const InputDecoration(labelText: 'Hazır veya kayıtlı şablon seç'),
+      decoration: InputDecoration(
+        labelText: widget.sekmeIcinde ? 'Hazır veya kayıtlı şablon seç' : 'Şablon',
+      ),
+      hint: widget.sekmeIcinde ? null : Text(_tasarim.ad,
+        maxLines: 1, overflow: TextOverflow.ellipsis),
       items: [
         for (var i = 0; i < RaporSablonu.hazirSablonlar().length; i++) DropdownMenuItem(value: 'h$i', child: Text(RaporSablonu.hazirSablonlar()[i].ad)),
         for (var i = 0; i < _kayitli.length; i++) DropdownMenuItem(value: 'k$i', child: Text('Kaydım: ${_kayitli[i].ad}')),
@@ -1202,8 +1611,15 @@ class RaporOlusturScreenState extends State<RaporOlusturScreen> {
         }
       }),
     const SizedBox(height: 12),
-    Text('Tasarım: ${_tasarim.ad}', style: const TextStyle(fontWeight: FontWeight.bold)),
-    OrtakGenisleyenBolum(title: const Text('Başlıklar'), initiallyExpanded: true, children: [
+    if (widget.sekmeIcinde)
+      Text('Tasarım: ${_tasarim.ad}', style: const TextStyle(fontWeight: FontWeight.bold)),
+    OrtakGenisleyenBolum(
+      key: widget.sekmeIcinde ? null : const ValueKey('rapor-basliklar'),
+      title: const Text('Başlıklar'),
+      initiallyExpanded: widget.sekmeIcinde,
+      sadeBaslik: !widget.sekmeIcinde,
+      dense: !widget.sekmeIcinde ? true : null,
+      children: [
       TextField(controller: _okul, decoration: const InputDecoration(labelText: 'Okul adı'), maxLength: 160,
         onChanged: (_) => _metinDegisti()),
       TextField(controller: _ogretmen, decoration: const InputDecoration(labelText: 'Öğretmen'), maxLength: 160,
@@ -1238,8 +1654,10 @@ class RaporOlusturScreenState extends State<RaporOlusturScreen> {
       veri: OgrenciRaporUyarlayici.veri(_tasarim, _raporSatirlari, _raporBilgileri),
       onDegistir: _ortakDegistir,
       onMetinDegisti: _metinDegisti,
+      bolumlerAcikBaslasin: widget.sekmeIcinde,
+      sadeBasliklar: !widget.sekmeIcinde,
     ),
-    Wrap(spacing: 8, children: [
+    if (widget.sekmeIcinde) Wrap(spacing: 8, children: [
       OutlinedButton.icon(onPressed: _kaydet, icon: const Icon(Icons.save_outlined), label: const Text('Şablonu Kaydet')),
       FilledButton.icon(onPressed: () => _bolumSec(2),
         icon: const Icon(Icons.preview_outlined), label: const Text('Ön İzle / Yazdır')),

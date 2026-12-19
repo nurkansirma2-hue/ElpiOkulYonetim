@@ -10,10 +10,11 @@ class OrtakBolumBasligi extends StatelessWidget {
     this.leading,
     this.subtitle,
     this.padding,
+    this.sade = false,
   });
   final Widget title;
   final Widget? leading, subtitle;
-  final bool acik;
+  final bool acik, sade;
   final VoidCallback? onToggle;
   final EdgeInsetsGeometry? padding;
   Widget _baslikRengi(Widget w, Color renk) {
@@ -27,16 +28,27 @@ class OrtakBolumBasligi extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
+    final yaziRengi = sade ? c.onSurface : c.onPrimary;
+    final zemin = sade ? c.surface : c.primary;
     return ClipRRect(
       borderRadius: BorderRadius.vertical(top:const Radius.circular(12),bottom:Radius.circular(acik?0:12)),
       child: Material(
-      color: c.primary,
+      color: zemin,
       child: Ink(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [c.primary, c.primary.withValues(alpha: .85)],
-          ),
-        ),
+        decoration: sade
+            ? BoxDecoration(
+                color: zemin,
+                border: Border.all(color: c.outlineVariant),
+                borderRadius: BorderRadius.vertical(
+                  top: const Radius.circular(12),
+                  bottom: Radius.circular(acik ? 0 : 12),
+                ),
+              )
+            : BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [c.primary, c.primary.withValues(alpha: .85)],
+                ),
+              ),
         child: InkWell(
           onTap: onToggle,
           child: Padding(
@@ -44,17 +56,17 @@ class OrtakBolumBasligi extends StatelessWidget {
                 padding ??
                 const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: IconTheme(
-              data: IconThemeData(color: c.onPrimary),
+              data: IconThemeData(color: yaziRengi),
               child: DefaultTextStyle(
                 style: Theme.of(context).textTheme.titleSmall!.copyWith(
-                  color: c.onPrimary,
+                  color: yaziRengi,
                   fontWeight: FontWeight.bold,
                 ),
                 child: Row(
                   children: [
                     if (leading != null) ...[
                       if (leading is Icon) Icon((leading! as Icon).icon,key:leading!.key,
-                        color:c.onPrimary,size:(leading! as Icon).size,semanticLabel:(leading! as Icon).semanticLabel)
+                        color:yaziRengi,size:(leading! as Icon).size,semanticLabel:(leading! as Icon).semanticLabel)
                       else leading!,
                       const SizedBox(width: 8),
                     ],
@@ -63,12 +75,12 @@ class OrtakBolumBasligi extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _baslikRengi(title,c.onPrimary),
+                          _baslikRengi(title,yaziRengi),
                           if (subtitle != null)
                             DefaultTextStyle(
                               style: Theme.of(context).textTheme.bodySmall!
-                                  .copyWith(color: c.onPrimary),
-                              child: _baslikRengi(subtitle!,c.onPrimary),
+                                  .copyWith(color: yaziRengi),
+                              child: _baslikRengi(subtitle!,yaziRengi),
                             ),
                         ],
                       ),
@@ -77,10 +89,10 @@ class OrtakBolumBasligi extends StatelessWidget {
                       tooltip: acik ? 'Daralt' : 'Genişlet',
                       onPressed: onToggle,
                       icon: Icon(
-                        acik
-                            ? Icons.keyboard_double_arrow_up
-                            : Icons.keyboard_double_arrow_down,
-                        color: c.onPrimary,
+                        sade
+                            ? (acik ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down)
+                            : (acik ? Icons.keyboard_double_arrow_up : Icons.keyboard_double_arrow_down),
+                        color: yaziRengi,
                       ),
                     ),
                   ],
@@ -108,12 +120,13 @@ class OrtakGenisleyenBolum extends StatefulWidget {
     this.tilePadding,
     this.childrenPadding,
     this.dense,
+    this.sadeBaslik = false,
     this.minTileHeight,
   });
   final Widget title;
   final Widget? leading, subtitle;
   final List<Widget> children;
-  final bool initiallyExpanded, maintainState;
+  final bool initiallyExpanded, maintainState, sadeBaslik;
   final ValueChanged<bool>? onExpansionChanged;
   final EdgeInsetsGeometry? tilePadding, childrenPadding;
   final bool? dense;
@@ -184,6 +197,7 @@ class _OrtakGenisleyenBolumState extends State<OrtakGenisleyenBolum> {
           leading: widget.leading,
           subtitle: widget.subtitle,
           acik: _acik,
+          sade: widget.sadeBaslik,
           onToggle: () {
             if (_controller.isExpanded) {
               _controller.collapse();
