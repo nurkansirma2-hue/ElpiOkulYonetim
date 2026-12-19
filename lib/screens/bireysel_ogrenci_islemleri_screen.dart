@@ -1,6 +1,8 @@
 import '../widgets/ortak_ui.dart';
 import '../widgets/modul_ust_bar.dart';
+
 import 'package:flutter/material.dart';
+
 import 'rapor_olustur_screen.dart';
 import 'bireysel_bilgi_toplama_screen.dart';
 
@@ -22,6 +24,12 @@ class _BireyselOgrenciIslemleriScreenState
     extends State<BireyselOgrenciIslemleriScreen> {
   int _sekme = 0;
   bool _baslikDar = false;
+  bool _listeAcik = true;
+  final _ogrenciEkrani = GlobalKey<RaporOlusturScreenState>();
+
+  // Form sekmesi ve rapor alt bölümleri kendi eski düzenlerini korur.
+  bool get _kompaktListe =>
+      _sekme == 0 && _listeAcik && widget.ogrenciler == null;
 
   Widget _sekmeDugmesi(
     BuildContext context,
@@ -95,11 +103,8 @@ class _BireyselOgrenciIslemleriScreenState
   }
 
   double _sekmeYuksekligi(BuildContext context) {
-    final stil = Theme.of(context).textTheme.labelLarge!.copyWith(
-      fontSize: 12,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0,
-    );
+    final stil = Theme.of(context).textTheme.labelLarge!
+        .copyWith(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0);
     final p = TextPainter(
       text: TextSpan(text: 'Form İşlemleri', style: stil),
       textDirection: Directionality.of(context),
@@ -119,13 +124,32 @@ class _BireyselOgrenciIslemleriScreenState
         final s = Theme.of(context).colorScheme;
         final metin = Theme.of(context).textTheme;
         return OrtakSayfa(
-          appBar: const ModulUstBar(
-            title: Text('Öğrenci İşlemleri'),
+          appBar: ModulUstBar(
+            title: const Text(
+              'Öğrenci İşlemleri',
+              overflow: TextOverflow.ellipsis,
+            ),
             baslikOncelikli: true,
+            darBaslikMetni: _kompaktListe ? 'Öğrenci İşlemleri' : null,
           ),
+          ustIslemler: [
+            if (_kompaktListe)
+              PopupMenuButton<String>(
+                key: const ValueKey('ogrenci-islemler-menusu'),
+                tooltip: 'İşlemler',
+                icon: const Icon(Icons.tune),
+                itemBuilder: (_) =>
+                    _ogrenciEkrani.currentState?.ogrenciListeIslemleri() ?? [],
+                onSelected: (secim) async {
+                  await _ogrenciEkrani.currentState
+                      ?.ogrenciListeIsleminiCalistir(secim);
+                },
+              ),
+          ],
           body: Column(
             children: [
-              if (MediaQuery.viewInsetsOf(context).bottom == 0)
+              if (!_kompaktListe &&
+                  MediaQuery.viewInsetsOf(context).bottom == 0)
                 Container(
                   width: double.infinity,
                   margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -177,25 +201,34 @@ class _BireyselOgrenciIslemleriScreenState
                               ),
                             ),
                             if (!_baslikDar) const SizedBox(height: 3),
-                            if (!_baslikDar) Text(
-                              'Öğrenci kayıt, bilgi, form ve veli işlemleri.',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: metin.bodySmall?.copyWith(
-                                fontSize: 12,
-                                letterSpacing: 0,
+                            if (!_baslikDar)
+                              Text(
+                                'Öğrenci kayıt, bilgi, form ve veli işlemleri.',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: metin.bodySmall?.copyWith(
+                                  fontSize: 12,
+                                  letterSpacing: 0,
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ),
                       TextButton(
                         key: const ValueKey('ogrenci-baslik-toggle'),
-                        onPressed: () => setState(() => _baslikDar = !_baslikDar),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Text(_baslikDar ? 'Genişlet' : 'Daralt'),
-                          Icon(_baslikDar ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up),
-                        ]),
+                        onPressed: () =>
+                            setState(() => _baslikDar = !_baslikDar),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_baslikDar ? 'Genişlet' : 'Daralt'),
+                            Icon(
+                              _baslikDar
+                                  ? Icons.keyboard_arrow_down
+                                  : Icons.keyboard_arrow_up,
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -242,7 +275,11 @@ class _BireyselOgrenciIslemleriScreenState
                   children: [
                     widget.ogrenciler ??
                         RaporOlusturScreen(
+                          key: _ogrenciEkrani,
                           sekmeIcinde: true,
+                          usttenListeIslemleri: true,
+                          onListeDegisti: (listeAcik) =>
+                              setState(() => _listeAcik = listeAcik),
                           klavyeAcik:
                               MediaQuery.viewInsetsOf(context).bottom > 0,
                         ),

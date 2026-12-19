@@ -95,3 +95,11 @@ Son güncelleme 17 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya de
 - Hedefli 42 test geçti; 4 platform koşullu test atlandı. 320–800 px, normal ve %150 yazı, açık/koyu tema ve gerçek Flutter widget görselleri kullanıldı. Fiziksel cihaz testi ve APK yapılmadı.
 - Ayrı Excel içe aktarma ekranında 320 px/%150 yazıda önceden olan taşma yeniden görüldü. Bu ekran onay kapsamı dışında bırakıldı; ayrıca tasarlanmalı.
 - Değişiklikler doğrulama kopyasında hazırlanmıştır. Windows çalışma kopyasına uygulanmadı, GitHub'a yazılmadı. YAZ bekleniyor.
+
+## 19 Aralık — Öğrenci listesi ve filtreler (UYGULA)
+
+- Kaynak GitHub master `f4ca8c4`. Yalnız Öğrenci İşlemleri → Öğrenciler liste başlığı, filtreleri ve araç konumu onaylandı.
+- Tek başlık, üst İşlemler, geniş sınıf ve şube alanları, arama ve okunur görünüm seçimi. Aktif sayısı mevcut kapsamdan gelir. Liste/Kart/Tablo, sayısal sıra, veli girişi ve rapora geçiş korundu.
+- Ortak rapor ekranı liste için seçenekli düzen kullanır. Bağımsız Raporlar, gömülü rapor tasarım/yazdırma ve Form İşlemleri ekran düzenleri değiştirilmedi. Veri tabanı, servis ve kişisel veri değişikliği yoktur.
+- 16 liste ekranı testi geçti; geniş doğrulama 58 başarılı, temel sürümde de görülen aynı 5 başarısız Ödev Kontrol/PDF testi. 320–900 px ve %100/%160 açık/koyu widget kontrolleri yapıldı. Flutter 3.50.3 test ortamının geçici bağımlılık çözümü yamaya alınmadı.
+- Karşılaştırma taslak ve gerçek Flutter widget çıktılarıyla yapıldı. Windows ve fiziksel telefon testi, APK ve GitHub yazımı yapılmadı. YAZ bekleniyor.

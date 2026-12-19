@@ -39,13 +39,20 @@ class _OgrenciFormBolumBasligi extends StatelessWidget {
 }
 
 class RaporOlusturScreen extends StatefulWidget {
-  const RaporOlusturScreen({super.key, this.sekmeIcinde = false, this.klavyeAcik = false});
-  final bool sekmeIcinde, klavyeAcik;
+  const RaporOlusturScreen({
+    super.key,
+    this.sekmeIcinde = false,
+    this.klavyeAcik = false,
+    this.usttenListeIslemleri = false,
+    this.onListeDegisti,
+  });
+  final bool sekmeIcinde, klavyeAcik, usttenListeIslemleri;
+  final ValueChanged<bool>? onListeDegisti;
   @override
-  State<RaporOlusturScreen> createState() => _BireyselListeEkraniState();
+  State<RaporOlusturScreen> createState() => RaporOlusturScreenState();
 }
 
-class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
+class RaporOlusturScreenState extends State<RaporOlusturScreen> {
   BireyselListeOturumu? _oturum;
   Sinif? _sinif;
   List<Map<String, Object?>> _ogrenciler = [];
@@ -63,6 +70,8 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
   String? _hata;
   int _bolum = 0, _surum = 0, _gorunum = 0;
   bool _artan = true;
+  bool get _yeniListeDuzeni =>
+      widget.usttenListeIslemleri && widget.sekmeIcinde && _bolum == 0;
   bool get _klavyeAcik => widget.klavyeAcik || MediaQuery.viewInsetsOf(context).bottom > 0;
   Future<Uint8List>? _pdf;
   Timer? _onIzlemeZamani;
@@ -407,12 +416,16 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
       OgrenciRaporUyarlayici.geriAktar(_ortakTasarim, _tasarim, dogrula: false);
     }
   }
-  void _bolumSec(int bolum) => _degistir(() {
-    _bolum = bolum;
-    _seciliOgrenciId = null;
-    _silmeSecimModu = false;
-    if (bolum == 1) _sinifSutununuHazirla();
-  });
+  void _bolumSec(int bolum) {
+    final listeAcikti = _bolum == 0;
+    _degistir(() {
+      _bolum = bolum;
+      _seciliOgrenciId = null;
+      _silmeSecimModu = false;
+      if (bolum == 1) _sinifSutununuHazirla();
+    });
+    if (listeAcikti != (bolum == 0)) widget.onListeDegisti?.call(bolum == 0);
+  }
   Future<void> _sinifSec(int? sinifId) async {
     if (sinifId == null || _bekle) return;
     final sinif = sinifId == 0 ? null
@@ -670,54 +683,74 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
     }
   }
 
-  Widget _araclar({bool ustte = false}) {
+  List<PopupMenuEntry<String>> ogrenciListeIslemleri() {
+    if (!_yeniListeDuzeni || _bekle || _oturum == null ||
+        _oturum!.siniflar.isEmpty) {
+      return const [];
+    }
+    return [
+      for (final secenek in _aracSecenekleri(ustte: false))
+        if (secenek is PopupMenuItem<String> && secenek.child is ListTile)
+          PopupMenuItem<String>(
+            value: secenek.value,
+            enabled: secenek.enabled,
+            child: (secenek.child! as ListTile).title,
+          )
+        else
+          secenek,
+    ];
+  }
+
+  Future<void> ogrenciListeIsleminiCalistir(String secim) async {
+    if (_yeniListeDuzeni && mounted && !_bekle) await _aracIslemi(secim);
+  }
+
+  Future<void> _aracIslemi(String secim) async {
+    final ogrenciVar = _oturum != null && _oturum!.siniflar.isNotEmpty;
+    final silinebilir = _bolum == 0 && _ogrenciler.isNotEmpty;
+    switch (secim) {
+      case 'liste':
+        _bolumSec(0);
+        setState(() => _gorunum = 0);
+      case 'kart':
+        _bolumSec(0);
+        setState(() => _gorunum = 1);
+      case 'ekle':
+        await _ogrenciEkle();
+      case 'duzenle':
+      case 'detay':
+        _seciliDetay();
+      case 'sil':
+        _ogrenciSil();
+      case 'yenile':
+        await _hazirla(secimiKoru: true);
+      case 'sirala':
+        setState(() => _artan = !_artan);
+      case 'veli':
+        await _veliAc();
+      case 'aktar':
+        await _aktarimMenusu();
+      case 'yonetim':
+        await _ogrenciVeVeliIslemleri(
+          ogrenciVar: ogrenciVar,
+          silinebilir: silinebilir,
+        );
+      case 'sablon-kaydet':
+        if (_bolum == 1 && !_bekle) await _kaydet();
+      case 'fotograf':
+        await _importAc(fotograf: true);
+      case 'disa':
+        _bolumSec(2);
+      case 'rapor':
+        _bolumSec(1);
+    }
+  }
+
+  List<PopupMenuEntry<String>> _aracSecenekleri({required bool ustte}) {
     final renk = Theme.of(context).colorScheme;
     final ogrenciVar = _oturum != null && _oturum!.siniflar.isNotEmpty;
     final silinebilir = _bolum == 0 && _ogrenciler.isNotEmpty;
-    return PopupMenuButton<String>(
-          key: const ValueKey('ogrenci-islemler-menusu'),
-          tooltip: ustte ? 'İşlemler' : 'Öğrenci işlemleri',
-          icon: ustte ? const Icon(Icons.tune) : null,
-          enabled: !_bekle,
-          onSelected: (secim) async {
-            switch (secim) {
-              case 'liste':
-                _bolumSec(0);
-                setState(() => _gorunum = 0);
-              case 'kart':
-                _bolumSec(0);
-                setState(() => _gorunum = 1);
-              case 'ekle':
-                await _ogrenciEkle();
-              case 'duzenle':
-              case 'detay':
-                _seciliDetay();
-              case 'sil':
-                _ogrenciSil();
-              case 'yenile':
-                await _hazirla(secimiKoru: true);
-              case 'sirala':
-                setState(() => _artan = !_artan);
-              case 'veli':
-                await _veliAc();
-              case 'aktar':
-                await _aktarimMenusu();
-              case 'yonetim':
-                await _ogrenciVeVeliIslemleri(
-                  ogrenciVar: ogrenciVar,
-                  silinebilir: silinebilir,
-                );
-              case 'sablon-kaydet':
-                if (_bolum == 1 && !_bekle) await _kaydet();
-              case 'fotograf':
-                await _importAc(fotograf: true);
-              case 'disa':
-                _bolumSec(2);
-              case 'rapor':
-                _bolumSec(1);
-            }
-          },
-          itemBuilder: (_) => ustte ? [
+    return ustte ? [
             const PopupMenuItem(value: 'rapor', child: Text('Rapor tasarımı')),
             const PopupMenuItem(value: 'disa', child: Text('Dışa Aktar / Yazdır')),
             if (_bolum == 1)
@@ -773,7 +806,18 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
             const PopupMenuItem(value: 'rapor', child: ListTile(
                 dense: true, leading: Icon(Icons.bar_chart_rounded),
                 title: Text('Raporlar / Tasarım'))),
-          ],
+          ];
+  }
+
+  Widget _araclar({bool ustte = false}) {
+    final renk = Theme.of(context).colorScheme;
+    return PopupMenuButton<String>(
+          key: const ValueKey('ogrenci-islemler-menusu'),
+          tooltip: ustte ? 'İşlemler' : 'Öğrenci işlemleri',
+          icon: ustte ? const Icon(Icons.tune) : null,
+          enabled: !_bekle,
+          onSelected: _aracIslemi,
+          itemBuilder: (_) => _aracSecenekleri(ustte: ustte),
           child: ustte ? null : Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
             decoration: BoxDecoration(
@@ -865,6 +909,16 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
         final durum = alan('Durum', InputDecorator(
           decoration: dekor(), child: Text('Aktif', style: stil,
             maxLines: 1, overflow: TextOverflow.ellipsis)));
+        if (_yeniListeDuzeni) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(child: sinif),
+              const SizedBox(width: 8),
+              Expanded(child: sube),
+            ],
+          );
+        }
         return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Expanded(flex: 42, child: sinif),
           const SizedBox(width: 5),
@@ -899,12 +953,22 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
                 borderRadius: BorderRadius.circular(10),
                 onTap: () => setState(() => _gorunum = i),
                 child: Ink(
-                  width: 38, height: 36,
+                  width: _yeniListeDuzeni ? null : 38,
+                  height: _yeniListeDuzeni ? 44 : 36,
+                  padding: _yeniListeDuzeni
+                      ? const EdgeInsets.symmetric(horizontal: 8)
+                      : null,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(10),
                     color: _gorunum == i ? s.primary : Colors.transparent),
-                  child: Icon(ikonlar[i], size: 18,
-                    color: _gorunum == i ? s.onPrimary : s.onSurfaceVariant),
+                  child: _yeniListeDuzeni
+                      ? Center(child: Text(adlar[i], style:
+                          Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: _gorunum == i ? s.onPrimary : s.onSurface,
+                          )))
+                      : Icon(ikonlar[i], size: 18,
+                          color: _gorunum == i ? s.onPrimary : s.onSurfaceVariant),
                 ),
               ),
             ),
@@ -942,13 +1006,26 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
                   ? Row(children: [SizedBox(width: 420, child: _tasarimAlani()),
                       Expanded(child: _onIzleme())]) : _tasarimAlani()) : _onIzleme()),
             ]);
-  Widget _listeOzeti(int adet) => Row(children: [
-    Expanded(child: Text('$adet öğrenci', maxLines: 1,
+  Widget _listeOzeti(int adet) {
+    final baslik = Text(
+      _yeniListeDuzeni ? '$adet aktif öğrenci' : '$adet öğrenci',
+      maxLines: _yeniListeDuzeni ? 2 : 1,
       overflow: TextOverflow.ellipsis,
       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-        fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: -.4))),
-    _gorunumSecimi(),
-  ]);
+        fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: -.4,
+      ),
+    );
+    if (_yeniListeDuzeni) {
+      return Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [baslik, _gorunumSecimi()],
+      );
+    }
+    return Row(children: [Expanded(child: baslik), _gorunumSecimi()]);
+  }
 
   Widget _liste() {
     final filtre = _ogrenciArama.trim().toLowerCase();
@@ -969,14 +1046,23 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
       SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(8, 8, 8, widget.sekmeIcinde ? 2 : 8), child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (widget.sekmeIcinde) ...[
-            _listeOzeti(gorunenler.length),
+            if (!_yeniListeDuzeni) _listeOzeti(gorunenler.length),
           ] else Text('${gorunenler.length} öğrenci', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
           TextField(controller: _aramaMetni, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13, letterSpacing: 0),
             decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
               isDense: true, contentPadding: widget.sekmeIcinde ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8) : null,
               prefixIconConstraints: widget.sekmeIcinde ? const BoxConstraints(minWidth: 40, minHeight: 40) : null,
-              hintText: 'Ad, soyad veya okul no ara'), onChanged: _aramaDegisti),
+              hintText: _yeniListeDuzeni &&
+                      MediaQuery.sizeOf(context).width < 390 &&
+                      MediaQuery.textScalerOf(context).scale(13) > 18
+                  ? 'Ad, soyad, okul no'
+                  : 'Ad, soyad veya okul no ara'),
+            onChanged: _aramaDegisti),
+          if (_yeniListeDuzeni) ...[
+            const SizedBox(height: 8),
+            _listeOzeti(gorunenler.length),
+          ],
           if (!widget.sekmeIcinde) const SizedBox(height: 8),
           if (!widget.sekmeIcinde) FilledButton.icon(onPressed: _ogrenciler.isEmpty ? null : () => _bolumSec(1),
             icon: const Icon(Icons.print_outlined), label: const Text('Liste Tasarla / Yazdır')),
@@ -1064,6 +1150,10 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
 
   Widget _ogrenciSatiri(Map<String, Object?> o) {
     final secili = o['OgrenciId'] == _seciliOgrenciId;
+    final ad = '${o['Ad']} ${o['Soyad']}';
+    final adStili = Theme.of(context).textTheme.titleSmall?.copyWith(
+      fontSize: 14, height: 1.2, fontWeight: FontWeight.w800, letterSpacing: 0,
+    );
     return Card(margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       elevation: widget.sekmeIcinde ? .7 : 0,
       shadowColor: Theme.of(context).colorScheme.shadow.withValues(alpha: .1),
@@ -1089,8 +1179,9 @@ class _BireyselListeEkraniState extends State<RaporOlusturScreen> {
             if (_seciliOgrenciId == null) _silmeSecimModu = false;
           }); } else { _detayAc(o['OgrenciId'] as int); }
         },
-        title: Text('${o['Ad']} ${o['Soyad']}', maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(fontSize: 14, height: 1.2, fontWeight: FontWeight.w800, letterSpacing: 0)),
+        title: _yeniListeDuzeni
+            ? OrtakBaslik(ad, maxLines: 2, style: adStili)
+            : Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: adStili),
         subtitle: Text('Sınıf: ${o['SinifKodu']} • No: ${o['OkulNo']}${_gorunum == 1 ? '\nCinsiyet: ${o['Cinsiyet'] ?? "Belirtilmedi"}' : ""}',
           maxLines: 2, overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 12, height: 1.2, letterSpacing: 0))));
