@@ -86,3 +86,12 @@ Son güncelleme 17 Aralık 2026. Bu özet, yeni bir bilgisayarda çalışmaya de
 - Cloud'da 69d65c1 tabanında hazırlandı.
 - Öğretmen imzası etkinleştirildiğinde yorum altı ve son sayfa tablosu birbirini dışlar. Tabloda yalnız rapora giren görüşlerin öğretmenleri ve dersleri yer alır. Kalabalık listede sütun başlıkları tekrarlanır.
 - Geçici Flutter 3.50.3 kopyasında 14 rapor ve PDF açma testi geçti. 320 ve 390 piksel genişliklerde seçim ve PDF kaydı, tek öğrenci ve 45 öğretmen örnekleri doğrulandı. Analizde iki material.dart bilgi bildirimi var. Cihaz ve fiziksel yazıcı denenmedi. Projenin bağımlılık dosyaları değişmedi.
+
+## 19 Aralık — Ders Programım görsel pilotu (UYGULA)
+
+- Kaynak: GitHub master `a273bab`. Onay yalnız Ders Programım ana ekranına aittir.
+- Yıl, gün ve ders/görev sayısı tek özette; Program Yapısını Yönet, Ders saati ekle ve Programı yükle üst İşlemler menüsünde. Boş programın doğrudan yükleme düğmesi, tablo gezintisi, mevcut veri bağlantıları ve şeflik rehberi korunur.
+- Aynı kurgusal 320 px örneğinde tablo 93 mantıksal piksel yukarı başladı. Hücreler, saatlerin okunabilirliği ve yatay kaydırma korunarak koyu görünüm denetlendi. Taslaktaki bütün günlerin tek bakışta görünümü şematiktir.
+- Hedefli 42 test geçti; 4 platform koşullu test atlandı. 320–800 px, normal ve %150 yazı, açık/koyu tema ve gerçek Flutter widget görselleri kullanıldı. Fiziksel cihaz testi ve APK yapılmadı.
+- Ayrı Excel içe aktarma ekranında 320 px/%150 yazıda önceden olan taşma yeniden görüldü. Bu ekran onay kapsamı dışında bırakıldı; ayrıca tasarlanmalı.
+- Değişiklikler doğrulama kopyasında hazırlanmıştır. Windows çalışma kopyasına uygulanmadı, GitHub'a yazılmadı. YAZ bekleniyor.

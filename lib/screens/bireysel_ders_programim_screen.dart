@@ -20,6 +20,8 @@ class BireyselDersProgramimScreen extends StatefulWidget {
       _BireyselDersProgramimScreenState();
 }
 
+enum _ProgramIslemi { yapi, saatEkle, yukle }
+
 class _BireyselDersProgramimScreenState
     extends State<BireyselDersProgramimScreen> {
   static const List<String> _gunler = <String>[
@@ -51,6 +53,25 @@ class _BireyselDersProgramimScreenState
   static const _yesil = Color(0xFFD9F4E8);
   static const _mor = Color(0xFFF0E2FF);
   static const _sari = Color(0xFFFFEFC9);
+
+  final _yatayKaydirma = ScrollController();
+
+  ColorScheme get _renkler => (ModulUstBarBaglantisi.aktif?.tema?.call() ??
+          Theme.of(context))
+      .colorScheme;
+
+  // Ders, görev ve şeflik renkleri aynı ayrımı korur. Koyu görünümde
+  // pastel renkler ortak yüzeye ton olarak eklenir.
+  Color _tabloYuzeyi(Color acikRenk) =>
+      _renkler.brightness == Brightness.dark
+          ? Color.alphaBlend(acikRenk.withValues(alpha: .15), _renkler.surface)
+          : acikRenk;
+
+  @override
+  void dispose() {
+    _yatayKaydirma.dispose();
+    super.dispose();
+  }
 
   Map<String, dynamic>? _profil;
   List<BireyselHaftalikDers> _dersler = <BireyselHaftalikDers>[];
@@ -354,23 +375,52 @@ class _BireyselDersProgramimScreenState
 
   @override
   Widget build(BuildContext context) {
-    final yil = (_profil?['EgitimOgretimYili'] ?? '').toString().trim();
-
     return OrtakSayfa(
-      appBar: ModulUstBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Ders Programım'),
-            if (yil.isNotEmpty)
-              Text(
-                '$yil Eğitim Öğretim Yılı',
-                style: const TextStyle(fontSize: 12),
-              ),
-          ],
+      appBar: const ModulUstBar(
+        title: Text(
+          'Ders Programım',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
         ),
+        baslikOncelikli: true,
+        darBaslikMetni: 'Ders Programım',
       ),
+      ustIslemler: [
+        if (!_yukleniyor && _hataMesaji == null && _dersler.isNotEmpty)
+          _islemlerMenusu(),
+      ],
       body: _icerik(),
+    );
+  }
+
+  Widget _islemlerMenusu() {
+    return PopupMenuButton<_ProgramIslemi>(
+      tooltip: 'İşlemler',
+      icon: const Icon(Icons.tune),
+      onSelected: (islem) async {
+        switch (islem) {
+          case _ProgramIslemi.yapi:
+            await _programYapisiniYonet();
+          case _ProgramIslemi.saatEkle:
+            await _saatEkle();
+          case _ProgramIslemi.yukle:
+            await _programiGuncelle();
+        }
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(
+          value: _ProgramIslemi.yapi,
+          child: Text('Program Yapısını Yönet'),
+        ),
+        PopupMenuItem(
+          value: _ProgramIslemi.saatEkle,
+          child: Text('Ders saati ekle'),
+        ),
+        PopupMenuItem(
+          value: _ProgramIslemi.yukle,
+          child: Text('Programı yükle'),
+        ),
+      ],
     );
   }
 
@@ -388,10 +438,10 @@ class _BireyselDersProgramimScreenState
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
+              Icon(
                 Icons.error_outline,
                 size: 58,
-                color: Colors.red,
+                color: _renkler.error,
               ),
               const SizedBox(height: 14),
               Text(
@@ -431,76 +481,8 @@ class _BireyselDersProgramimScreenState
                   onPressed: () => setState(() => _rehberAcik = false),
                   icon: const Icon(Icons.close)),
               ])))),
-        _ustBilgiKarti(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-          child: Row(children: [
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primaryContainer
-                      .withValues(alpha: .65),
-                  borderRadius: BorderRadius.circular(OrtakUi.radius),
-                ),
-                child: Row(children: [
-                  Icon(Icons.schedule_outlined, size: 20,
-                    color: Theme.of(context).colorScheme.primary),
-                  const SizedBox(width: 7),
-                  Expanded(child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Okul ders saatleri:',
-                        style: Theme.of(context).textTheme.bodySmall,
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                      Text('${_okulSaatleri.length}',
-                        style: Theme.of(context).textTheme.titleMedium),
-                    ],
-                  )),
-                ]),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              flex: 2,
-              child: OutlinedButton.icon(
-                onPressed: _programYapisiniYonet,
-                icon: const Icon(Icons.tune_outlined, size: 19),
-                label: const Text('Program Yapısını Yönet',
-                  maxLines: 2, textAlign: TextAlign.center),
-              ),
-            ),
-          ]),
-        ),
-        Expanded(
-          child: _haftalikProgramTablosu(),
-        ),
-        SafeArea(
-          top: false,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              border: Border(top: BorderSide(
-                color: Theme.of(context).colorScheme.outlineVariant)),
-            ),
-            child: Row(children: [
-              Expanded(child: FilledButton.icon(
-                onPressed: _saatEkle,
-                icon: const Icon(Icons.more_time_outlined, size: 19),
-                label: const Text('Ders saati ekle', maxLines: 1,
-                  overflow: TextOverflow.ellipsis),
-              )),
-              const SizedBox(width: 8),
-              Expanded(child: OutlinedButton.icon(
-                onPressed: _programiGuncelle,
-                icon: const Icon(Icons.upload_file_outlined, size: 19),
-                label: const Text('Programı yükle', maxLines: 1,
-                  overflow: TextOverflow.ellipsis),
-              )),
-            ]),
-          ),
-        ),
+        _programOzeti(),
+        Expanded(child: _haftalikProgramTablosu()),
       ],
     );
   }
@@ -544,7 +526,7 @@ class _BireyselDersProgramimScreenState
       isScrollControlled: true,
       builder: (c) => StatefulBuilder(
         builder: (c, yenile) => SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Row(children: [
@@ -669,73 +651,42 @@ class _BireyselDersProgramimScreenState
     if (secilen != null && mounted) await _saatMenusu(secilen);
   }
 
-  Widget _ustBilgiKarti() {
-    final adSoyad = (_profil?['AdSoyad'] ?? '').toString().trim();
+  Widget _programOzeti() {
     final yil = (_profil?['EgitimOgretimYili'] ?? '').toString().trim();
-    final dersGunuSayisi = _dersler.map((e) => e.gun).toSet().length;
+    final gunSayisi = _dersler.map((ders) => ders.gun).toSet().length;
+    final stil = Theme.of(context).textTheme;
+    final ozetStili = stil.labelLarge?.copyWith(
+      color: _renkler.onPrimaryContainer,
+      fontWeight: FontWeight.w700,
+    );
 
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-      padding: const EdgeInsets.all(OrtakUi.bosluk),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Theme.of(context).colorScheme.primaryContainer,
-            Theme.of(context).colorScheme.primaryContainer
-                .withValues(alpha: .70),
-          ],
-          begin: Alignment.centerLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(OrtakUi.radius),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.outlineVariant,
-        ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: OrtakUi.bosluk,
+        vertical: 8,
       ),
-      child: Row(
+      decoration: BoxDecoration(
+        color: _renkler.primaryContainer,
+        borderRadius: BorderRadius.circular(OrtakUi.radius),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            radius: 24,
-            backgroundColor: Theme.of(context).colorScheme.surface,
-            child: Icon(
-              Icons.calendar_month_outlined,
-              color: Theme.of(context).colorScheme.primary,
-            ),
+          Wrap(
+            spacing: 7,
+            runSpacing: 3,
+            children: [
+              if (yil.isNotEmpty) Text('$yil •', style: ozetStili),
+              Text('$gunSayisi gün •', style: ozetStili),
+              Text('${_dersler.length} ders/görev', style: ozetStili),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Haftalık Ders Programı',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  <String>[
-                    if (adSoyad.isNotEmpty) adSoyad,
-                    if (yil.isNotEmpty) yil,
-                  ].join(' • '),
-                  style: TextStyle(
-                    color: Colors.grey.shade700,
-                    fontSize: 12,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '$dersGunuSayisi gün • ${_dersler.length} ders/görev kaydı',
-                  style: TextStyle(
-                    color: Colors.grey.shade600,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
+          const SizedBox(height: 3),
+          Text(
+            '${_okulSaatleri.length} okul ders saati',
+            style: stil.bodySmall?.copyWith(color: _renkler.onPrimaryContainer),
           ),
         ],
       ),
@@ -756,7 +707,7 @@ class _BireyselDersProgramimScreenState
               Icon(
                 Icons.calendar_view_week_outlined,
                 size: 72,
-                color: Colors.grey.shade500,
+                color: _renkler.onSurfaceVariant,
               ),
               const SizedBox(height: 18),
               const Text(
@@ -775,15 +726,14 @@ class _BireyselDersProgramimScreenState
                         'bulunamadı.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Colors.grey.shade700,
+                  color: _renkler.onSurfaceVariant,
                   height: 1.4,
                 ),
               ),
               const SizedBox(height: 22),
               SizedBox(
                 width: double.infinity,
-                height: 50,
-                child: ElevatedButton.icon(
+                child: FilledButton.icon(
                   onPressed: _programiGuncelle,
                   icon: const Icon(Icons.upload_file_outlined),
                   label: const Text('Ders Programı Yükle'),
@@ -808,8 +758,12 @@ class _BireyselDersProgramimScreenState
         _saatSutunGenislik + (_gunSutunGenislik * _gunler.length);
 
     return Scrollbar(
+      controller: _yatayKaydirma,
       thumbVisibility: true,
+      notificationPredicate: (bildirim) =>
+          bildirim.depth == 0 && bildirim.metrics.axis == Axis.horizontal,
       child: SingleChildScrollView(
+        controller: _yatayKaydirma,
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
         child: SizedBox(
@@ -965,9 +919,10 @@ class _BireyselDersProgramimScreenState
                 if (saat.isNotEmpty) ...[
                   const SizedBox(height: 5),
                   Text(
-                    saat.replaceFirst('\n', ' – '),
+                    saat,
+                    semanticsLabel: saat.replaceFirst('\n', ' – '),
                     textAlign: TextAlign.center,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
@@ -1045,9 +1000,16 @@ class _BireyselDersProgramimScreenState
         child: _tabloKutusu(
           width: _gunSutunGenislik,
           height: _uyarlanmisHucreYuksekligi(context),
-          arkaPlan: _acikMavi,
-          child: const Center(child: Icon(Icons.add,
-            color: _mavi, size: 25)),
+          arkaPlan: _tabloYuzeyi(_acikMavi),
+          child: Center(
+            child: Icon(
+              Icons.add,
+              color: _renkler.brightness == Brightness.dark
+                  ? _renkler.primary
+                  : _mavi,
+              size: 25,
+            ),
+          ),
         ),
         ),
       );
@@ -1055,17 +1017,19 @@ class _BireyselDersProgramimScreenState
 
     final ders = eslesenler.first;
     final aktif = _aktifDersMi(ders);
+    final koyu = _renkler.brightness == Brightness.dark;
+    final aktifVurgu = koyu ? Colors.green.shade200 : Colors.green.shade800;
 
     final hucresel = _tabloKutusu(
       width: _gunSutunGenislik,
       height: _uyarlanmisHucreYuksekligi(context),
-      arkaPlan: aktif
+      arkaPlan: _tabloYuzeyi(aktif
           ? const Color(0xFFCAF2D3)
           : ders.seflikMi
               ? _sari
               : ders.gorevMi
                   ? _mor
-                  : (ders.dersSaatiNo.isEven ? _yesil : _mor),
+                  : (ders.dersSaatiNo.isEven ? _yesil : _mor)),
       kenarlikRengi: aktif ? Colors.green.shade400 : null,
       child: Padding(
         padding: const EdgeInsets.all(6),
@@ -1081,7 +1045,7 @@ class _BireyselDersProgramimScreenState
                     Icon(
                       Icons.play_circle_fill,
                       size: 14,
-                      color: Colors.green.shade700,
+                      color: aktifVurgu,
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -1089,7 +1053,7 @@ class _BireyselDersProgramimScreenState
                       style: TextStyle(
                         fontSize: 9,
                         fontWeight: FontWeight.bold,
-                        color: Colors.green.shade800,
+                        color: aktifVurgu,
                       ),
                     ),
                   ],
@@ -1101,13 +1065,19 @@ class _BireyselDersProgramimScreenState
               softWrap: true,
               textAlign: TextAlign.center,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
+                color: _renkler.onSurface,
                 fontWeight: FontWeight.bold,
               ),
             ),
             const SizedBox(height: 4),
-            if (ders.gorevMi) Icon(ders.seflikMi ? Icons.people_outline : Icons.account_tree_outlined, size: 16, color: _mavi),
+            if (ders.gorevMi)
+              Icon(
+                ders.seflikMi ? Icons.people_outline : Icons.account_tree_outlined,
+                size: 16,
+                color: koyu ? _renkler.primary : _mavi,
+              ),
             Text(
               ders.gorevMi ? (ders.seflikMi ? 'Şeflik' : 'Görev') : ders.sinif,
               maxLines: 1,
@@ -1115,7 +1085,7 @@ class _BireyselDersProgramimScreenState
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
-                color: Colors.blue.shade900,
+                color: koyu ? _renkler.onSurface : Colors.blue.shade900,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -1123,7 +1093,7 @@ class _BireyselDersProgramimScreenState
               const SizedBox(height: 3),
               Row(
                 children: [
-                  const Icon(Icons.room_outlined, size: 12),
+                  Icon(Icons.room_outlined, size: 12, color: _renkler.onSurface),
                   const SizedBox(width: 3),
                   Expanded(
                     child: Text(
@@ -1132,7 +1102,7 @@ class _BireyselDersProgramimScreenState
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 10,
-                        color: Colors.grey.shade700,
+                        color: koyu ? _renkler.onSurface : Colors.grey.shade700,
                       ),
                     ),
                   ),
@@ -1144,8 +1114,9 @@ class _BireyselDersProgramimScreenState
                 padding: const EdgeInsets.only(top: 3),
                 child: Text(
                   '+${eslesenler.length - 1} kayıt',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 9,
+                    color: _renkler.onSurface,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
